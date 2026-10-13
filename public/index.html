@@ -93,7 +93,7 @@
       </a>
 
       <!-- Desktop Navigation Links -->
-      <nav class="hidden md:flex items-center space-x-8 text-sm font-medium text-gray-600 dark:text-slate-400" aria-label="Hlavní navigace">
+      <nav id="desktop-nav" class="hidden md:flex items-center space-x-8 text-sm font-medium text-gray-600 dark:text-slate-400" aria-label="Hlavní navigace">
         <a href="#variants" id="nav-variants" class="hover:text-gray-900 dark:hover:text-white transition-colors">Barevné edice</a>
         <a href="#gallery" id="nav-gallery" class="hover:text-gray-900 dark:hover:text-white transition-colors">Galerie fotek</a>
       </nav>
@@ -101,7 +101,7 @@
       <!-- Header Controls: Language, Currency, Theme & Waitlist CTA -->
       <div class="flex items-center space-x-2.5 sm:space-x-3">
         <!-- Desktop Language & Controls Group -->
-        <div class="hidden sm:flex items-center space-x-2 font-mono select-none">
+        <div id="desktop-controls-group" class="hidden sm:flex items-center space-x-2 font-mono select-none">
           <!-- Language Dropdown Toggle Button -->
           <div class="relative" id="lang-dropdown-wrapper">
             <button id="lang-menu-btn" class="flex items-center space-x-2 px-3 py-1.5 rounded-full border text-xs font-bold transition-all cursor-pointer bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 border-black/10 dark:border-white/15 text-slate-700 dark:text-slate-200" title="Změnit jazyk (Switch language)">
@@ -207,7 +207,7 @@
       <!-- Waitlist Form Container -->
       <div class="max-w-md mx-auto">
         <!-- Initial Form State -->
-        <form id="hero-waitlist-form" class="space-y-4">
+        <form id="hero-waitlist-form" novalidate class="space-y-4">
           <!-- Color Selection Buttons Row -->
           <div class="text-center">
             <span class="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-2" id="hero-choose-color-label">Vyber si barvu pro rezervaci:</span>
@@ -242,7 +242,7 @@
 
           <!-- Input row: Email + Submit -->
           <div class="flex flex-col sm:flex-row gap-2">
-            <input type="email" id="hero-email-input" required placeholder="Tvůj e-mail pro slevový kód..." class="flex-1 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-xl px-4 py-3 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-emerald-500 dark:focus:border-emerald-400 focus:ring-1 focus:ring-emerald-500 shadow-sm text-sm">
+            <input type="email" id="hero-email-input" placeholder="Tvůj e-mail pro slevový kód..." class="flex-1 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-xl px-4 py-3 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-emerald-500 dark:focus:border-emerald-400 focus:ring-1 focus:ring-emerald-500 shadow-sm text-sm">
             <button type="submit" id="hero-submit-btn" class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-6 py-3 rounded-xl transition whitespace-nowrap disabled:opacity-50 cursor-pointer text-sm shadow-md active:scale-95">
               <span id="hero-submit-btn-text">Získat kód (-20 %) ✦</span>
             </button>
@@ -1174,11 +1174,32 @@
         if (navG) navG.innerText = t.navGallery;
         document.querySelectorAll('.btn-order-label').forEach(el => el.innerText = t.navCta);
 
-        // Language indicator
+        // Language indicator & button states synchronization
         const curCode = document.getElementById('current-lang-code');
         if (curCode) curCode.innerText = lang.toUpperCase();
         const curFlag = document.getElementById('current-lang-flag');
         if (curFlag) curFlag.innerText = lang === 'cz' ? '🇨🇿' : '🇬🇧';
+
+        document.querySelectorAll('.lang-option-btn').forEach(b => {
+          const isSelected = b.getAttribute('data-lang') === lang;
+          const chk = b.querySelector('.check-icon');
+          if (isSelected) {
+            b.className = 'lang-option-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer bg-[#A2B997]/25 text-[#5A734F] dark:text-[#A2B997] font-bold border border-[#A2B997]/30';
+            if (chk) chk.classList.remove('hidden');
+          } else {
+            b.className = 'lang-option-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5';
+            if (chk) chk.classList.add('hidden');
+          }
+        });
+
+        document.querySelectorAll('.mobile-lang-btn').forEach(b => {
+          const isSelected = b.getAttribute('data-lang') === lang;
+          if (isSelected) {
+            b.className = 'mobile-lang-btn py-2 px-2 rounded-xl text-xs flex items-center justify-center space-x-2 border cursor-pointer bg-[#A2B997]/25 border-[#7B9370] dark:border-[#A2B997] text-slate-900 dark:text-white font-bold';
+          } else {
+            b.className = 'mobile-lang-btn py-2 px-2 rounded-xl text-xs flex items-center justify-center space-x-2 border cursor-pointer bg-black/5 dark:bg-white/5 border-black/5 dark:border-white/5 text-slate-600 dark:text-slate-400';
+          }
+        });
 
         // Hero
         const hBadge = document.getElementById('hero-badge-pill');
@@ -1434,30 +1455,64 @@
         const cameraTarget = document.getElementById('camera-click-target');
         if (cameraTarget) cameraTarget.addEventListener('click', triggerFlash);
 
-        // Hero Waitlist Form Submit
+        // Waitlist Modal Open / Close Handlers
+        const waitlistModal = document.getElementById('waitlist-modal');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+        const modalForm = document.getElementById('modal-waitlist-form');
+        const modalSuccess = document.getElementById('modal-success-view');
+        const modalSuccessCloseBtn = document.getElementById('modal-success-close-btn');
+
+        function openModal(prefillEmail) {
+          sound.playClick();
+          if (waitlistModal) {
+            const hEmail = document.getElementById('hero-email-input');
+            const mEmail = document.getElementById('modal-email-input');
+            const emailToPrefill = (typeof prefillEmail === 'string' && prefillEmail.trim())
+              ? prefillEmail.trim()
+              : (hEmail && hEmail.value ? hEmail.value.trim() : '');
+
+            if (mEmail && emailToPrefill) {
+              mEmail.value = emailToPrefill;
+            }
+            if (modalForm) modalForm.classList.remove('hidden');
+            if (modalSuccess) modalSuccess.classList.add('hidden');
+            waitlistModal.classList.remove('hidden');
+            updateVariant(selectedVariant);
+
+            setTimeout(() => {
+              const mName = document.getElementById('modal-name-input');
+              if (mName && !mName.value) {
+                mName.focus();
+              } else if (mEmail && !mEmail.value) {
+                mEmail.focus();
+              }
+            }, 60);
+          }
+        }
+        function closeModal() {
+          sound.playClick();
+          if (waitlistModal) waitlistModal.classList.add('hidden');
+        }
+
+        // Hero Waitlist Form Submit & Button Click -> Opens waitlist modal with email prefilled
         const heroForm = document.getElementById('hero-waitlist-form');
         const heroSuccess = document.getElementById('hero-success-card');
         const heroSubmitBtn = document.getElementById('hero-submit-btn');
-        const heroSubmitBtnText = document.getElementById('hero-submit-btn-text');
+
         if (heroForm) {
-          heroForm.addEventListener('submit', async function(e) {
+          heroForm.addEventListener('submit', function(e) {
             e.preventDefault();
-            const email = document.getElementById('hero-email-input').value;
-            if (heroSubmitBtn) heroSubmitBtn.disabled = true;
-            if (heroSubmitBtnText) heroSubmitBtnText.innerText = currentLang === 'en' ? 'Submitting...' : 'Odesílám...';
-
-            try {
-              await fetch('/api/waitlist', {
-                method: 'POST',
-                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: email, preferred_color: VARIANTS[selectedVariant].name, variant: selectedVariant, discount_code: 'DROP20', source: 'hero' })
-              });
-            } catch(err) {}
-
-            heroForm.classList.add('hidden');
-            if (heroSuccess) heroSuccess.classList.remove('hidden');
-            sound.playShutter();
-            fireConfetti();
+            const hEmail = document.getElementById('hero-email-input');
+            const emailVal = hEmail ? hEmail.value.trim() : '';
+            openModal(emailVal);
+          });
+        }
+        if (heroSubmitBtn) {
+          heroSubmitBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            const hEmail = document.getElementById('hero-email-input');
+            const emailVal = hEmail ? hEmail.value.trim() : '';
+            openModal(emailVal);
           });
         }
 
@@ -1476,27 +1531,8 @@
           });
         });
 
-        // Waitlist Modal Open / Close Handlers
-        const waitlistModal = document.getElementById('waitlist-modal');
-        const modalCloseBtn = document.getElementById('modal-close-btn');
-        const modalForm = document.getElementById('modal-waitlist-form');
-        const modalSuccess = document.getElementById('modal-success-view');
-        const modalSuccessCloseBtn = document.getElementById('modal-success-close-btn');
-
-        function openModal() {
-          sound.playClick();
-          if (waitlistModal) {
-            waitlistModal.classList.remove('hidden');
-            updateVariant(selectedVariant);
-          }
-        }
-        function closeModal() {
-          sound.playClick();
-          if (waitlistModal) waitlistModal.classList.add('hidden');
-        }
-
         document.querySelectorAll('.open-waitlist-modal-btn').forEach(btn => {
-          btn.addEventListener('click', openModal);
+          btn.addEventListener('click', () => openModal());
         });
         if (modalCloseBtn) modalCloseBtn.addEventListener('click', closeModal);
         if (modalSuccessCloseBtn) modalSuccessCloseBtn.addEventListener('click', closeModal);
@@ -1537,6 +1573,10 @@
 
             modalForm.classList.add('hidden');
             if (modalSuccess) modalSuccess.classList.remove('hidden');
+            if (heroForm) heroForm.classList.add('hidden');
+            if (heroSuccess) heroSuccess.classList.remove('hidden');
+            if (subBtn) subBtn.disabled = false;
+            if (subText) subText.innerText = currentLang === 'en' ? 'Get Priority Drop Access (-20% OFF)' : 'Získat přednostní přístup k dropu (sleva -20 %)';
             sound.playShutter();
             fireConfetti();
           });

@@ -532,14 +532,30 @@
     const copyBtn = document.getElementById('copy-discount-code-btn');
     const copyFeedback = document.getElementById('copy-btn-feedback');
 
-    function openModal() {
+    function openModal(prefillEmail) {
+      const heroEmail = (typeof prefillEmail === 'string' && prefillEmail.trim())
+        ? prefillEmail.trim()
+        : (document.getElementById('hero-email-input')?.value || document.getElementById('hero-waitlist-email')?.value || '');
+      const modalEmail = document.getElementById('modal-email-input') || document.getElementById('modal-email');
+      if (modalEmail && heroEmail && heroEmail.trim()) {
+        modalEmail.value = heroEmail.trim();
+      }
       if (formView) formView.classList.remove('hidden');
       if (successView) successView.classList.add('hidden');
       modal?.classList.add('active');
-    }
-    function closeModal() { modal?.classList.remove('active'); }
+      modal?.classList.remove('hidden');
 
-    document.querySelectorAll('.open-waitlist-modal-btn').forEach(btn => btn.addEventListener('click', openModal));
+      setTimeout(() => {
+        const modalName = document.getElementById('modal-name-input') || document.getElementById('modal-name');
+        if (modalName && !modalName.value) modalName.focus();
+      }, 60);
+    }
+    function closeModal() {
+      modal?.classList.remove('active');
+      modal?.classList.add('hidden');
+    }
+
+    document.querySelectorAll('.open-waitlist-modal-btn').forEach(btn => btn.addEventListener('click', () => openModal()));
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
     if (successCloseBtn) successCloseBtn.addEventListener('click', closeModal);
     modal?.addEventListener('click', e => { if (e.target === modal) closeModal(); });
@@ -582,14 +598,17 @@
         e.preventDefault();
         const submitBtn = document.getElementById('modal-submit-btn');
         if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '...'; }
-        const email = document.getElementById('modal-email')?.value;
-        const name = document.getElementById('modal-name')?.value;
-        const phone = document.getElementById('modal-phone')?.value;
+        const email = document.getElementById('modal-email-input')?.value || document.getElementById('modal-email')?.value;
+        const name = document.getElementById('modal-name-input')?.value || document.getElementById('modal-name')?.value;
+        const phone = document.getElementById('modal-phone-input')?.value || document.getElementById('modal-phone')?.value;
 
         await sendSignup({ email, name, phone, variant: activeVariantKey, discount_code: 'DROP20', source: 'modal' });
 
         formView?.classList.add('hidden');
         successView?.classList.remove('hidden');
+        const heroCard = document.getElementById('hero-success-card');
+        if (heroForm) heroForm.classList.add('hidden');
+        if (heroCard) heroCard.classList.remove('hidden');
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.textContent = currentLang === 'en' ? EN['waitlist.submitBtn'] : 'Získat přednostní přístup k dropu (sleva -20 %)';
@@ -598,18 +617,19 @@
     }
 
     if (heroForm) {
-      heroForm.addEventListener('submit', async e => {
+      heroForm.addEventListener('submit', e => {
         e.preventDefault();
-        const email = document.getElementById('hero-waitlist-email')?.value;
-        const modalEmail = document.getElementById('modal-email');
-        if (modalEmail) modalEmail.value = email;
-
-        await sendSignup({ email, variant: activeVariantKey, discount_code: 'DROP20', source: 'hero' });
-
-        openModal();
-        formView?.classList.add('hidden');
-        successView?.classList.remove('hidden');
+        const email = document.getElementById('hero-email-input')?.value || document.getElementById('hero-waitlist-email')?.value || '';
+        openModal(email);
       });
+      const heroSubmitBtn = document.getElementById('hero-submit-btn');
+      if (heroSubmitBtn) {
+        heroSubmitBtn.addEventListener('click', e => {
+          e.preventDefault();
+          const email = document.getElementById('hero-email-input')?.value || document.getElementById('hero-waitlist-email')?.value || '';
+          openModal(email);
+        });
+      }
     }
 
     if (footerForm) {

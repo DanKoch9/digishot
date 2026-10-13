@@ -160,8 +160,43 @@ html.dark .camera-drop-shadow {
   background: rgba(150, 150, 150, 0.4);
 }
 
-/* Hide utility */
+/* Hide utility and responsive visibility overrides */
 .hidden {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .sm\:flex,
+  #desktop-controls-group {
+    display: flex !important;
+  }
+  .sm\:block { display: block !important; }
+  .sm\:inline-flex { display: inline-flex !important; }
+}
+
+@media (min-width: 768px) {
+  .md\:flex,
+  #desktop-nav {
+    display: flex !important;
+  }
+  .md\:block { display: block !important; }
+  .md\:inline-flex { display: inline-flex !important; }
+  .md\:hidden { display: none !important; }
+}
+
+@media (min-width: 1024px) {
+  .lg\:flex { display: flex !important; }
+  .lg\:block { display: block !important; }
+  .lg\:inline-flex { display: inline-flex !important; }
+}
+
+html.dark .dark\:block {
+  display: block !important;
+}
+html.dark .dark\:hidden {
+  display: none !important;
+}
+html:not(.dark) .dark\:block {
   display: none !important;
 }
 

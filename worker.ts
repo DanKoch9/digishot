@@ -102,7 +102,7 @@ function sanitizeText(value: unknown, maxLength = 100): string | null {
 }
 
 function sanitizeVariant(variant: unknown): string {
-  const allowed = ['blush', 'sage', 'slate', 'classic', 'noir'];
+  const allowed = ['blush', 'sage', 'slate', 'classic', 'brown', 'noir', 'black', 'white', 'purple'];
   if (typeof variant === 'string') {
     const clean = variant.trim().toLowerCase();
     if (allowed.includes(clean)) return clean;
@@ -156,6 +156,18 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
       .first<WaitlistRecord>();
 
     if (existing) {
+      if ((!existing.name && name) || (!existing.phone && phone)) {
+        await env.DB.prepare(
+          `UPDATE waitlist_signups 
+           SET name = COALESCE(?, name), 
+               phone = COALESCE(?, phone),
+               variant = COALESCE(?, variant)
+           WHERE id = ?`
+        )
+          .bind(name, phone, variant, existing.id)
+          .run();
+      }
+
       return jsonResponse(
         {
           success: true,
@@ -165,8 +177,9 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
           data: {
             id: existing.id,
             email: existing.email,
-            name: existing.name,
-            variant: existing.variant,
+            name: name || existing.name,
+            phone: phone || existing.phone,
+            variant: variant || existing.variant,
             discountCode: existing.discount_code,
             createdAt: existing.created_at,
           },
