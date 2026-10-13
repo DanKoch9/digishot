@@ -9,8 +9,8 @@ compatibility_flags = ["nodejs_compat"]
 # Replace 'database_id' with the output of `wrangler d1 create digishot-db`
 [[d1_databases]]
 binding = "DB"
-database_name = "digishot-db"
-database_id = "xxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+database_name = "digishot"
+database_id = "122b92d4-9e9c-4489-aea0-f5473592bfa6"
 migrations_dir = "migrations"
 
 # -----------------------------------------------------------------------------

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q3JYTK9CNQ"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+
+      gtag('config', 'G-Q3JYTK9CNQ');
+    </script>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23121212'/><rect x='8' y='8' width='48' height='48' rx='12' stroke='%23FFFFFF' stroke-width='5' fill='none'/><circle cx='32' cy='32' r='14' stroke='%23FFFFFF' stroke-width='4.5' fill='none'/><circle cx='32' cy='32' r='8' fill='%23FFFFFF'/><path d='M46 46 C46 41 46 41 41 41 C46 41 46 41 46 36 C46 41 46 41 51 41 C46 41 46 41 46 46 Z' fill='%2398A886'/></svg>">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DigiShot | Screenless Retro Digital Camera</title>
+    <meta name="description" content="Every flash is a gamble. You're either serving or deleting evidence. Screenless retro digital camera for Gen Z & partygoers." />
+    <!-- Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Preload Camera 3D Renders for Zero-Lag Switcher -->
+    <link rel="preload" as="image" href="/camera-green.png" />
+    <link rel="preload" as="image" href="/camera-pink.png" />
+    <link rel="preload" as="image" href="/camera-purple.png" />
+    <link rel="preload" as="image" href="/camera-black.png" />
+    <link rel="preload" as="image" href="/camera-blue.png" />
+    <link rel="preload" as="image" href="/camera-brown.png" />
+    <link rel="preload" as="image" href="/camera-red.png" />
+    <link rel="preload" as="image" href="/camera-white.png" />
+    <script type="module" crossorigin src="/assets/index-SdsKIL6u.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-RZxTPQwR.css">
+  </head>
+  <body class="bg-[#090A0E] text-slate-100 antialiased selection:bg-[#FF70A6] selection:text-black overflow-x-hidden min-h-screen">
+    <div id="root"></div>
+    <script>
+      // Global dataLayer / gtag helper
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+
+      // Formspree Waitlist AJAX Handler
+      document.addEventListener('DOMContentLoaded', function() {
+        const waitlistForm = document.getElementById('hero-waitlist-form');
+        const waitlistSuccess = document.getElementById('waitlist-success');
+        
+        if (waitlistForm) {
+          waitlistForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const emailInput = document.getElementById('waitlist-email');
+            const submitBtn = waitlistForm.querySelector('button[type="submit"]');
+            if (submitBtn) {
+              submitBtn.disabled = true;
+              submitBtn.innerText = 'Odesílám...';
+            }
+            
+            try {
+              const res = await fetch(waitlistForm.action || 'https://formspree.io/f/mqpaljal', {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: emailInput ? emailInput.value : '', discount_code: 'DROP20' })
+              });
+              
+              if (res.ok) {
+                waitlistForm.classList.add('hidden');
+                if (waitlistSuccess) {
+                  waitlistSuccess.classList.remove('hidden');
+                }
+                
+                if (typeof gtag === 'function') {
+                  gtag('event', 'waitlist_signup', {
+                    'event_category': 'Waitlist',
+                    'event_label': 'Drop #1 Lead'
+                  });
+                }
+              } else {
+                alert('Chyba při odesílání. Zkuste to prosím znovu.');
+                if (submitBtn) {
+                  submitBtn.disabled = false;
+                  submitBtn.innerText = 'Získat Drop kód ✦';
+                }
+              }
+            } catch (err) {
+              alert('Chyba spojení. Zkuste to prosím znovu.');
+              if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerText = 'Získat Drop kód ✦';
+              }
+            }
+          });
+        }
+      });
+    </script>
+  </body>
+</html>

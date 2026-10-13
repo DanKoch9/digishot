@@ -5,75 +5,9 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="e24985e5-a7c8-4c04-9cf3-ffa60a577558" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/.idea/digishot.iml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/modules.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/D1_SETUP.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/PERFORMANCE_REPORT.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/PRIVACY_AUDIT.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/app.js" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-black.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-black.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-blush.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-brown.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-brown.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-classic.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-noir.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-pink.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-pink.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-purple.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-purple.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-white.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/camera-white.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/cameras/test.txt" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/gallery/shot1.jpg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/gallery/shot1.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/gallery/shot2.jpg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/gallery/shot2.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/gallery/shot3.jpg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/gallery/shot3.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/gallery/shot4.jpg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/gallery/shot4.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/logo-dark.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/logo-dark.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/logo.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/logo.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/assets/test.txt" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-black.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-black.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-brown.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-brown.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-pink.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-pink.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-purple.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-purple.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-white.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/camera-white.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/functions/api/waitlist.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gallery/shot1.jpg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gallery/shot1.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gallery/shot2.jpg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gallery/shot2.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gallery/shot3.jpg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gallery/shot3.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gallery/shot4.jpg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gallery/shot4.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/index.html" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/logo-dark.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/logo-dark.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/logo.png" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/logo.svg" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/migrations/0001_waitlist.sql" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/original-files/assets/index-Dv6TDuH4.css" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/schema.sql" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/styles.css" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/test.txt" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/test_write.txt" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/worker.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/wrangler.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/.gitignore" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/index.js" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/package.json" beforeDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -122,7 +56,6 @@
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "codeWithMe.voiceChat.enabledByDefault": "false",
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
-    "git-widget-placeholder": "master",
     "javascript.preferred.runtime.type.id": "node",
     "junie.onboarding.icon.badge.shown": "true",
     "last_opened_file_path": "/home/dany/WebstormProjects/digishot",
@@ -162,7 +95,7 @@
       <workItem from="1791873221098" duration="2921000" />
       <workItem from="1791882423701" duration="482000" />
       <workItem from="1791885149529" duration="444000" />
-      <workItem from="1791885605363" duration="963000" />
+      <workItem from="1791885605363" duration="1625000" />
     </task>
     <servers />
   </component>
