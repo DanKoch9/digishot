@@ -18,6 +18,7 @@
 
 export interface Env {
   DB: D1Database;
+  ASSETS: Fetcher;
   DEFAULT_DISCOUNT_CODE?: string;
   CORS_ALLOW_ORIGIN?: string;
 }
@@ -383,34 +384,42 @@ export default {
       return jsonResponse({ status: 'ok', service: 'digishot-waitlist-api', timestamp: new Date().toISOString() }, 200, env);
     }
 
-    // 3. Database connection guard
-    if (!env.DB) {
-      return errorResponse('Cloudflare D1 binding "DB" is missing. Please bind DB in wrangler.toml.', 500, null, env);
-    }
-
-    // 4. Route dispatcher
-    try {
-      if (path === '/api/waitlist') {
-        if (method === 'POST') {
-          return await handleWaitlistSignup(request, env);
-        }
-        if (method === 'GET') {
-          return await handleWaitlistGet(request, env);
-        }
-        return errorResponse(`Method ${method} Not Allowed`, 405, null, env);
+    // 3. API Routes
+    if (path.startsWith('/api/')) {
+      if (!env.DB) {
+        return errorResponse('Cloudflare D1 binding "DB" is missing. Please bind DB in wrangler.toml.', 500, null, env);
       }
 
-      if (path === '/api/waitlist/count') {
-        if (method === 'GET') {
-          return await handleWaitlistCount(env);
+      try {
+        if (path === '/api/waitlist') {
+          if (method === 'POST') {
+            return await handleWaitlistSignup(request, env);
+          }
+          if (method === 'GET') {
+            return await handleWaitlistGet(request, env);
+          }
+          return errorResponse(`Method ${method} Not Allowed`, 405, null, env);
         }
-        return errorResponse(`Method ${method} Not Allowed`, 405, null, env);
-      }
 
-      return errorResponse(`Route not found: ${path}`, 404, null, env);
-    } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Unhandled server error';
-      return errorResponse(errorMsg, 500, null, env);
+        if (path === '/api/waitlist/count') {
+          if (method === 'GET') {
+            return await handleWaitlistCount(env);
+          }
+          return errorResponse(`Method ${method} Not Allowed`, 405, null, env);
+        }
+
+        return errorResponse(`Route not found: ${path}`, 404, null, env);
+      } catch (err: unknown) {
+        const errorMsg = err instanceof Error ? err.message : 'Unhandled server error';
+        return errorResponse(errorMsg, 500, null, env);
+      }
     }
+
+    // 4. Static Asset Dispatcher (frontend site)
+    if (env.ASSETS) {
+      return await env.ASSETS.fetch(request);
+    }
+
+    return errorResponse(`Route not found: ${path}`, 404, null, env);
   },
 };

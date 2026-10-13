@@ -4,6 +4,13 @@ compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
 # -----------------------------------------------------------------------------
+# Static Assets Configuration
+# -----------------------------------------------------------------------------
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# -----------------------------------------------------------------------------
 # Cloudflare D1 Database Binding
 # -----------------------------------------------------------------------------
 # Replace 'database_id' with the output of `wrangler d1 create digishot-db`
