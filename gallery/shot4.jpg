@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <!-- Authentic CCD Sensor Grain Filter -->
+    <filter id="night-grain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" result="noise" />
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.28 0" result="coloredNoise" />
+      <feComposite in="SourceGraphic" in2="coloredNoise" operator="over" />
+    </filter>
+
+    <!-- Harsh Xenon Outdoor Flash Falloff Vignette -->
+    <radialGradient id="outdoor-flash-vignette" cx="48%" cy="52%" r="62%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32" />
+      <stop offset="35%" stop-color="#E0E7FF" stop-opacity="0.12" />
+      <stop offset="70%" stop-color="#040714" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#020308" stop-opacity="0.98" />
+    </radialGradient>
+
+    <!-- Sodium Vapor Amber Streetlamp Glow -->
+    <radialGradient id="sodium-glow" cx="80%" cy="20%" r="55%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.65" />
+      <stop offset="40%" stop-color="#D97706" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#030712" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 24H Diner Neon Sign Glow -->
+    <radialGradient id="diner-neon" cx="20%" cy="18%" r="45%">
+      <stop offset="0%" stop-color="#F43F5E" stop-opacity="0.5" />
+      <stop offset="50%" stop-color="#E11D48" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#030712" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Asphalt Road Texture -->
+    <pattern id="asphalt-grain" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="16" height="16" fill="#0F172A" />
+      <circle cx="4" cy="4" r="1.2" fill="#1E293B" />
+      <circle cx="12" cy="12" r="1.5" fill="#334155" opacity="0.4" />
+      <circle cx="12" cy="4" r="0.8" fill="#475569" opacity="0.3" />
+      <circle cx="4" cy="12" r="1" fill="#1E293B" />
+    </pattern>
+  </defs>
+
+  <!-- Pre-Dawn 04:30 AM Cobalt Sky -->
+  <rect width="800" height="600" fill="#030712" />
+  <rect width="800" height="420" fill="#070C1E" />
+
+  <!-- Sodium Streetlight Glow & Diner Neon in Background -->
+  <rect width="800" height="600" fill="url(#sodium-glow)" />
+  <rect width="800" height="600" fill="url(#diner-neon)" />
+
+  <!-- Background Cityscape & 24H Diner Silhouette -->
+  <g id="city-skyline" opacity="0.7">
+    <!-- Distant Brick Building Silhouettes -->
+    <rect x="0" y="120" width="220" height="300" fill="#070B18" />
+    <rect x="220" y="80" width="180" height="340" fill="#04060E" />
+    <rect x="400" y="140" width="160" height="280" fill="#060914" />
+    <rect x="560" y="100" width="240" height="320" fill="#050811" />
+
+    <!-- 24HR DINER Glowing Red Neon Sign -->
+    <g transform="translate(45, 140)">
+      <rect x="0" y="0" width="130" height="42" rx="4" fill="#1E1B4B" stroke="#F43F5E" stroke-width="2" />
+      <text x="65" y="26" font-family="'Courier New', monospace" font-weight="900" font-size="16" letter-spacing="2" fill="#FDA4AF" text-anchor="middle">
+        24HR DINER
+      </text>
+      <!-- Neon buzzing underline -->
+      <line x1="12" y1="34" x2="118" y2="34" stroke="#F43F5E" stroke-width="2" />
+    </g>
+
+    <!-- Sodium Vapor Streetlight Pole on Right -->
+    <g transform="translate(680, 50)">
+      <path d="M 0 370 L 0 50 Q 0 0 60 10" fill="none" stroke="#334155" stroke-width="6" />
+      <rect x="45" y="6" width="30" height="12" rx="3" fill="#64748B" />
+      <ellipse cx="60" cy="18" rx="14" ry="7" fill="#FDE047" opacity="0.95" />
+      <ellipse cx="60" cy="18" rx="26" ry="14" fill="#F59E0B" opacity="0.4" />
+    </g>
+
+    <!-- Distant apartment yellow windows peeking in the dark -->
+    <rect x="260" y="120" width="12" height="16" fill="#FEF08A" opacity="0.5" />
+    <rect x="300" y="160" width="12" height="16" fill="#FEF08A" opacity="0.4" />
+    <rect x="590" y="150" width="14" height="18" fill="#38BDF8" opacity="0.3" />
+  </g>
+
+  <!-- Wet Street Asphalt & Concrete Curbside -->
+  <rect x="0" y="420" width="800" height="180" fill="url(#asphalt-grain)" />
+  <!-- Concrete Curb Edge -->
+  <rect x="0" y="415" width="800" height="24" fill="#334155" stroke="#475569" stroke-width="1" />
+  <line x1="0" y1="415" x2="800" y2="415" stroke="#64748B" stroke-width="2" />
+  <!-- Wet puddle reflections on asphalt -->
+  <ellipse cx="250" cy="510" rx="140" ry="18" fill="#F43F5E" opacity="0.15" />
+  <ellipse cx="580" cy="490" rx="160" ry="22" fill="#FBBF24" opacity="0.2" />
+
+  <!-- ============================================== -->
+  <!-- FOREGROUND: AFTERPARTY FRIENDS SITTING ON CURB -->
+  <!-- ============================================== -->
+
+  <!-- Left Friend: Oversized 90s Bomber Jacket, Exhausted & Smiling Candid -->
+  <g id="curb-friend-left">
+    <!-- Body & Black Leather Bomber Jacket (Flash Sheen on Leather) -->
+    <path d="M 120 600 L 150 420 C 165 370, 260 365, 310 395 L 350 600 Z" fill="#18181B" />
+    <path d="M 170 420 L 230 600 L 255 600 L 270 420 Z" fill="#E2E8F0" />
+    <!-- White Hood Peeking Out (High Flash Blowout) -->
+    <path d="M 190 380 C 200 350, 260 350, 270 380 L 285 430 L 175 430 Z" fill="#FFFFFF" />
+    <!-- Flash Highlight Creases on Leather Jacket -->
+    <path d="M 160 440 Q 200 455 240 445" stroke="#52525B" stroke-width="3" fill="none" />
+    <path d="M 155 490 Q 200 510 250 495" stroke="#52525B" stroke-width="3" fill="none" />
+
+    <!-- Head & Face (Late Night Glow) -->
+    <ellipse cx="230" cy="310" rx="46" ry="58" fill="#FED7AA" />
+    <!-- Direct Flash Highlights -->
+    <ellipse cx="222" cy="285" rx="16" ry="10" fill="#FFFFFF" opacity="0.75" />
+    <ellipse cx="205" cy="315" rx="8" ry="6" fill="#FFFFFF" opacity="0.55" />
+    <ellipse cx="255" cy="318" rx="8" ry="6" fill="#FFFFFF" opacity="0.55" />
+    <line x1="230" y1="298" x2="230" y2="318" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.8" />
+
+    <!-- Beanie Pulled Down Low -->
+    <path d="M 180 290 C 180 220, 280 220, 280 290 Z" fill="#0284C7" />
+    <rect x="175" y="275" width="110" height="18" rx="4" fill="#0369A1" />
+    <text x="230" y="288" font-family="'Space Grotesk', sans-serif" font-weight="900" font-size="8" fill="#FFFFFF" text-anchor="middle">NY</text>
+
+    <!-- Soft, Content 4:30 AM Post-Party Smile -->
+    <path d="M 215 340 Q 230 354 245 340" stroke="#9A3412" stroke-width="2.5" fill="none" stroke-linecap="round" />
+    <!-- Tired but Happy Squinting Eyes with Catchlight Speculars -->
+    <path d="M 205 305 Q 215 298 222 305" stroke="#1E293B" stroke-width="3" fill="none" stroke-linecap="round" />
+    <path d="M 238 305 Q 245 298 255 305" stroke="#1E293B" stroke-width="3" fill="none" stroke-linecap="round" />
+    <circle cx="215" cy="304" r="1.8" fill="#FFFFFF" />
+    <circle cx="248" cy="304" r="1.8" fill="#FFFFFF" />
+
+    <!-- Arm Holding Diner Coffee Cup -->
+    <g id="diner-cup" transform="translate(130, 480) rotate(10)">
+      <polygon points="10,0 45,0 38,65 17,65" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" />
+      <rect x="8" y="0" width="39" height="8" rx="2" fill="#E2E8F0" />
+      <!-- Greek Diner "We Are Happy To Serve You" Blue Motif Decal -->
+      <rect x="14" y="20" width="27" height="24" fill="#0284C7" rx="2" />
+      <circle cx="27.5" cy="32" r="6" fill="#F8FAFC" />
+      <!-- Direct Flash Reflection on paper cup -->
+      <line x1="20" y1="5" x2="24" y2="60" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.8" />
+    </g>
+  </g>
+
+  <!-- Right Friend: Sitting Close on Curb, Cozy Knit Sweater & Messy Updo -->
+  <g id="curb-friend-right">
+    <!-- Chunky Cable Knit Lavender Sweater (Rich texture) -->
+    <path d="M 330 600 L 360 410 C 375 365, 470 360, 520 385 L 560 600 Z" fill="#DDD6FE" />
+    <!-- Flash blowout highlight on shoulder -->
+    <path d="M 360 410 C 380 380, 430 380, 450 410 L 440 500 L 370 500 Z" fill="#FFFFFF" opacity="0.8" />
+    <!-- Cable knit ribs -->
+    <line x1="400" y1="410" x2="400" y2="580" stroke="#C4B5FD" stroke-width="3" stroke-dasharray="8 4" />
+    <line x1="430" y1="410" x2="430" y2="580" stroke="#C4B5FD" stroke-width="3" stroke-dasharray="8 4" />
+    <line x1="460" y1="410" x2="460" y2="580" stroke="#C4B5FD" stroke-width="3" stroke-dasharray="8 4" />
+
+    <!-- Neck -->
+    <rect x="420" y="340" width="40" height="45" fill="#FFDDD2" />
+
+    <!-- Head & Face -->
+    <ellipse cx="440" cy="295" rx="45" ry="56" fill="#FFDDD2" />
+    <!-- Direct Flash Hotspots -->
+    <ellipse cx="432" cy="270" rx="16" ry="10" fill="#FFFFFF" opacity="0.75" />
+    <ellipse cx="414" cy="300" rx="8" ry="6" fill="#FFFFFF" opacity="0.55" />
+    <ellipse cx="466" cy="302" rx="8" ry="6" fill="#FFFFFF" opacity="0.55" />
+    <line x1="440" y1="282" x2="440" y2="304" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.85" />
+
+    <!-- Messy 2004 Claw Clip Bun with loose tendrils -->
+    <circle cx="440" cy="215" r="24" fill="#78350F" />
+    <!-- Tortoiseshell Claw clip -->
+    <rect x="428" y="215" width="24" height="12" rx="4" fill="#D97706" stroke="#451A03" stroke-width="1.5" />
+    <path d="M 390 290 C 390 220, 490 220, 490 290 C 470 260, 450 250, 440 250 C 430 250, 410 260, 390 290 Z" fill="#78350F" />
+    <!-- Loose hair tendrils framing face -->
+    <path d="M 405 280 Q 400 330 408 350" stroke="#78350F" stroke-width="3.5" fill="none" stroke-linecap="round" />
+    <path d="M 475 280 Q 480 330 472 350" stroke="#78350F" stroke-width="3.5" fill="none" stroke-linecap="round" />
+
+    <!-- Big Relaxed Laugh with Direct Xenon Flash Catchlight Teeth -->
+    <path d="M 422 328 Q 440 348 458 328 Z" fill="#FFFFFF" stroke="#BE123C" stroke-width="1.5" />
+    <path d="M 420 326 Q 440 332 460 326" stroke="#FB7185" stroke-width="3" fill="none" stroke-linecap="round" />
+
+    <!-- Big Brown Eyes with Flash Speculars -->
+    <ellipse cx="424" cy="290" rx="7" ry="5" fill="#FFFFFF" />
+    <circle cx="424" cy="290" r="3.5" fill="#451A03" />
+    <circle cx="423" cy="288" r="1.8" fill="#FFFFFF" />
+
+    <ellipse cx="456" cy="292" rx="7" ry="5" fill="#FFFFFF" />
+    <circle cx="456" cy="292" r="3.5" fill="#451A03" />
+    <circle cx="455" cy="290" r="1.8" fill="#FFFFFF" />
+
+    <!-- Lean on Friend's Shoulder -->
+    <path d="M 360 410 Q 300 420 280 435" stroke="#DDD6FE" stroke-width="28" stroke-linecap="round" fill="none" />
+  </g>
+
+  <!-- ============================================== -->
+  <!-- FLASH VIGNETTE OVERLAY -->
+  <!-- ============================================== -->
+  <rect width="800" height="600" fill="url(#outdoor-flash-vignette)" style="mix-blend-mode: multiply;" />
+
+  <!-- Hard Xenon Flash Burst Hotspot -->
+  <circle cx="340" cy="330" r="130" fill="#FFFFFF" opacity="0.14" />
+  <circle cx="340" cy="330" r="65" fill="#18181B" opacity="0.16" />
+
+  <!-- CCD SENSOR FILM GRAIN OVERLAY -->
+  <rect width="800" height="600" fill="#3B82F6" filter="url(#night-grain)" opacity="0.26" style="mix-blend-mode: overlay;" />
+
+  <!-- ============================================== -->
+  <!-- RETRO ORANGE LCD DATE STAMP ('04 09 18) -->
+  <!-- ============================================== -->
+  <g id="date-stamp" transform="translate(620, 560)">
+    <text x="0" y="0" font-family="'Courier New', Courier, monospace" font-weight="900" font-size="24" letter-spacing="3" fill="#EA580C" opacity="0.5" filter="url(#night-grain)">
+      '04  9 18
+    </text>
+    <text x="0" y="0" font-family="'Courier New', Courier, monospace" font-weight="900" font-size="24" letter-spacing="3" fill="#FF8A00">
+      '04  9 18
+    </text>
+    <text x="0" y="0" font-family="'Courier New', Courier, monospace" font-weight="900" font-size="24" letter-spacing="3" fill="#FDE047" opacity="0.75">
+      '04  9 18
+    </text>
+  </g>
+</svg>

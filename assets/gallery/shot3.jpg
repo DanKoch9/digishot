@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <!-- Authentic CCD Sensor Grain Filter -->
+    <filter id="club-grain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="noise" />
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.25 0" result="coloredNoise" />
+      <feComposite in="SourceGraphic" in2="coloredNoise" operator="over" />
+    </filter>
+
+    <!-- Flash Freeze Burst Radial Glow -->
+    <radialGradient id="freeze-burst" cx="46%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32" />
+      <stop offset="40%" stop-color="#818CF8" stop-opacity="0.12" />
+      <stop offset="75%" stop-color="#0F0728" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#050212" stop-opacity="0.96" />
+    </radialGradient>
+
+    <!-- Motion Blur Light Streaks (Slow shutter drag + flash sync) -->
+    <linearGradient id="neon-streak-pink" x1="0%" y1="0%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#F43F5E" stop-opacity="0.75" />
+      <stop offset="50%" stop-color="#EC4899" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#FDA4AF" stop-opacity="0.9" />
+    </linearGradient>
+
+    <linearGradient id="neon-streak-cyan" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0" />
+      <stop offset="60%" stop-color="#38BDF8" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0.95" />
+    </linearGradient>
+
+    <linearGradient id="neon-streak-gold" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D97706" stop-opacity="0" />
+      <stop offset="50%" stop-color="#FBBF24" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#FEF08A" stop-opacity="0.9" />
+    </linearGradient>
+
+    <!-- Mirror Disco Ball Facet Texture -->
+    <pattern id="disco-facets" width="10" height="10" patternUnits="userSpaceOnUse">
+      <rect width="10" height="10" fill="#1E293B" />
+      <rect x="0.5" y="0.5" width="9" height="9" fill="#E2E8F0" fill-opacity="0.7" />
+      <rect x="2" y="2" width="6" height="6" fill="#FFFFFF" fill-opacity="0.85" />
+    </pattern>
+  </defs>
+
+  <!-- Deep Nightclub Black/Violet Environment -->
+  <rect width="800" height="600" fill="#090514" />
+
+  <!-- ============================================== -->
+  <!-- SLOW SHUTTER DRAG AMBIENT LIGHT TRAILS (Shutter Sync) -->
+  <!-- ============================================== -->
+  <g id="motion-trails" opacity="0.85">
+    <!-- Pink Light Trail Arc -->
+    <path d="M 60 120 C 180 200, 280 60, 420 180 S 680 80, 750 160" fill="none" stroke="url(#neon-streak-pink)" stroke-width="8" stroke-linecap="round" />
+    <path d="M 70 124 C 185 202, 282 62, 422 182 S 682 82, 752 162" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.8" />
+
+    <!-- Cyan Light Trail S-Curve -->
+    <path d="M 720 220 C 580 320, 460 160, 310 260 S 140 380, 40 300" fill="none" stroke="url(#neon-streak-cyan)" stroke-width="9" stroke-linecap="round" />
+    <path d="M 718 222 C 578 322, 458 162, 308 262 S 138 382, 38 302" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.85" />
+
+    <!-- Gold Accent Light Swirl -->
+    <path d="M 180 480 C 260 420, 360 520, 500 460 S 680 500, 780 440" fill="none" stroke="url(#neon-streak-gold)" stroke-width="6" stroke-linecap="round" />
+  </g>
+
+  <!-- DISCO MIRROR BALL (Hanging Top-Center) -->
+  <g id="disco-ball" transform="translate(400, 70)">
+    <!-- Hanging cord -->
+    <line x1="0" y1="-70" x2="0" y2="0" stroke="#94A3B8" stroke-width="2" />
+    <!-- Spherical Mirror Ball -->
+    <circle cx="0" cy="0" r="48" fill="url(#disco-facets)" />
+    <!-- Specular highlight on sphere -->
+    <ellipse cx="-16" cy="-14" rx="18" ry="10" fill="#FFFFFF" opacity="0.6" />
+    <!-- Mirror light reflection sparkles projected into room -->
+    <polygon points="-80,-40 -76,-25 -60,-25 -72,-15 -68,0 -80,-10 -92,0 -88,-15 -100,-25 -84,-25" fill="#FFFFFF" opacity="0.75" />
+    <polygon points="120,30 123,40 135,40 125,48 128,60 120,52 112,60 115,48 105,40 117,40" fill="#FFFFFF" opacity="0.85" />
+    <polygon points="-140,80 -137,90 -125,90 -135,98 -132,110 -140,102 -148,110 -145,98 -155,90 -143,90" fill="#38BDF8" opacity="0.7" />
+    <polygon points="80,-50 83,-42 92,-42 85,-35 88,-25 80,-32 72,-25 75,-35 68,-42 77,-42" fill="#F43F5E" opacity="0.8" />
+  </g>
+
+  <!-- BACKGROUND DANCEFLOOR SILHOUETTES -->
+  <g fill="#180C2E" opacity="0.6">
+    <ellipse cx="140" cy="420" rx="45" ry="60" />
+    <circle cx="140" cy="340" r="26" />
+    <ellipse cx="660" cy="440" rx="55" ry="70" />
+    <circle cx="660" cy="350" r="30" />
+    <!-- Arms raised in background -->
+    <line x1="640" y1="360" x2="610" y2="280" stroke="#180C2E" stroke-width="14" stroke-linecap="round" />
+    <line x1="680" y1="360" x2="710" y2="270" stroke="#180C2E" stroke-width="14" stroke-linecap="round" />
+  </g>
+
+  <!-- ============================================== -->
+  <!-- HERO DANCERS: FROZEN SHARP IN MOTION BY XENON FLASH -->
+  <!-- ============================================== -->
+
+  <!-- CENTER-LEFT DANCING GIRL IN SILVER SEQUIN TOP (Pin-sharp flash freeze) -->
+  <g id="dancer-main">
+    <!-- Body in Motion -->
+    <path d="M 220 600 L 250 450 C 265 400, 350 395, 410 420 L 450 600 Z" fill="#4338CA" />
+
+    <!-- Silver Holographic Sequin Camisole (Dazzling specular glitter) -->
+    <path d="M 280 435 C 295 410, 375 410, 390 435 L 400 550 C 340 565, 320 565, 270 550 Z" fill="#E0E7FF" />
+    <!-- Sequin Sparkle Highlights -->
+    <g fill="#FFFFFF" opacity="0.95">
+      <circle cx="295" cy="450" r="2.5" />
+      <circle cx="320" cy="440" r="3" />
+      <circle cx="350" cy="445" r="3.5" />
+      <circle cx="375" cy="442" r="2.5" />
+      <circle cx="305" cy="480" r="3" />
+      <circle cx="335" cy="475" r="4" />
+      <circle cx="365" cy="480" r="3" />
+      <circle cx="285" cy="510" r="2.5" />
+      <circle cx="325" cy="520" r="3.5" />
+      <circle cx="360" cy="515" r="4" />
+      <circle cx="385" cy="510" r="2.5" />
+      <!-- Starburst specular flare on sequin -->
+      <polygon points="335,465 337,472 344,475 337,478 335,485 333,478 326,475 333,472" fill="#FFFFFF" />
+      <polygon points="360,505 362,512 369,515 362,518 360,525 358,518 351,515 358,512" fill="#A5B4FC" />
+    </g>
+
+    <!-- Neck & Layered Silver Ball Chain Necklaces -->
+    <rect x="315" y="360" width="38" height="50" fill="#FED7AA" />
+    <path d="M 315 385 Q 334 398 353 385" fill="none" stroke="#E2E8F0" stroke-width="3" stroke-dasharray="3 2" />
+    <path d="M 312 400 Q 334 416 356 400" fill="none" stroke="#E2E8F0" stroke-width="4" stroke-dasharray="4 2" />
+
+    <!-- Hair: Voluminous 2004 Blowout Caught Flying in Mid-Spin -->
+    <path d="M 230 330 C 210 200, 420 180, 430 280 C 470 290, 480 380, 440 430 C 400 420, 390 350, 385 330 C 375 290, 275 290, 265 330 C 255 370, 240 430, 210 420 C 190 380, 220 340, 230 330 Z" fill="#1C1917" />
+    <!-- Blonde Chunky Highlights Flying with Hair Motion -->
+    <path d="M 250 250 Q 320 220 380 240" fill="none" stroke="#FDE047" stroke-width="8" stroke-linecap="round" />
+    <path d="M 400 270 Q 445 320 430 380" fill="none" stroke="#FDE047" stroke-width="7" stroke-linecap="round" />
+
+    <!-- Head & Face (Tilted candid laugh frozen sharp) -->
+    <ellipse cx="332" cy="320" rx="44" ry="54" transform="rotate(8, 332, 320)" fill="#FED7AA" />
+    <!-- Direct Flash Bleach Specular Highlights -->
+    <ellipse cx="326" cy="295" rx="16" ry="10" transform="rotate(8, 326, 295)" fill="#FFFFFF" opacity="0.75" />
+    <ellipse cx="310" cy="325" rx="8" ry="6" fill="#FFFFFF" opacity="0.6" />
+    <ellipse cx="355" cy="330" rx="9" ry="6" fill="#FFFFFF" opacity="0.6" />
+    <line x1="332" y1="305" x2="334" y2="326" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.85" />
+
+    <!-- Cat-Eye Liquid Eyeliner & Catchlight Flash Reflection in Eyes -->
+    <path d="M 306 310 Q 320 302 328 312" stroke="#000000" stroke-width="3" fill="none" stroke-linecap="round" />
+    <line x1="326" y1="310" x2="334" y2="304" stroke="#000000" stroke-width="2.5" />
+    <ellipse cx="316" cy="312" rx="7" ry="5" fill="#FFFFFF" />
+    <circle cx="316" cy="312" r="3.5" fill="#0F172A" />
+    <circle cx="315" cy="310" r="1.8" fill="#FFFFFF" />
+
+    <path d="M 342 313 Q 355 305 364 316" stroke="#000000" stroke-width="3" fill="none" stroke-linecap="round" />
+    <line x1="362" y1="314" x2="370" y2="309" stroke="#000000" stroke-width="2.5" />
+    <ellipse cx="352" cy="315" rx="7" ry="5" fill="#FFFFFF" />
+    <circle cx="352" cy="315" r="3.5" fill="#0F172A" />
+    <circle cx="351" cy="313" r="1.8" fill="#FFFFFF" />
+
+    <!-- Big Ecstatic Laughing Open Mouth -->
+    <path d="M 320 345 Q 338 372 356 348 Z" fill="#FFFFFF" stroke="#991B1B" stroke-width="1.5" />
+    <line x1="324" y1="350" x2="352" y2="352" stroke="#CBD5E1" stroke-width="1" />
+    <!-- Frosted Fuchsia Lip Gloss -->
+    <path d="M 318 344 Q 338 350 358 347" stroke="#EC4899" stroke-width="3.5" fill="none" stroke-linecap="round" />
+    <ellipse cx="338" cy="362" rx="6" ry="2.5" fill="#FFFFFF" opacity="0.9" />
+
+    <!-- Left Arm Raised High Holding Champagne Glass (Freezing bubbling liquid) -->
+    <path d="M 250 450 L 190 320 L 215 310 L 275 420 Z" fill="#FED7AA" />
+    <!-- Classic Y2K Coupe / Flute Glass -->
+    <g id="glass" transform="translate(180, 270) rotate(-15)">
+      <polygon points="10,0 35,0 28,40 17,40" fill="#E0F2FE" fill-opacity="0.6" stroke="#FFFFFF" stroke-width="1.5" />
+      <!-- Golden Champagne Liquid -->
+      <polygon points="12,10 33,10 27,38 18,38" fill="#FDE047" fill-opacity="0.8" />
+      <circle cx="22" cy="22" r="2" fill="#FFFFFF" />
+      <circle cx="26" cy="16" r="1.5" fill="#FFFFFF" />
+      <line x1="22.5" y1="40" x2="22.5" y2="70" stroke="#FFFFFF" stroke-width="2.5" />
+      <ellipse cx="22.5" cy="70" rx="14" ry="4" fill="#FFFFFF" fill-opacity="0.8" />
+      <!-- Flash specular gleam on crystal rim -->
+      <line x1="12" y1="2" x2="33" y2="2" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+    </g>
+  </g>
+
+  <!-- ============================================== -->
+  <!-- FLASH VIGNETTE OVERLAY -->
+  <!-- ============================================== -->
+  <rect width="800" height="600" fill="url(#freeze-burst)" style="mix-blend-mode: multiply;" />
+
+  <!-- Hard Xenon Flash Burst Hotspot (Direct Freeze Burn) -->
+  <circle cx="340" cy="330" r="130" fill="#FFFFFF" opacity="0.15" />
+  <circle cx="340" cy="330" r="65" fill="#FFFFFF" opacity="0.18" />
+
+  <!-- CCD SENSOR FILM GRAIN OVERLAY -->
+  <rect width="800" height="600" fill="#6366F1" filter="url(#club-grain)" opacity="0.28" style="mix-blend-mode: overlay;" />
+
+  <!-- ============================================== -->
+  <!-- RETRO ORANGE LCD DATE STAMP ('04 10 30) -->
+  <!-- ============================================== -->
+  <g id="date-stamp" transform="translate(620, 560)">
+    <text x="0" y="0" font-family="'Courier New', Courier, monospace" font-weight="900" font-size="24" letter-spacing="3" fill="#EA580C" opacity="0.5" filter="url(#club-grain)">
+      '04 10 30
+    </text>
+    <text x="0" y="0" font-family="'Courier New', Courier, monospace" font-weight="900" font-size="24" letter-spacing="3" fill="#FF8A00">
+      '04 10 30
+    </text>
+    <text x="0" y="0" font-family="'Courier New', Courier, monospace" font-weight="900" font-size="24" letter-spacing="3" fill="#FDE047" opacity="0.75">
+      '04 10 30
+    </text>
+  </g>
+</svg>

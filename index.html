@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="cs" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DigiShot | Žádný displej. Čistá párty.</title>
+  <meta name="description" content="Autentický retro blesk a zrno roku 2004. Foť naslepo celou noc a fotky odhal až ráno v mobilu. Limitovaný Drop #1 (75 kusů).">
+
+  <!-- Favicon SVG Data URI -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23121212'/><rect x='8' y='8' width='48' height='48' rx='12' stroke='%23FFFFFF' stroke-width='5' fill='none'/><circle cx='32' cy='32' r='14' stroke='%23FFFFFF' stroke-width='4.5' fill='none'/><circle cx='32' cy='32' r='8' fill='%23FFFFFF'/><path d='M46 46 C46 41 46 41 41 41 C46 41 46 41 46 36 C46 41 46 41 51 41 C46 41 46 41 46 46 Z' fill='%2398A886'/></svg>">
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS via Official CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          },
+          colors: {
+            primarySage: '#A2B997',
+            primarySageHover: '#92A987',
+            accentPink: '#FF70A6',
+            accentBlush: '#FFB7C5'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Local Custom CSS Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-[#F8FAF7] dark:bg-[#090A0E] text-slate-900 dark:text-slate-100 min-h-screen flex flex-col relative grain-overlay pb-16 md:pb-0 transition-colors duration-300">
+
+  <!-- ========================================================================
+       1. Fullscreen Camera Flash Overlay HUD (qw)
+       ======================================================================== -->
+  <div id="flash-overlay" class="fixed inset-0 z-[100] pointer-events-none bg-white flex items-center justify-center opacity-0 transition-opacity hidden" aria-hidden="true">
+    <div class="w-full h-full p-8 sm:p-16 flex flex-col justify-between text-black/70 font-mono text-xs font-bold select-none">
+      <div class="flex justify-between items-center">
+        <span class="tracking-widest bg-black/10 px-2 py-1 rounded">[ REC • FLASH FIRED ]</span>
+        <span class="tracking-widest bg-black/10 px-2 py-1 rounded">ISO 400 • 1/125s</span>
+      </div>
+      <div class="w-16 h-16 border-2 border-black/40 rounded-full mx-auto flex items-center justify-center">
+        <div class="w-2 h-2 bg-black/40 rounded-full"></div>
+      </div>
+      <div class="flex justify-between items-center">
+        <span class="tracking-widest bg-black/10 px-2 py-1 rounded">f/2.8 • 28mm</span>
+        <span class="tracking-widest bg-black/10 px-2 py-1 rounded">2004 ARCHIVE</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confetti Canvas for Celebrations -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- ========================================================================
+       Announcement Bar & Header (Kw)
+       ======================================================================== -->
+  <!-- Announcement Bar -->
+  <div class="bg-[#F3F4F6] dark:bg-[#16171A] border-b border-black/5 dark:border-white/5 py-2 px-4 transition-colors duration-300" role="region" aria-label="Drop Announcement">
+    <div class="max-w-7xl mx-auto text-center font-mono text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 tracking-wider">
+      <span id="announcement-text">✦ DROP #1 SE PŘIPRAVUJE — LIMITOVANÁ SÉRIE 75 KUSŮ ✦</span>
+    </div>
+  </div>
+
+  <!-- Sticky Glassmorphism Header -->
+  <header class="sticky top-0 z-50 w-full bg-white/85 dark:bg-[#0B0B0C]/85 backdrop-blur-md border-b border-gray-100/80 dark:border-white/10 transition-all">
+    <div class="py-2.5 px-6 max-w-7xl mx-auto flex items-center justify-between overflow-visible">
+      <!-- Retro Logo -->
+      <a href="/" class="flex items-center no-underline select-none flex-shrink-0 relative overflow-visible" aria-label="DigiShot Domů">
+        <img src="logo.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" onerror="this.style.display='none'; document.getElementById('logo-svg-light').classList.remove('hidden');">
+        <img src="logo-dark.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" onerror="this.style.display='none'; document.getElementById('logo-svg-dark').classList.remove('hidden');">
+        
+        <!-- Inline Vector Logo Fallback if PNG is missing -->
+        <span id="logo-svg-light" class="hidden dark:hidden items-center gap-1.5 font-black text-2xl tracking-tighter text-zinc-900">
+          <svg class="w-6 h-6 inline-block text-[#A2B997]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+          DigiShot<span class="text-pink-500">.</span>
+        </span>
+        <span id="logo-svg-dark" class="hidden dark:inline-flex items-center gap-1.5 font-black text-2xl tracking-tighter text-white">
+          <svg class="w-6 h-6 inline-block text-[#A2B997]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+          DigiShot<span class="text-pink-400">.</span>
+        </span>
+      </a>
+
+      <!-- Desktop Navigation Links -->
+      <nav class="hidden md:flex items-center space-x-8 text-sm font-medium text-gray-600 dark:text-slate-400" aria-label="Hlavní navigace">
+        <a href="#variants" id="nav-variants" class="hover:text-gray-900 dark:hover:text-white transition-colors">Barevné edice</a>
+        <a href="#gallery" id="nav-gallery" class="hover:text-gray-900 dark:hover:text-white transition-colors">Galerie fotek</a>
+      </nav>
+
+      <!-- Header Controls: Language, Currency, Theme & Waitlist CTA -->
+      <div class="flex items-center space-x-2.5 sm:space-x-3">
+        <!-- Desktop Language & Controls Group -->
+        <div class="hidden sm:flex items-center space-x-2 font-mono select-none">
+          <!-- Language Dropdown Toggle Button -->
+          <div class="relative" id="lang-dropdown-wrapper">
+            <button id="lang-menu-btn" class="flex items-center space-x-2 px-3 py-1.5 rounded-full border text-xs font-bold transition-all cursor-pointer bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 border-black/10 dark:border-white/15 text-slate-700 dark:text-slate-200" title="Změnit jazyk (Switch language)">
+              <span id="current-lang-flag" class="text-xs">🇨🇿</span>
+              <span id="current-lang-code" class="font-bold tracking-wide">CZ</span>
+              <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform duration-150" id="lang-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <!-- Language Dropdown Menu -->
+            <div id="lang-dropdown-menu" class="hidden absolute right-0 mt-2 w-48 rounded-2xl bg-white dark:bg-[#12141D] border border-black/10 dark:border-white/15 shadow-2xl p-1.5 z-50 backdrop-blur-xl">
+              <div class="space-y-1">
+                <button class="lang-option-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer bg-[#A2B997]/25 text-[#5A734F] dark:text-[#A2B997] font-bold border border-[#A2B997]/30" data-lang="cz">
+                  <div class="flex items-center space-x-2.5">
+                    <span>🇨🇿</span>
+                    <span class="font-sans font-medium">Čeština</span>
+                    <span class="text-[10px] text-slate-400 font-mono font-bold uppercase">(CZ)</span>
+                  </div>
+                  <span class="check-icon">✓</span>
+                </button>
+                <button class="lang-option-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5" data-lang="en">
+                  <div class="flex items-center space-x-2.5">
+                    <span>🇬🇧</span>
+                    <span class="font-sans font-medium">English</span>
+                    <span class="text-[10px] text-slate-400 font-mono font-bold uppercase">(EN)</span>
+                  </div>
+                  <span class="check-icon hidden">✓</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Currency Switcher Toggle -->
+          <div class="flex items-center p-0.5 rounded-full bg-black/5 dark:bg-black/40 border border-black/10 dark:border-white/15 text-xs font-mono">
+            <button id="currency-czk" class="currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer bg-[#A2B997] text-black shadow-sm" title="Ceny v CZK (Kč)">Kč</button>
+            <button id="currency-eur" class="currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white" title="Prices in Euros (EUR)">€</button>
+          </div>
+
+          <!-- Theme Mode Switcher -->
+          <button id="theme-toggle" class="p-1.5 rounded-full border bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 border-black/10 dark:border-white/15 text-slate-700 dark:text-slate-200 transition-all cursor-pointer" title="Přepnout režim vzhledu (Dark / Light)">
+            <svg id="theme-moon" class="w-4 h-4 text-amber-300 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <svg id="theme-sun" class="w-4 h-4 text-[#5A734F] block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          </button>
+        </div>
+
+        <!-- Header CTA Button -->
+        <button class="open-waitlist-modal-btn py-1.5 px-3.5 rounded-full bg-[#A2B997] hover:bg-[#92A987] text-black font-bold text-xs md:text-sm shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap">
+          <span class="btn-order-label">Waitlist Drop →</span>
+        </button>
+
+        <!-- Mobile Menu Toggle Button -->
+        <button id="mobile-menu-toggle" class="md:hidden p-1.5 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300 border border-black/5 dark:border-white/10 cursor-pointer transition-colors" aria-label="Toggle Menu">
+          <svg id="hamburger-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          <svg id="close-menu-icon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Drawer Menu -->
+    <div id="mobile-menu" class="hidden md:hidden border-b border-black/5 dark:border-white/10 bg-white/95 dark:bg-[#0F1118]/95 backdrop-blur-xl px-6 py-4 space-y-3 font-medium text-slate-800 dark:text-slate-200 transition-colors">
+      <div class="space-y-3 p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/10 dark:border-white/10 font-mono text-xs">
+        <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block mb-2">Language / Jazyk</span>
+        <div class="grid grid-cols-2 gap-2">
+          <button class="mobile-lang-btn py-2 px-2 rounded-xl text-xs flex items-center justify-center space-x-2 border cursor-pointer bg-[#A2B997]/25 border-[#7B9370] dark:border-[#A2B997] text-slate-900 dark:text-white font-bold" data-lang="cz">
+            <span>🇨🇿</span><span class="font-bold">CZ</span>
+          </button>
+          <button class="mobile-lang-btn py-2 px-2 rounded-xl text-xs flex items-center justify-center space-x-2 border cursor-pointer bg-black/5 dark:bg-white/5 border-black/5 dark:border-white/5 text-slate-600 dark:text-slate-400" data-lang="en">
+            <span>🇬🇧</span><span class="font-bold">EN</span>
+          </button>
+        </div>
+      </div>
+      <div class="flex flex-col space-y-2.5 pt-2 border-t border-black/5 dark:border-white/10 text-xs font-mono">
+        <a href="#variants" class="mobile-nav-link py-1 hover:text-slate-900 dark:hover:text-white">Barevné edice</a>
+        <a href="#gallery" class="mobile-nav-link py-1 hover:text-slate-900 dark:hover:text-white">Galerie fotek</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       Main Content Container
+       ======================================================================== -->
+  <main class="flex-grow">
+
+    <!-- ======================================================================
+         2. Hero Section (Ww)
+         ====================================================================== -->
+    <section class="relative pt-24 pb-16 px-4 text-center max-w-4xl mx-auto">
+      <!-- Badge Pill -->
+      <div class="inline-flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold uppercase tracking-wider mb-6">
+        <span class="text-emerald-700 dark:text-emerald-400 font-bold" id="hero-badge-pill">⚡ DROP #1: SLEVA 20 % PRO WAITLIST</span>
+        <span class="line-through text-zinc-500 mx-1" id="hero-regular-price">1 890 Kč (75 €)</span>
+        <span class="font-bold text-emerald-600 dark:text-emerald-400" id="hero-discount-price">1 490 Kč (60 €)</span>
+      </div>
+
+      <!-- Main Headline -->
+      <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight text-zinc-950 dark:text-white mb-4" id="hero-title">
+        Žádný displej. Čistá párty.
+      </h1>
+
+      <!-- Subtitle -->
+      <p class="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto mb-8 leading-relaxed" id="hero-subtitle">
+        Zapiš se na waitlist a získej VIP kód na 20% slevu pro nadcházející Drop #1.
+      </p>
+
+      <!-- Waitlist Form Container -->
+      <div class="max-w-md mx-auto">
+        <!-- Initial Form State -->
+        <form id="hero-waitlist-form" class="space-y-4">
+          <!-- Color Selection Buttons Row -->
+          <div class="text-center">
+            <span class="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-2" id="hero-choose-color-label">Vyber si barvu pro rezervaci:</span>
+            <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2" id="hero-color-pills">
+              <!-- 1. Blush -->
+              <button type="button" class="variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 border-transparent shadow-sm font-semibold scale-105 ring-2 ring-emerald-500/40" data-variant="blush">
+                <span class="w-2.5 h-2.5 rounded-full border border-black/10 dark:border-white/20" style="background-color: #FFB7C5;"></span>
+                <span>Blush</span>
+              </button>
+              <!-- 2. Retro White -->
+              <button type="button" class="variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-white/80 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500" data-variant="white">
+                <span class="w-2.5 h-2.5 rounded-full border border-black/10 dark:border-white/20" style="background-color: #E2E8F0;"></span>
+                <span>Retro White</span>
+              </button>
+              <!-- 3. Classic -->
+              <button type="button" class="variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-white/80 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500" data-variant="brown">
+                <span class="w-2.5 h-2.5 rounded-full border border-black/10 dark:border-white/20" style="background-color: #8D4F28;"></span>
+                <span>Classic</span>
+              </button>
+              <!-- 4. Purple -->
+              <button type="button" class="variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-white/80 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500" data-variant="purple">
+                <span class="w-2.5 h-2.5 rounded-full border border-black/10 dark:border-white/20" style="background-color: #9333EA;"></span>
+                <span>Purple</span>
+              </button>
+              <!-- 5. Noir -->
+              <button type="button" class="variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-white/80 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500" data-variant="black">
+                <span class="w-2.5 h-2.5 rounded-full border border-black/10 dark:border-white/20" style="background-color: #27272A;"></span>
+                <span>Noir</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Input row: Email + Submit -->
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="email" id="hero-email-input" required placeholder="Tvůj e-mail pro slevový kód..." class="flex-1 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-xl px-4 py-3 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-emerald-500 dark:focus:border-emerald-400 focus:ring-1 focus:ring-emerald-500 shadow-sm text-sm">
+            <button type="submit" id="hero-submit-btn" class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-6 py-3 rounded-xl transition whitespace-nowrap disabled:opacity-50 cursor-pointer text-sm shadow-md active:scale-95">
+              <span id="hero-submit-btn-text">Získat kód (-20 %) ✦</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Success View Card (hidden initially) -->
+        <div id="hero-success-card" class="hidden p-6 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-emerald-500/40 text-center animate-fade-in shadow-xl">
+          <p class="text-emerald-600 dark:text-emerald-400 font-bold mb-1">
+            ✓ Místo v Dropu #1 rezervováno pro edici: <span id="hero-success-edition-name" class="font-extrabold">DigiShot Blush</span>
+          </p>
+          <p class="text-xs text-zinc-600 dark:text-zinc-400 mb-4" id="hero-success-subtitle">
+            Tvůj kód na 20% slevu: <strong class="text-zinc-900 dark:text-white">DROP20</strong> (zasláno také na e-mail)
+          </p>
+          <div class="flex items-center justify-between bg-white dark:bg-black/60 border border-zinc-200 dark:border-zinc-700 rounded-xl p-3 px-4 shadow-sm">
+            <span class="font-mono text-xl font-bold tracking-widest text-emerald-600 dark:text-emerald-400">DROP20</span>
+            <button type="button" class="copy-drop20-btn text-xs bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-600 transition cursor-pointer font-medium">
+              Kopírovat
+            </button>
+          </div>
+          <p class="text-[11px] text-zinc-500 dark:text-zinc-400 mt-3" id="hero-success-note">
+            Platí na cenu 1 490 Kč / 60 € po spuštění dropu.
+          </p>
+        </div>
+
+        <p id="hero-error-msg" class="hidden text-red-500 dark:text-red-400 text-xs mt-2 font-medium">
+          Něco se pokazilo, zkus to prosím znovu.
+        </p>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         3. Variants Section ($w)
+         ====================================================================== -->
+    <section id="variants" class="py-20 bg-white dark:bg-[#0C0D12] border-y border-black/10 dark:border-white/10 relative transition-colors duration-300">
+      <!-- Ambient Glow in Background -->
+      <div class="absolute top-0 right-1/4 w-96 h-96 bg-pink-500/10 rounded-full filter blur-[120px] pointer-events-none"></div>
+
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Section Header -->
+        <div class="text-center max-w-3xl mx-auto mb-16 space-y-3">
+          <div class="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-pink-500/10 dark:bg-pink-500/15 border border-pink-500/30 text-xs font-mono text-pink-700 dark:text-pink-300 font-bold">
+            <svg class="w-3.5 h-3.5 text-pink-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
+            <span id="variants-section-tag">5 IKONICKÝCH EDIC</span>
+          </div>
+          <h2 class="text-3xl sm:text-4xl lg:text-5xl font-black font-sans tracking-tight text-slate-900 dark:text-white transition-colors" id="variants-heading">
+            Vyber si barvu pro nadcházející drop
+          </h2>
+          <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed font-normal transition-colors" id="variants-subheading">
+            Všechny varianty sdílejí legendární retro CCD senzor s drsným bleskem a okamžitým USB-C propojením s mobilem.
+          </p>
+        </div>
+
+        <!-- 2-Column Responsive Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <!-- Left Column: Camera Render & Interactive Showcase -->
+          <div class="lg:col-span-6 flex flex-col items-center justify-center p-6 sm:p-8 rounded-3xl bg-slate-50 dark:bg-[#12141C] border border-black/10 dark:border-white/10 shadow-xl dark:shadow-2xl relative overflow-hidden transition-colors">
+            <!-- Dynamic Variant Ambient Glow -->
+            <div id="camera-ambient-glow" class="absolute w-[300px] h-[300px] sm:w-[420px] sm:h-[420px] rounded-full filter blur-3xl -z-10 pointer-events-none transition-colors duration-700 animate-pulse-glow glow-blush"></div>
+
+            <!-- Camera Render Container -->
+            <div class="relative w-full max-w-[400px] sm:max-w-[440px] aspect-square flex items-center justify-center cursor-pointer group" id="camera-click-target" title="Klikni pro simulaci autentického blesku!">
+              <img id="camera-render-img" src="assets/cameras/camera-blush.svg" alt="DigiShot Camera Render" class="w-full h-full object-contain filter drop-shadow-[0_20px_35px_rgba(0,0,0,0.25)] dark:drop-shadow-[0_25px_45px_rgba(0,0,0,0.7)] pointer-events-none select-none transition-transform duration-300 group-hover:scale-105" loading="eager">
+              <div id="camera-burst-circle" class="absolute inset-0 rounded-full bg-gradient-to-r from-white via-amber-200 to-transparent filter blur-md z-40 pointer-events-none opacity-0 transition-opacity"></div>
+            </div>
+
+            <!-- Active Edition Sub-Badge -->
+            <div class="mt-2 flex items-center space-x-2 px-4 py-1.5 rounded-full bg-white/80 dark:bg-[#151722]/90 border border-black/10 dark:border-white/15 backdrop-blur-md shadow-md text-slate-900 dark:text-white font-mono text-[11px] font-bold tracking-wider uppercase">
+              <span id="camera-badge-dot" class="w-2.5 h-2.5 rounded-full border border-black/10 dark:border-white/30 shadow-sm" style="background-color: #FFB7C5;"></span>
+              <span id="camera-badge-text">BLUSH PINK EDITION</span>
+            </div>
+
+            <!-- Flash Trigger Row -->
+            <div class="mt-4 flex items-center space-x-3 z-10">
+              <button id="flash-trigger-btn" class="px-4 py-2 rounded-xl bg-white dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 border border-pink-500/30 text-pink-700 dark:text-pink-300 text-xs font-mono flex items-center space-x-2 transition-all active:scale-95 shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span id="flash-btn-label">⚡ Vyzkoušet blesk</span>
+              </button>
+              <span class="text-xs font-mono text-slate-500 dark:text-slate-400">⚡ 500+ flashes on single charge</span>
+            </div>
+          </div>
+
+          <!-- Right Column: Specs, Edition Selector & Reservation -->
+          <div class="lg:col-span-6 space-y-6">
+            <!-- Badge & Pricing -->
+            <div class="space-y-3">
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-mono font-bold tracking-wide">
+                <span>⚡ -20 % PRO WAITLIST S KÓDEM DROP20</span>
+              </div>
+              <div class="flex flex-wrap items-baseline justify-between gap-3">
+                <h3 id="variant-display-title" class="text-2xl sm:text-3xl font-black font-sans text-slate-900 dark:text-white transition-colors">
+                  DigiShot Blush
+                </h3>
+                <div class="flex items-baseline gap-2.5">
+                  <span id="variant-crossed-price" class="text-base sm:text-lg text-slate-400 dark:text-slate-500 line-through font-mono font-semibold">1 890 Kč</span>
+                  <span id="variant-active-price" class="text-2xl sm:text-3xl font-black font-mono text-pink-600 dark:text-pink-400">1 490 Kč</span>
+                </div>
+              </div>
+              <p id="variant-display-desc" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-normal transition-colors">
+                Pastelově růžová & vanilkový krém. Vlajková loď a hit TikToku, perfektní k party outfitu a festivalovému třpytkovému líčení.
+              </p>
+            </div>
+
+            <!-- Color Selection Cards Grid -->
+            <div class="space-y-3 pt-2">
+              <span class="text-xs font-mono font-bold tracking-wider text-slate-500 dark:text-slate-400 uppercase block" id="variants-select-label">Zvolit barvu:</span>
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5" id="variants-selector-grid">
+                <!-- Blush Card -->
+                <button type="button" class="variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-pink-500/15 dark:bg-pink-500/20 border-pink-500 dark:border-pink-400 shadow-sm dark:shadow-[0_0_15px_rgba(255,183,197,0.3)] ring-1 ring-pink-400" data-variant="blush">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="w-5 h-5 rounded-full border border-black/20 dark:border-white/30 shadow-sm" style="background-color: #FFB7C5;"></span>
+                    <span class="active-check w-4 h-4 rounded-full bg-pink-500 dark:bg-pink-400 text-white dark:text-black flex items-center justify-center text-[10px] font-bold">✓</span>
+                  </div>
+                  <span class="text-xs font-bold font-sans text-slate-900 dark:text-white block truncate">DigiShot Blush</span>
+                </button>
+                <!-- Retro White Card -->
+                <button type="button" class="variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/20 text-slate-600 dark:text-slate-400" data-variant="white">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="w-5 h-5 rounded-full border border-black/20 dark:border-white/30 shadow-sm" style="background-color: #E2E8F0;"></span>
+                    <span class="active-check hidden w-4 h-4 rounded-full bg-pink-500 dark:bg-pink-400 text-white dark:text-black flex items-center justify-center text-[10px] font-bold">✓</span>
+                  </div>
+                  <span class="text-xs font-bold font-sans text-slate-900 dark:text-white block truncate">DigiShot Retro White</span>
+                </button>
+                <!-- Classic Card -->
+                <button type="button" class="variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/20 text-slate-600 dark:text-slate-400" data-variant="brown">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="w-5 h-5 rounded-full border border-black/20 dark:border-white/30 shadow-sm" style="background-color: #8D4F28;"></span>
+                    <span class="active-check hidden w-4 h-4 rounded-full bg-pink-500 dark:bg-pink-400 text-white dark:text-black flex items-center justify-center text-[10px] font-bold">✓</span>
+                  </div>
+                  <span class="text-xs font-bold font-sans text-slate-900 dark:text-white block truncate">DigiShot Classic</span>
+                </button>
+                <!-- Purple Card -->
+                <button type="button" class="variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/20 text-slate-600 dark:text-slate-400" data-variant="purple">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="w-5 h-5 rounded-full border border-black/20 dark:border-white/30 shadow-sm" style="background-color: #9333EA;"></span>
+                    <span class="active-check hidden w-4 h-4 rounded-full bg-pink-500 dark:bg-pink-400 text-white dark:text-black flex items-center justify-center text-[10px] font-bold">✓</span>
+                  </div>
+                  <span class="text-xs font-bold font-sans text-slate-900 dark:text-white block truncate">DigiShot Purple</span>
+                </button>
+                <!-- Noir Card -->
+                <button type="button" class="variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/20 text-slate-600 dark:text-slate-400" data-variant="black">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="w-5 h-5 rounded-full border border-black/20 dark:border-white/30 shadow-sm" style="background-color: #27272A;"></span>
+                    <span class="active-check hidden w-4 h-4 rounded-full bg-pink-500 dark:bg-pink-400 text-white dark:text-black flex items-center justify-center text-[10px] font-bold">✓</span>
+                  </div>
+                  <span class="text-xs font-bold font-sans text-slate-900 dark:text-white block truncate">DigiShot Noir</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 3 Spec Pills -->
+            <div class="pt-2 pb-2 space-y-2.5">
+              <!-- Pill 1: No Screen -->
+              <div class="flex items-start space-x-3 p-2.5 rounded-xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/5 dark:border-white/5">
+                <div class="p-1 rounded-lg bg-emerald-500/20 text-[#5A734F] dark:text-[#A2B997] mt-0.5">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="12" x="3" y="6" rx="2"/><line x1="3" y1="6" x2="21" y2="18"/></svg>
+                </div>
+                <div>
+                  <h4 class="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider font-mono" id="spec-no-screen-title">ŽÁDNÝ DISPLEJ</h4>
+                  <p class="text-xs text-slate-500 dark:text-slate-400" id="spec-no-screen-desc">Už žádné nekonečné přefocování ani zírání do obrazovky. Vyfoť to a užívej si večírek naplno.</p>
+                </div>
+              </div>
+
+              <!-- Pill 2: Xenon Flash -->
+              <div class="flex items-start space-x-3 p-2.5 rounded-xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/5 dark:border-white/5">
+                <div class="p-1 rounded-lg bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 mt-0.5">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                </div>
+                <div>
+                  <h4 class="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider font-mono" id="spec-flash-title">SILNÝ VINTAGE XENON BLESK</h4>
+                  <p class="text-xs text-slate-500 dark:text-slate-400" id="spec-flash-desc">Ostrý blesk s charakteristickým glow efektem, který okamžitě promění každou noční fotku v ikonický záběr.</p>
+                </div>
+              </div>
+
+              <!-- Pill 3: USB-C Transfer -->
+              <div class="flex items-start space-x-3 p-2.5 rounded-xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/5 dark:border-white/5">
+                <div class="p-1 rounded-lg bg-pink-500/20 text-pink-600 dark:text-pink-300 mt-0.5">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="20" x="5" y="2" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                </div>
+                <div>
+                  <h4 class="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider font-mono" id="spec-usb-title">BLESKOVÝ USB-C PŘENOS</h4>
+                  <p class="text-xs text-slate-500 dark:text-slate-400" id="spec-usb-desc">Ráno po party zapoj kabel přímo do iPhonu nebo Androidu a všechny fotky máš během 5 vteřin v galerii.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Included In Box -->
+            <div class="p-4 sm:p-5 rounded-2xl bg-black/[0.03] dark:bg-black/40 border border-black/10 dark:border-white/10 space-y-2.5">
+              <span class="text-xs font-mono font-bold text-slate-700 dark:text-slate-300 flex items-center space-x-1.5">
+                <svg class="w-4 h-4 text-pink-600 dark:text-pink-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                <span id="box-included-title">Co najdeš v balení:</span>
+              </span>
+              <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700 dark:text-slate-300 font-mono" id="box-items-list">
+                <li class="flex items-start space-x-2"><span class="text-emerald-500 flex-shrink-0 mt-0.5">✓</span><span>DigiShot retro fotoaparát</span></li>
+                <li class="flex items-start space-x-2"><span class="text-emerald-500 flex-shrink-0 mt-0.5">✓</span><span>MicroSD paměťová karta 4 GB (až 1 500 fotek v balení)</span></li>
+                <li class="flex items-start space-x-2"><span class="text-emerald-500 flex-shrink-0 mt-0.5">✓</span><span>USB-C kabel pro okamžitý přenos do mobilu i nabíjení</span></li>
+                <li class="flex items-start space-x-2"><span class="text-emerald-500 flex-shrink-0 mt-0.5">✓</span><span>Nastavitelný řemínek na ruku</span></li>
+              </ul>
+            </div>
+
+            <!-- Big Reservation Button -->
+            <div class="pt-2">
+              <button class="open-waitlist-modal-btn w-full py-4 rounded-2xl bg-gradient-to-r from-pink-400 via-rose-400 to-amber-300 text-black font-black text-sm sm:text-base shadow-md dark:shadow-[0_0_20px_rgba(255,112,166,0.3)] hover:brightness-110 active:scale-95 transition-all flex items-center justify-center space-x-3 cursor-pointer">
+                <svg class="w-5 h-5 text-black" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3.8 6l1.5-2h13.4l1.5 2z"/></svg>
+                <span id="variant-reserve-btn-label">Zarezervovat v dropu #1 (sleva -20 %)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         4. Gallery Section (Zw)
+         ====================================================================== -->
+    <section id="gallery" class="py-20 bg-[#F8FAF7] dark:bg-[#090A0E] relative overflow-hidden transition-colors duration-300">
+      <div class="absolute bottom-0 right-10 w-96 h-96 bg-[#A2B997]/15 rounded-full filter blur-[120px] pointer-events-none"></div>
+
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Gallery Header -->
+        <div class="text-center max-w-3xl mx-auto mb-14 space-y-3">
+          <div class="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-[#A2B997]/20 dark:bg-white/5 border border-[#7B9370]/30 dark:border-white/10 text-xs font-mono text-[#5A734F] dark:text-[#A2B997] font-bold">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            <span id="gallery-tag">SHOT ON DIGISHOT</span>
+          </div>
+          <h2 class="text-3xl sm:text-4xl lg:text-5xl font-black font-sans tracking-tight text-slate-900 dark:text-white transition-colors" id="gallery-heading">
+            Žádný displej. Žádné filtry. Čistá nostalgie.
+          </h2>
+          <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 font-normal max-w-2xl mx-auto leading-relaxed transition-colors" id="gallery-subheading">
+            Reálné momenty pořízené přímo fotoaparátem DigiShot.
+          </p>
+        </div>
+
+        <!-- 4-Card Responsive Grid -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
+          <!-- Card 1 -->
+          <div class="gallery-card group relative rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border border-black/10 dark:border-white/10 cursor-pointer aspect-[3/4] shadow-md hover:shadow-xl hover:border-[#7B9370] dark:hover:border-[#A2B997]/60 transition-all duration-300" data-shot="1" data-title="Shot #01" data-time="02:18 AM" data-vibe="Xenon Flash" data-img="assets/gallery/shot1.svg">
+            <img src="assets/gallery/shot1.svg" alt="Shot #01" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent opacity-60 group-hover:opacity-40 transition-opacity pointer-events-none"></div>
+            <div class="absolute bottom-2.5 sm:bottom-3.5 left-2.5 sm:left-3.5 right-2.5 sm:right-3.5 flex items-center justify-between text-[10px] sm:text-xs font-mono font-bold text-amber-300 drop-shadow">
+              <span class="px-2 py-0.5 rounded bg-black/60 backdrop-blur-sm border border-white/10">02:18 AM</span>
+              <span class="px-2 py-0.5 rounded bg-[#7B9370]/80 text-white backdrop-blur-sm">⚡ FLASH</span>
+            </div>
+          </div>
+
+          <!-- Card 2 -->
+          <div class="gallery-card group relative rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border border-black/10 dark:border-white/10 cursor-pointer aspect-[3/4] shadow-md hover:shadow-xl hover:border-[#7B9370] dark:hover:border-[#A2B997]/60 transition-all duration-300" data-shot="2" data-title="Shot #02" data-time="03:42 AM" data-vibe="Retro Grain" data-img="assets/gallery/shot2.svg">
+            <img src="assets/gallery/shot2.svg" alt="Shot #02" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent opacity-60 group-hover:opacity-40 transition-opacity pointer-events-none"></div>
+            <div class="absolute bottom-2.5 sm:bottom-3.5 left-2.5 sm:left-3.5 right-2.5 sm:right-3.5 flex items-center justify-between text-[10px] sm:text-xs font-mono font-bold text-amber-300 drop-shadow">
+              <span class="px-2 py-0.5 rounded bg-black/60 backdrop-blur-sm border border-white/10">03:42 AM</span>
+              <span class="px-2 py-0.5 rounded bg-[#7B9370]/80 text-white backdrop-blur-sm">⚡ FLASH</span>
+            </div>
+          </div>
+
+          <!-- Card 3 -->
+          <div class="gallery-card group relative rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border border-black/10 dark:border-white/10 cursor-pointer aspect-[3/4] shadow-md hover:shadow-xl hover:border-[#7B9370] dark:hover:border-[#A2B997]/60 transition-all duration-300" data-shot="3" data-title="Shot #03" data-time="01:05 AM" data-vibe="Party Energy" data-img="assets/gallery/shot3.svg">
+            <img src="assets/gallery/shot3.svg" alt="Shot #03" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent opacity-60 group-hover:opacity-40 transition-opacity pointer-events-none"></div>
+            <div class="absolute bottom-2.5 sm:bottom-3.5 left-2.5 sm:left-3.5 right-2.5 sm:right-3.5 flex items-center justify-between text-[10px] sm:text-xs font-mono font-bold text-amber-300 drop-shadow">
+              <span class="px-2 py-0.5 rounded bg-black/60 backdrop-blur-sm border border-white/10">01:05 AM</span>
+              <span class="px-2 py-0.5 rounded bg-[#7B9370]/80 text-white backdrop-blur-sm">⚡ FLASH</span>
+            </div>
+          </div>
+
+          <!-- Card 4 -->
+          <div class="gallery-card group relative rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border border-black/10 dark:border-white/10 cursor-pointer aspect-[3/4] shadow-md hover:shadow-xl hover:border-[#7B9370] dark:hover:border-[#A2B997]/60 transition-all duration-300" data-shot="4" data-title="Shot #04" data-time="04:30 AM" data-vibe="Authentic Night" data-img="assets/gallery/shot4.svg">
+            <img src="assets/gallery/shot4.svg" alt="Shot #04" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent opacity-60 group-hover:opacity-40 transition-opacity pointer-events-none"></div>
+            <div class="absolute bottom-2.5 sm:bottom-3.5 left-2.5 sm:left-3.5 right-2.5 sm:right-3.5 flex items-center justify-between text-[10px] sm:text-xs font-mono font-bold text-amber-300 drop-shadow">
+              <span class="px-2 py-0.5 rounded bg-black/60 backdrop-blur-sm border border-white/10">04:30 AM</span>
+              <span class="px-2 py-0.5 rounded bg-[#7B9370]/80 text-white backdrop-blur-sm">⚡ FLASH</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================================
+       5. Footer (Qw)
+       ======================================================================== -->
+  <footer class="bg-[#EDF1EA] dark:bg-[#07080B] border-t border-black/10 dark:border-white/10 pt-16 pb-12 relative overflow-hidden transition-colors duration-300">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 pb-12 border-b border-black/10 dark:border-white/10">
+        <!-- Left: Logo & Badges -->
+        <div class="lg:col-span-5 space-y-4">
+          <a href="/" class="flex items-center no-underline select-none">
+            <img src="logo.png" alt="DigiShot" class="h-10 w-auto object-contain block dark:hidden" onerror="this.style.display='none'; document.getElementById('footer-logo-svg').classList.remove('hidden');">
+            <img src="logo-dark.png" alt="DigiShot" class="h-10 w-auto object-contain hidden dark:block" onerror="this.style.display='none'; document.getElementById('footer-logo-svg').classList.remove('hidden');">
+            <span id="footer-logo-svg" class="hidden items-center gap-1 font-black text-2xl tracking-tighter">
+              DigiShot<span class="text-pink-500">.</span>
+            </span>
+          </a>
+          <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-sm font-normal" id="footer-tagline">
+            Tajemství noci zachycené v retro stylu. Žádné displeje, žádné přetvářky.
+          </p>
+          <div class="flex items-center space-x-3 pt-2 text-xs font-mono text-slate-600 dark:text-slate-400">
+            <span class="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">⚡ USB-C Direct</span>
+            <span class="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">📸 Instant Phone Transfer</span>
+          </div>
+        </div>
+
+        <!-- Middle: Links -->
+        <div class="lg:col-span-3 space-y-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+          <span class="font-bold text-slate-900 dark:text-white uppercase tracking-wider block mb-2 font-sans text-sm">Explore</span>
+          <ul class="space-y-2">
+            <li><a href="#variants" class="hover:text-[#5A734F] dark:hover:text-[#A2B997] transition-colors" id="footer-link-variants">Barevné edice</a></li>
+            <li><a href="#gallery" class="hover:text-[#e11d48] dark:hover:text-[#FF70A6] transition-colors" id="footer-link-gallery">Galerie fotek</a></li>
+          </ul>
+        </div>
+
+        <!-- Right: Newsletter Signup -->
+        <div class="lg:col-span-4 space-y-3">
+          <span class="font-bold text-slate-900 dark:text-white uppercase tracking-wider block font-sans text-sm" id="footer-newsletter-title">Chceš vědět o tajných festivalových dropech?</span>
+          <p class="text-xs text-slate-600 dark:text-slate-400" id="footer-newsletter-desc">Zadej svůj e-mail a získej 10% slevu na další nákup a pozvánky na tajné akce.</p>
+          
+          <form id="footer-newsletter-form" class="flex gap-2">
+            <input type="email" id="footer-email-input" required placeholder="tvuj.email@gmail.com" class="flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-white/5 border border-black/15 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7B9370] dark:focus:border-[#A2B997]">
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-[#A2B997] hover:bg-[#8FA885] text-black font-bold text-xs font-mono shadow-sm transition-all cursor-pointer">
+              <span id="footer-subscribe-btn-text">Odebírat</span>
+            </button>
+          </form>
+          <div id="footer-subscribed-msg" class="hidden p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-mono">
+            Jsi v klubu! Slevový kód jsme poslali na tvůj e-mail.
+          </div>
+        </div>
+      </div>
+
+      <!-- Copyright & Legal -->
+      <div class="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-slate-500">
+        <p id="footer-copyright">© 2026 DigiShot. Všechna práva vyhrazena. Navrženo pro party generaci.</p>
+        <div class="flex items-center space-x-4">
+          <span class="cursor-pointer hover:underline" id="footer-privacy">Zásady ochrany osobních údajů</span>
+          <span>•</span>
+          <span class="cursor-pointer hover:underline" id="footer-terms">Obchodní podmínky</span>
+          <button id="back-to-top-btn" class="p-2 rounded-lg bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300 ml-2 cursor-pointer" title="Zpět nahoru">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ========================================================================
+       6. Waitlist Modal (Xw)
+       ======================================================================== -->
+  <div id="waitlist-modal" class="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 hidden">
+    <div class="relative w-full max-w-xl rounded-3xl bg-white dark:bg-[#12141D] border border-black/10 dark:border-[#A2B997]/30 shadow-2xl overflow-hidden my-8 transition-colors" onclick="event.stopPropagation()">
+      <!-- Modal Header -->
+      <div class="p-6 border-b border-black/10 dark:border-white/10 flex items-center justify-between bg-gradient-to-r from-[#A2B997]/25 via-cyan-500/10 to-[#FF70A6]/10">
+        <div class="flex items-center space-x-2.5">
+          <div class="p-2 rounded-xl bg-[#A2B997]/25 text-[#5A734F] dark:text-[#A2B997]">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3.8 6l1.5-2h13.4l1.5 2z"/></svg>
+          </div>
+          <div>
+            <h3 class="text-lg sm:text-xl font-bold font-sans text-slate-900 dark:text-white flex items-center gap-2">
+              <span id="modal-title-text">VIP Rezervace do Dropu #1</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30">DROP #1</span>
+            </h3>
+          </div>
+        </div>
+        <button id="modal-close-btn" class="p-2 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer" aria-label="Zavřít">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-6 sm:p-8 max-h-[80vh] overflow-y-auto space-y-6">
+        <!-- Modal Form State -->
+        <form id="modal-waitlist-form" class="space-y-6">
+          <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed" id="modal-subtitle-text">
+            Drop #1 se připravuje — limitovaná série 75 kusů. Zaregistruj se a získej přednostní nákupní přístup a slevu 20 %.
+          </p>
+
+          <!-- Variant Picker in Modal -->
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#171924] border border-black/10 dark:border-white/10 space-y-3">
+            <span class="text-xs font-mono font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider block" id="modal-select-variant-label">
+              Vyber preferovanou edici pro drop:
+            </span>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2" id="modal-variant-options">
+              <button type="button" class="modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-pink-500/20 border-pink-500 dark:border-pink-400 text-slate-900 dark:text-white font-bold shadow-sm" data-variant="blush">
+                <span class="w-3 h-3 rounded-full inline-block mr-1.5" style="background-color: #FFB7C5;"></span>
+                <span class="truncate">Blush</span>
+              </button>
+              <button type="button" class="modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white" data-variant="white">
+                <span class="w-3 h-3 rounded-full inline-block mr-1.5" style="background-color: #E2E8F0;"></span>
+                <span class="truncate">White</span>
+              </button>
+              <button type="button" class="modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white" data-variant="brown">
+                <span class="w-3 h-3 rounded-full inline-block mr-1.5" style="background-color: #8D4F28;"></span>
+                <span class="truncate">Classic</span>
+              </button>
+              <button type="button" class="modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white" data-variant="purple">
+                <span class="w-3 h-3 rounded-full inline-block mr-1.5" style="background-color: #9333EA;"></span>
+                <span class="truncate">Purple</span>
+              </button>
+              <button type="button" class="modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white" data-variant="black">
+                <span class="w-3 h-3 rounded-full inline-block mr-1.5" style="background-color: #27272A;"></span>
+                <span class="truncate">Noir</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Perks Box -->
+          <div class="p-4 rounded-2xl bg-[#A2B997]/15 dark:bg-[#A2B997]/10 border border-[#7B9370]/30 dark:border-[#A2B997]/25 space-y-2 text-xs">
+            <span class="font-mono font-bold text-[#5A734F] dark:text-[#A2B997] flex items-center gap-1.5 uppercase text-[11px]" id="modal-perks-title">
+              ★ VÝHODY PRO ČLENY VIP WAITLISTU:
+            </span>
+            <ul class="space-y-1.5 text-slate-700 dark:text-slate-300">
+              <li class="flex items-center space-x-2"><span class="text-[#5A734F] dark:text-[#A2B997] flex-shrink-0">✓</span><span id="modal-perk-1">2 hodiny přednostní přístup k nákupu před veřejným spuštěním</span></li>
+              <li class="flex items-center space-x-2"><span class="text-[#5A734F] dark:text-[#A2B997] flex-shrink-0">✓</span><span id="modal-perk-2">Garantovaný slevový kód na 20% slevu (kód DROP20)</span></li>
+              <li class="flex items-center space-x-2"><span class="text-[#5A734F] dark:text-[#A2B997] flex-shrink-0">✓</span><span id="modal-perk-3">Rezervace vybrané barvy (5 ikonických edic)</span></li>
+            </ul>
+          </div>
+
+          <!-- Inputs -->
+          <div class="space-y-3 text-xs">
+            <input type="text" id="modal-name-input" required placeholder="Tvoje jméno" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-black/15 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7B9370] dark:focus:border-[#A2B997]">
+            <input type="email" id="modal-email-input" required placeholder="Tvůj e-mail (pro zaslání přednostního odkazu)" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-black/15 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7B9370] dark:focus:border-[#A2B997]">
+            <input type="tel" id="modal-phone-input" required placeholder="Telefonní číslo (+420)" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-black/15 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7B9370] dark:focus:border-[#A2B997]">
+            <div id="modal-error-msg" class="hidden text-xs text-rose-400 font-mono pl-1">Chyba při odesílání. Zkuste to prosím znovu.</div>
+          </div>
+
+          <!-- Submit Button -->
+          <div class="pt-2 space-y-3">
+            <button type="submit" id="modal-submit-btn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-[#A2B997] via-[#8FA885] to-[#FF70A6] text-black font-black text-sm sm:text-base shadow-md dark:shadow-neon-sage hover:brightness-110 active:scale-95 transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-70">
+              <span id="modal-submit-btn-text">Získat přednostní přístup k dropu (sleva -20 %)</span>
+              <svg class="w-5 h-5 text-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+            <div class="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400 px-1">
+              <span class="flex items-center gap-1 text-[#5A734F] dark:text-[#A2B997]">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
+                100% Free VIP Access
+              </span>
+              <span>No spam • Instant cancellation</span>
+            </div>
+          </div>
+        </form>
+
+        <!-- Modal Success State (Strictly Truthful, Absolutely NO Fake Queue Numbers) -->
+        <div id="modal-success-view" class="hidden text-center py-6 space-y-5 font-sans">
+          <div class="w-16 h-16 rounded-full bg-[#A2B997]/25 text-[#5A734F] dark:text-[#A2B997] mx-auto flex items-center justify-center border border-[#7B9370]/40 dark:border-[#A2B997]/40 shadow-sm">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <div class="space-y-1">
+            <h4 class="text-2xl font-black text-slate-900 dark:text-white" id="modal-success-title">Místo na VIP Waitlistu je tvoje! 🎉</h4>
+            <p class="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed" id="modal-success-subtitle">Skvělé! Úspěšně jsme tě zařadili na seznam přednostních nákupčích pro Drop #1.</p>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 dark:from-[#1A1E1C] dark:to-[#12141C] border border-black/10 dark:border-[#A2B997]/40 max-w-sm mx-auto text-left space-y-3 shadow-md">
+            <div class="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-2">
+              <span class="text-[10px] font-mono text-[#5A734F] dark:text-[#A2B997] font-bold uppercase tracking-wider">★ VIP DROP PASS #1</span>
+              <span class="text-[10px] font-mono text-slate-500 dark:text-slate-400">DROP IN 30 DAYS</span>
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-600 dark:text-slate-400">Rezervovaná edice:</span>
+              <span id="modal-confirmed-variant" class="text-slate-900 dark:text-white font-bold">DigiShot Blush</span>
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-600 dark:text-slate-400">VIP Sleva:</span>
+              <span class="text-[#e11d48] dark:text-[#FF70A6] font-bold">20% OFF (Kód DROP20)</span>
+            </div>
+            <div class="pt-2 flex items-center justify-between bg-white dark:bg-black/60 border border-zinc-200 dark:border-zinc-700 rounded-xl p-2.5 px-3">
+              <span class="font-mono text-base font-bold tracking-widest text-emerald-600 dark:text-emerald-400">DROP20</span>
+              <button type="button" class="copy-drop20-btn text-xs bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 px-2.5 py-1 rounded-lg border border-zinc-300 dark:border-zinc-600 font-medium cursor-pointer">
+                Kopírovat
+              </button>
+            </div>
+          </div>
+
+          <p class="text-xs font-mono text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed" id="modal-success-note">
+            Tajný přístupový link a 20% slevový kód DROP20 jsme ti právě odeslali na zadaný e-mail. Platí na cenu 1 490 Kč / 60 € po spuštění dropu.
+          </p>
+
+          <button id="modal-success-close-btn" class="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-[#A2B997] to-[#FF70A6] text-black font-black text-sm shadow-md cursor-pointer hover:brightness-105">
+            Zpět na stránku
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       7. Lightbox Modal for Gallery Photos
+       ======================================================================== -->
+  <div id="lightbox-modal" class="fixed inset-0 z-50 bg-black/90 backdrop-blur-md p-4 sm:p-8 flex items-center justify-center hidden">
+    <div class="relative max-w-4xl w-full rounded-3xl bg-[#12141C] border border-white/20 p-4 sm:p-6 shadow-2xl overflow-hidden" onclick="event.stopPropagation()">
+      <button id="lightbox-close-btn" class="absolute top-4 right-4 p-2.5 rounded-full bg-black/70 text-white hover:bg-black border border-white/20 z-10 cursor-pointer" aria-label="Zavřít">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="relative rounded-2xl overflow-hidden max-h-[75vh] flex items-center justify-center bg-black mb-4">
+        <img id="lightbox-img" src="" alt="DigiShot Party Shot" class="w-auto h-auto max-h-[70vh] max-w-full object-contain">
+        <div class="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-black/80 border border-white/20 text-xs font-mono font-bold text-amber-300">
+          <span id="lightbox-timestamp">02:18 AM</span> • FLASH ACTIVE ⚡
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-white/10 text-xs font-mono">
+        <span id="lightbox-title" class="text-white font-bold">Shot #01</span>
+        <span class="text-[#A2B997] font-bold">📸 Shot on DigiShot (Raw CCD + Xenon Flash)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       8. Mobile Sticky Bottom Bar (Jw)
+       ======================================================================== -->
+  <div class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0A0B10]/95 backdrop-blur-xl border-t border-black/10 dark:border-white/15 px-4 py-3 shadow-[0_-10px_25px_rgba(0,0,0,0.1)] dark:shadow-[0_-10px_25px_rgba(0,0,0,0.5)] transition-colors">
+    <div class="flex items-center justify-between gap-3">
+      <!-- 5 Variant Dots -->
+      <div class="flex items-center space-x-2">
+        <button class="mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-pink-500 dark:border-pink-400 scale-110 shadow-sm" style="background-color: #FFB7C5;" data-variant="blush" title="DigiShot Blush"></button>
+        <button class="mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-transparent opacity-60" style="background-color: #E2E8F0;" data-variant="white" title="DigiShot Retro White"></button>
+        <button class="mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-transparent opacity-60" style="background-color: #8D4F28;" data-variant="brown" title="DigiShot Classic"></button>
+        <button class="mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-transparent opacity-60" style="background-color: #9333EA;" data-variant="purple" title="DigiShot Purple"></button>
+        <button class="mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-transparent opacity-60" style="background-color: #27272A;" data-variant="black" title="DigiShot Noir"></button>
+      </div>
+
+      <!-- Urgency Notice & CTA Button -->
+      <div class="flex items-center space-x-3">
+        <div class="text-right">
+          <span class="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 font-bold block uppercase">LIMITOVANÁ SÉRIE</span>
+          <span class="text-[11px] font-bold font-mono text-pink-600 dark:text-pink-400">75 KUSŮ</span>
+        </div>
+        <button class="open-waitlist-modal-btn px-4 py-2.5 rounded-xl bg-gradient-to-r from-pink-400 to-amber-300 text-black font-black text-xs font-sans shadow-md flex items-center space-x-1.5 active:scale-95 transition-transform cursor-pointer">
+          <svg class="w-3.5 h-3.5 fill-black" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3.8 6l1.5-2h13.4l1.5 2z"/></svg>
+          <span>Waitlist Drop →</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       Pure Vanilla Client Controller (Zero Dependency, Audio Synth, i18n)
+       ======================================================================== -->
+  <script>
+    (function() {
+      'use strict';
+
+      // --- 1. Sound Synthesizer via Web Audio API ---
+      class SoundSynth {
+        constructor() { this.ctx = null; }
+        getContext() {
+          if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(()=>{});
+          return this.ctx;
+        }
+        playShutter() {
+          try {
+            const ctx = this.getContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const len = Math.floor(ctx.sampleRate * 0.05);
+            const b = ctx.createBuffer(1, len, ctx.sampleRate);
+            const d = b.getChannelData(0);
+            for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.2));
+            const n = ctx.createBufferSource();
+            n.buffer = b;
+            const f = ctx.createBiquadFilter();
+            f.type = 'bandpass'; f.frequency.setValueAtTime(1400, now);
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.7, now);
+            g.gain.exponentialRampToValueAtTime(0.01, now + 0.05);
+            n.connect(f); f.connect(g); g.connect(ctx.destination);
+            n.start(now);
+          } catch(e) {}
+        }
+        playFlashCharge() {
+          try {
+            const ctx = this.getContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1200, now);
+            osc.frequency.exponentialRampToValueAtTime(5200, now + 0.4);
+            g.gain.setValueAtTime(0.01, now);
+            g.gain.linearRampToValueAtTime(0.12, now + 0.3);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now); osc.stop(now + 0.45);
+          } catch(e) {}
+        }
+        playClick() {
+          try {
+            const ctx = this.getContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1200, now);
+            osc.frequency.exponentialRampToValueAtTime(400, now + 0.02);
+            g.gain.setValueAtTime(0.1, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now); osc.stop(now + 0.03);
+          } catch(e) {}
+        }
+      }
+      const sound = new SoundSynth();
+
+      // --- 2. Confetti Particle Canvas Generator ---
+      function fireConfetti() {
+        const c = document.getElementById('confetti-canvas');
+        if (!c) return;
+        const ctx = c.getContext('2d');
+        c.width = window.innerWidth;
+        c.height = window.innerHeight;
+        const particles = [];
+        const colors = ['#A2B997', '#FF70A6', '#70EEFF', '#FFFFFF', '#FCD34D'];
+        for (let i = 0; i < 90; i++) {
+          particles.push({
+            x: c.width / 2,
+            y: c.height * 0.55,
+            vx: (Math.random() - 0.5) * 14,
+            vy: (Math.random() - 0.8) * 16,
+            size: Math.random() * 8 + 4,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            rotation: Math.random() * 360,
+            vRot: (Math.random() - 0.5) * 10,
+            opacity: 1
+          });
+        }
+        let frames = 0;
+        function render() {
+          ctx.clearRect(0, 0, c.width, c.height);
+          particles.forEach(p => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.35;
+            p.rotation += p.vRot;
+            p.opacity -= 0.012;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.opacity);
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rotation * Math.PI / 180);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+            ctx.restore();
+          });
+          frames++;
+          if (frames < 90) requestAnimationFrame(render);
+          else ctx.clearRect(0, 0, c.width, c.height);
+        }
+        requestAnimationFrame(render);
+      }
+
+      // --- 3. Variant Definitions ---
+      const VARIANTS = {
+        blush: {
+          id: 'blush',
+          name: 'DigiShot Blush',
+          colorDot: '#FFB7C5',
+          glowClass: 'glow-blush',
+          glowColor: 'rgba(255, 112, 166, 0.45)',
+          badgeText: 'BLUSH PINK EDITION',
+          svgImage: 'assets/cameras/camera-blush.svg',
+          czDesc: 'Pastelově růžová & vanilkový krém. Vlajková loď a hit TikToku, perfektní k party outfitu a festivalovému třpytkovému líčení.',
+          enDesc: 'Pastel Pink & Cream White. Flagship drop and TikTok favorite matching your party outfits and glitter makeup.'
+        },
+        white: {
+          id: 'white',
+          name: 'DigiShot Retro White',
+          colorDot: '#E2E8F0',
+          glowClass: 'glow-white',
+          glowColor: 'rgba(255, 255, 255, 0.4)',
+          badgeText: 'RETRO WHITE EDITION',
+          svgImage: 'assets/cameras/camera-white.svg',
+          czDesc: 'Čistá křídově bílá evokující ikonické foťáky počátku milénia. Minimalismus v ryzí retro podobě.',
+          enDesc: 'Clean chalk white celebrating the iconic digital cameras of the early 2000s. Pure lo-fi minimalism.'
+        },
+        brown: {
+          id: 'brown',
+          name: 'DigiShot Classic',
+          colorDot: '#8D4F28',
+          glowClass: 'glow-classic',
+          glowColor: 'rgba(141, 79, 40, 0.45)',
+          badgeText: 'VINTAGE CLASSIC EDITION',
+          svgImage: 'assets/cameras/camera-classic.svg',
+          czDesc: 'Koňaková kůže & terakota. Nadčasová vintage estetika pro elegantní noční akce a stylové večírky.',
+          enDesc: 'Cognac Leather & Terracotta. Timeless vintage vibe built for aesthetic night raves and stylish party nights.'
+        },
+        purple: {
+          id: 'purple',
+          name: 'DigiShot Purple',
+          colorDot: '#9333EA',
+          glowClass: 'glow-purple',
+          glowColor: 'rgba(147, 51, 234, 0.45)',
+          badgeText: 'DEEP PURPLE EDITION',
+          svgImage: 'assets/cameras/camera-purple.svg',
+          czDesc: 'Sytě fialový odstín s noční klubovou aurou. Navrženo pro noční ravy, neonová světla a festivalový vibe.',
+          enDesc: 'Deep electric purple with neon night vibes. Engineered for underground raves and festival lighting.'
+        },
+        black: {
+          id: 'black',
+          name: 'DigiShot Noir',
+          colorDot: '#27272A',
+          glowClass: 'glow-noir',
+          glowColor: 'rgba(39, 39, 42, 0.5)',
+          badgeText: 'CLASSIC NOIR EDITION',
+          svgImage: 'assets/cameras/camera-noir.svg',
+          czDesc: 'Matná černá & minimalistický industriální styl. Diskrétní společník na divoké klubové afterparty.',
+          enDesc: 'Matte noir black & industrial stealth finish. Sleek, minimal, and party-proof companion for late-night afters.'
+        }
+      };
+
+      // App State
+      let currentLang = 'cz';
+      let currentCurrency = 'CZK';
+      let selectedVariant = 'blush';
+
+      // --- 4. Translations Dictionary ---
+      const I18N = {
+        cz: {
+          announcement: '✦ DROP #1 SE PŘIPRAVUJE — LIMITOVANÁ SÉRIE 75 KUSŮ ✦',
+          navVariants: 'Barevné edice',
+          navGallery: 'Galerie fotek',
+          navCta: 'Waitlist Drop →',
+          heroBadge: '⚡ DROP #1: SLEVA 20 % PRO WAITLIST',
+          heroTitle: 'Žádný displej. Čistá párty.',
+          heroSubtitle: 'Zapiš se na waitlist a získej VIP kód na 20% slevu pro nadcházející Drop #1.',
+          heroChooseColor: 'Vyber si barvu pro rezervaci:',
+          heroEmailPlaceholder: 'Tvůj e-mail pro slevový kód...',
+          heroSubmitBtn: 'Získat kód (-20 %) ✦',
+          heroSuccessReserved: '✓ Místo v Dropu #1 rezervováno pro edici:',
+          heroSuccessCode: 'Tvůj kód na 20% slevu:',
+          heroSuccessNote: 'Platí na cenu 1 490 Kč / 60 € po spuštění dropu.',
+          variantsTag: '5 IKONICKÝCH EDIC',
+          variantsHeading: 'Vyber si barvu pro nadcházející drop',
+          variantsSubheading: 'Všechny varianty sdílejí legendární retro CCD senzor s drsným bleskem a okamžitým USB-C propojením s mobilem.',
+          variantsSelectColor: 'Zvolit barvu:',
+          variantsReserveBtn: 'Zarezervovat v dropu #1 (sleva -20 %)',
+          specNoScreenTitle: 'ŽÁDNÝ DISPLEJ',
+          specNoScreenDesc: 'Už žádné nekonečné přefocování ani zírání do obrazovky. Vyfoť to a užívej si večírek naplno.',
+          specFlashTitle: 'SILNÝ VINTAGE XENON BLESK',
+          specFlashDesc: 'Ostrý blesk s charakteristickým glow efektem, který okamžitě promění každou noční fotku v ikonický záběr.',
+          specUsbTitle: 'BLESKOVÝ USB-C PŘENOS',
+          specUsbDesc: 'Ráno po party zapoj kabel přímo do iPhonu nebo Androidu a všechny fotky máš během 5 vteřin v galerii.',
+          boxTitle: 'Co najdeš v balení:',
+          boxItems: [
+            'DigiShot retro fotoaparát',
+            'MicroSD paměťová karta 4 GB (až 1 500 fotek v balení)',
+            'USB-C kabel pro okamžitý přenos do mobilu i nabíjení',
+            'Nastavitelný řemínek na ruku'
+          ],
+          galleryTag: 'SHOT ON DIGISHOT',
+          galleryHeading: 'Žádný displej. Žádné filtry. Čistá nostalgie.',
+          gallerySubheading: 'Reálné momenty pořízené přímo fotoaparátem DigiShot.',
+          footerTagline: 'Tajemství noci zachycené v retro stylu. Žádné displeje, žádné přetvářky.',
+          footerNewsletterTitle: 'Chceš vědět o tajných festivalových dropech?',
+          footerNewsletterDesc: 'Zadej svůj e-mail a získej 10% slevu na další nákup a pozvánky na tajné akce.',
+          footerSubscribeBtn: 'Odebírat',
+          footerCopyright: '© 2026 DigiShot. Všechna práva vyhrazena. Navrženo pro party generaci.',
+          modalTitle: 'VIP Rezervace do Dropu #1',
+          modalSubtitle: 'Drop #1 se připravuje — limitovaná série 75 kusů. Zaregistruj se a získej přednostní nákupní přístup a slevu 20 %.',
+          modalSelectVariant: 'Vyber preferovanou edici pro drop:',
+          modalPerksTitle: '★ VÝHODY PRO ČLENY VIP WAITLISTU:',
+          modalPerk1: '2 hodiny přednostní přístup k nákupu před veřejným spuštěním',
+          modalPerk2: 'Garantovaný slevový kód na 20% slevu (kód DROP20)',
+          modalPerk3: 'Rezervace vybrané barvy (5 ikonických edic)',
+          modalSubmitBtn: 'Získat přednostní přístup k dropu (sleva -20 %)',
+          modalSuccessTitle: 'Místo na VIP Waitlistu je tvoje! 🎉',
+          modalSuccessSubtitle: 'Skvělé! Úspěšně jsme tě zařadili na seznam přednostních nákupčích pro Drop #1.',
+          modalSuccessNote: 'Tajný přístupový link a 20% slevový kód DROP20 jsme ti právě odeslali na zadaný e-mail. Platí na cenu 1 490 Kč / 60 € po spuštění dropu.'
+        },
+        en: {
+          announcement: '✦ DROP #1 IN PREPARATION — LIMITED RUN 75 PIECES ✦',
+          navVariants: 'Color Editions',
+          navGallery: 'Photo Gallery',
+          navCta: 'Waitlist Drop →',
+          heroBadge: '⚡ DROP #1: 20% OFF FOR WAITLIST',
+          heroTitle: 'No screen. Pure party.',
+          heroSubtitle: 'Join the waitlist and get an exclusive VIP code for 20% off upcoming Drop #1.',
+          heroChooseColor: 'Choose color for your reservation:',
+          heroEmailPlaceholder: 'Your email for discount code...',
+          heroSubmitBtn: 'Get Code (-20%) ✦',
+          heroSuccessReserved: '✓ Spot in Drop #1 reserved for edition:',
+          heroSuccessCode: 'Your 20% discount code:',
+          heroSuccessNote: 'Valid for €60 / 1 490 Kč price once drop launches.',
+          variantsTag: '5 ICONIC EDITIONS',
+          variantsHeading: 'Choose your color for next drop',
+          variantsSubheading: 'All variants share the legendary lo-fi CCD sensor with harsh flash and instant USB-C phone sync.',
+          variantsSelectColor: 'Select Color:',
+          variantsReserveBtn: 'Reserve in Drop #1 (-20% OFF)',
+          specNoScreenTitle: 'NO SCREEN',
+          specNoScreenDesc: 'No endless retakes or staring at a glowing display. Snap the moment and live the party.',
+          specFlashTitle: 'VINTAGE XENON FLASH',
+          specFlashDesc: 'Sharp harsh flash with signature glow effect that instantly turns any night photo into an iconic shot.',
+          specUsbTitle: 'LIGHTNING USB-C SYNC',
+          specUsbDesc: 'The morning after, plug the cable into your iPhone or Android and all photos dump in 5 seconds flat.',
+          boxTitle: "What's in the box:",
+          boxItems: [
+            'DigiShot retro digital camera',
+            '4GB MicroSD memory card (up to 1,500 photos)',
+            'USB-C cable for instant phone sync & fast charging',
+            'Adjustable wrist lanyard'
+          ],
+          galleryTag: 'SHOT ON DIGISHOT',
+          galleryHeading: 'No screen. No filters. Pure nostalgia.',
+          gallerySubheading: 'Real chaotic moments captured directly with DigiShot.',
+          footerTagline: 'The secret of the night captured in lo-fi retro style. No screens, no faking.',
+          footerNewsletterTitle: 'Want access to secret festival drops?',
+          footerNewsletterDesc: 'Drop your email for 10% off your next order and secret event invites.',
+          footerSubscribeBtn: 'Subscribe',
+          footerCopyright: '© 2026 DigiShot. All rights reserved. Built for the party generation.',
+          modalTitle: 'VIP Drop #1 Reservation',
+          modalSubtitle: 'Drop #1 in preparation — limited 75 pieces. Register to secure priority purchase access and 20% discount.',
+          modalSelectVariant: 'Select preferred edition for drop:',
+          modalPerksTitle: '★ VIP WAITLIST MEMBER PERKS:',
+          modalPerk1: '2 hours early shopping window before public drop',
+          modalPerk2: 'Guaranteed 20% discount code (DROP20)',
+          modalPerk3: 'Reserved inventory of your preferred edition (5 colors)',
+          modalSubmitBtn: 'Get Priority Drop Access (-20% OFF)',
+          modalSuccessTitle: 'Your VIP Spot Is Locked! 🎉',
+          modalSuccessSubtitle: 'Awesome! You have been placed on the priority buyer list for Drop #1.',
+          modalSuccessNote: 'Secret access link and 20% discount code DROP20 have been emailed to you. Valid on €60 price upon launch.'
+        }
+      };
+
+      // --- 5. UI Synchronization Functions ---
+      function updateVariant(variantId) {
+        if (!VARIANTS[variantId]) variantId = 'blush';
+        selectedVariant = variantId;
+        const v = VARIANTS[variantId];
+
+        // 1. Update Camera Render Image & Glow
+        const cameraImg = document.getElementById('camera-render-img');
+        if (cameraImg) cameraImg.src = v.svgImage;
+        const ambientGlow = document.getElementById('camera-ambient-glow');
+        if (ambientGlow) {
+          ambientGlow.className = `absolute w-[300px] h-[300px] sm:w-[420px] sm:h-[420px] rounded-full filter blur-3xl -z-10 pointer-events-none transition-colors duration-700 animate-pulse-glow ${v.glowClass}`;
+          ambientGlow.style.backgroundColor = v.glowColor;
+        }
+        const badgeDot = document.getElementById('camera-badge-dot');
+        if (badgeDot) badgeDot.style.backgroundColor = v.colorDot;
+        const badgeText = document.getElementById('camera-badge-text');
+        if (badgeText) badgeText.innerText = v.badgeText;
+
+        // 2. Update Variant Details in Right Column
+        const displayTitle = document.getElementById('variant-display-title');
+        if (displayTitle) displayTitle.innerText = v.name;
+        const displayDesc = document.getElementById('variant-display-desc');
+        if (displayDesc) displayDesc.innerText = currentLang === 'en' ? v.enDesc : v.czDesc;
+
+        // 3. Update Hero Color Pills Active State
+        document.querySelectorAll('.variant-pill-btn').forEach(btn => {
+          const isMatch = btn.getAttribute('data-variant') === variantId;
+          if (isMatch) {
+            btn.className = 'variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 border-transparent shadow-sm font-semibold scale-105 ring-2 ring-emerald-500/40';
+          } else {
+            btn.className = 'variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-white/80 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500';
+          }
+        });
+
+        // 4. Update Variants Selector Grid Cards Active State
+        document.querySelectorAll('.variant-select-card').forEach(card => {
+          const isMatch = card.getAttribute('data-variant') === variantId;
+          const check = card.querySelector('.active-check');
+          if (isMatch) {
+            card.className = 'variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-pink-500/15 dark:bg-pink-500/20 border-pink-500 dark:border-pink-400 shadow-sm dark:shadow-[0_0_15px_rgba(255,183,197,0.3)] ring-1 ring-pink-400';
+            if (check) check.classList.remove('hidden');
+          } else {
+            card.className = 'variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/20 text-slate-600 dark:text-slate-400';
+            if (check) check.classList.add('hidden');
+          }
+        });
+
+        // 5. Update Modal Variant Buttons Active State
+        document.querySelectorAll('.modal-variant-btn').forEach(btn => {
+          const isMatch = btn.getAttribute('data-variant') === variantId;
+          if (isMatch) {
+            btn.className = 'modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-pink-500/20 border-pink-500 dark:border-pink-400 text-slate-900 dark:text-white font-bold shadow-sm';
+          } else {
+            btn.className = 'modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+          }
+        });
+
+        // 6. Update Mobile Sticky Bottom Dots Active State
+        document.querySelectorAll('.mobile-bottom-dot').forEach(dot => {
+          const isMatch = dot.getAttribute('data-variant') === variantId;
+          if (isMatch) {
+            dot.className = 'mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-pink-500 dark:border-pink-400 scale-110 shadow-sm';
+          } else {
+            dot.className = 'mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-transparent opacity-60';
+          }
+        });
+
+        // 7. Update confirmed name displays
+        const heroConf = document.getElementById('hero-success-edition-name');
+        if (heroConf) heroConf.innerText = v.name;
+        const modalConf = document.getElementById('modal-confirmed-variant');
+        if (modalConf) modalConf.innerText = v.name;
+      }
+
+      function updatePricing() {
+        const crossed = currentCurrency === 'EUR' ? '75 €' : '1 890 Kč';
+        const active = currentCurrency === 'EUR' ? '60 €' : '1 490 Kč';
+
+        const heroReg = document.getElementById('hero-regular-price');
+        if (heroReg) heroReg.innerText = crossed;
+        const heroDisc = document.getElementById('hero-discount-price');
+        if (heroDisc) heroDisc.innerText = active;
+
+        const varCross = document.getElementById('variant-crossed-price');
+        if (varCross) varCross.innerText = crossed;
+        const varAct = document.getElementById('variant-active-price');
+        if (varAct) varAct.innerText = active;
+      }
+
+      function updateLanguage(lang) {
+        if (!I18N[lang]) lang = 'cz';
+        currentLang = lang;
+        const t = I18N[lang];
+
+        // Announcement & Header
+        const ann = document.getElementById('announcement-text');
+        if (ann) ann.innerText = t.announcement;
+        const navV = document.getElementById('nav-variants');
+        if (navV) navV.innerText = t.navVariants;
+        const navG = document.getElementById('nav-gallery');
+        if (navG) navG.innerText = t.navGallery;
+        document.querySelectorAll('.btn-order-label').forEach(el => el.innerText = t.navCta);
+
+        // Language indicator
+        const curCode = document.getElementById('current-lang-code');
+        if (curCode) curCode.innerText = lang.toUpperCase();
+        const curFlag = document.getElementById('current-lang-flag');
+        if (curFlag) curFlag.innerText = lang === 'cz' ? '🇨🇿' : '🇬🇧';
+
+        // Hero
+        const hBadge = document.getElementById('hero-badge-pill');
+        if (hBadge) hBadge.innerText = t.heroBadge;
+        const hTitle = document.getElementById('hero-title');
+        if (hTitle) hTitle.innerText = t.heroTitle;
+        const hSub = document.getElementById('hero-subtitle');
+        if (hSub) hSub.innerText = t.heroSubtitle;
+        const hChoose = document.getElementById('hero-choose-color-label');
+        if (hChoose) hChoose.innerText = t.heroChooseColor;
+        const hEmail = document.getElementById('hero-email-input');
+        if (hEmail) hEmail.placeholder = t.heroEmailPlaceholder;
+        const hSubBtn = document.getElementById('hero-submit-btn-text');
+        if (hSubBtn) hSubBtn.innerText = t.heroSubmitBtn;
+
+        // Variants
+        const vTag = document.getElementById('variants-section-tag');
+        if (vTag) vTag.innerText = t.variantsTag;
+        const vHead = document.getElementById('variants-heading');
+        if (vHead) vHead.innerText = t.variantsHeading;
+        const vSub = document.getElementById('variants-subheading');
+        if (vSub) vSub.innerText = t.variantsSubheading;
+        const vSel = document.getElementById('variants-select-label');
+        if (vSel) vSel.innerText = t.variantsSelectColor;
+        const vRes = document.getElementById('variant-reserve-btn-label');
+        if (vRes) vRes.innerText = t.variantsReserveBtn;
+
+        // Specs
+        const sNoT = document.getElementById('spec-no-screen-title');
+        if (sNoT) sNoT.innerText = t.specNoScreenTitle;
+        const sNoD = document.getElementById('spec-no-screen-desc');
+        if (sNoD) sNoD.innerText = t.specNoScreenDesc;
+        const sFlT = document.getElementById('spec-flash-title');
+        if (sFlT) sFlT.innerText = t.specFlashTitle;
+        const sFlD = document.getElementById('spec-flash-desc');
+        if (sFlD) sFlD.innerText = t.specFlashDesc;
+        const sUsT = document.getElementById('spec-usb-title');
+        if (sUsT) sUsT.innerText = t.specUsbTitle;
+        const sUsD = document.getElementById('spec-usb-desc');
+        if (sUsD) sUsD.innerText = t.specUsbDesc;
+
+        // Box
+        const bTit = document.getElementById('box-included-title');
+        if (bTit) bTit.innerText = t.boxTitle;
+        const bList = document.getElementById('box-items-list');
+        if (bList && t.boxItems) {
+          bList.innerHTML = t.boxItems.map(item => `
+            <li class="flex items-start space-x-2"><span class="text-emerald-500 flex-shrink-0 mt-0.5">✓</span><span>${item}</span></li>
+          `).join('');
+        }
+
+        // Gallery
+        const gTag = document.getElementById('gallery-tag');
+        if (gTag) gTag.innerText = t.galleryTag;
+        const gHead = document.getElementById('gallery-heading');
+        if (gHead) gHead.innerText = t.galleryHeading;
+        const gSub = document.getElementById('gallery-subheading');
+        if (gSub) gSub.innerText = t.gallerySubheading;
+
+        // Footer
+        const fTag = document.getElementById('footer-tagline');
+        if (fTag) fTag.innerText = t.footerTagline;
+        const fNewsT = document.getElementById('footer-newsletter-title');
+        if (fNewsT) fNewsT.innerText = t.footerNewsletterTitle;
+        const fNewsD = document.getElementById('footer-newsletter-desc');
+        if (fNewsD) fNewsD.innerText = t.footerNewsletterDesc;
+        const fSubB = document.getElementById('footer-subscribe-btn-text');
+        if (fSubB) fSubB.innerText = t.footerSubscribeBtn;
+        const fCopy = document.getElementById('footer-copyright');
+        if (fCopy) fCopy.innerText = t.footerCopyright;
+
+        // Modal
+        const mTit = document.getElementById('modal-title-text');
+        if (mTit) mTit.innerText = t.modalTitle;
+        const mSub = document.getElementById('modal-subtitle-text');
+        if (mSub) mSub.innerText = t.modalSubtitle;
+        const mSel = document.getElementById('modal-select-variant-label');
+        if (mSel) mSel.innerText = t.modalSelectVariant;
+        const mPerkT = document.getElementById('modal-perks-title');
+        if (mPerkT) mPerkT.innerText = t.modalPerksTitle;
+        const mP1 = document.getElementById('modal-perk-1');
+        if (mP1) mP1.innerText = t.modalPerk1;
+        const mP2 = document.getElementById('modal-perk-2');
+        if (mP2) mP2.innerText = t.modalPerk2;
+        const mP3 = document.getElementById('modal-perk-3');
+        if (mP3) mP3.innerText = t.modalPerk3;
+        const mSubB = document.getElementById('modal-submit-btn-text');
+        if (mSubB) mSubB.innerText = t.modalSubmitBtn;
+
+        updateVariant(selectedVariant);
+      }
+
+      // --- 6. Flash Simulation Trigger ---
+      function triggerFlash() {
+        sound.playShutter();
+        sound.playFlashCharge();
+
+        const overlay = document.getElementById('flash-overlay');
+        if (overlay) {
+          overlay.classList.remove('hidden');
+          overlay.classList.remove('animate-flash-burst');
+          // Force reflow
+          void overlay.offsetWidth;
+          overlay.classList.add('animate-flash-burst');
+          setTimeout(() => {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('animate-flash-burst');
+          }, 700);
+        }
+
+        const burstCircle = document.getElementById('camera-burst-circle');
+        if (burstCircle) {
+          burstCircle.style.opacity = '1';
+          burstCircle.style.transform = 'scale(2.5)';
+          setTimeout(() => {
+            burstCircle.style.opacity = '0';
+            burstCircle.style.transform = 'scale(1)';
+          }, 450);
+        }
+      }
+
+      // --- 7. Event Listeners & Wiring ---
+      document.addEventListener('DOMContentLoaded', function() {
+        // Theme Toggle
+        const themeBtn = document.getElementById('theme-toggle');
+        const themeMoon = document.getElementById('theme-moon');
+        const themeSun = document.getElementById('theme-sun');
+        function syncThemeIcons() {
+          const isDark = document.documentElement.classList.contains('dark');
+          if (isDark) {
+            themeMoon.classList.remove('hidden');
+            themeSun.classList.add('hidden');
+          } else {
+            themeMoon.classList.add('hidden');
+            themeSun.classList.remove('hidden');
+          }
+        }
+        if (themeBtn) {
+          themeBtn.addEventListener('click', function() {
+            sound.playClick();
+            document.documentElement.classList.toggle('dark');
+            syncThemeIcons();
+          });
+        }
+        syncThemeIcons();
+
+        // Currency Toggle
+        const btnCzk = document.getElementById('currency-czk');
+        const btnEur = document.getElementById('currency-eur');
+        if (btnCzk && btnEur) {
+          btnCzk.addEventListener('click', function() {
+            sound.playClick();
+            currentCurrency = 'CZK';
+            btnCzk.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer bg-[#A2B997] text-black shadow-sm';
+            btnEur.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+            updatePricing();
+          });
+          btnEur.addEventListener('click', function() {
+            sound.playClick();
+            currentCurrency = 'EUR';
+            btnEur.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer bg-[#A2B997] text-black shadow-sm';
+            btnCzk.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+            updatePricing();
+          });
+        }
+
+        // Language Dropdown
+        const langBtn = document.getElementById('lang-menu-btn');
+        const langMenu = document.getElementById('lang-dropdown-menu');
+        const langArrow = document.getElementById('lang-arrow');
+        if (langBtn && langMenu) {
+          langBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            langMenu.classList.toggle('hidden');
+            if (langArrow) langArrow.classList.toggle('rotate-180');
+          });
+          document.addEventListener('click', function(e) {
+            if (!langMenu.contains(e.target) && !langBtn.contains(e.target)) {
+              langMenu.classList.add('hidden');
+              if (langArrow) langArrow.classList.remove('rotate-180');
+            }
+          });
+        }
+        document.querySelectorAll('.lang-option-btn').forEach(btn => {
+          btn.addEventListener('click', function() {
+            sound.playClick();
+            const l = this.getAttribute('data-lang');
+            updateLanguage(l);
+            if (langMenu) langMenu.classList.add('hidden');
+            if (langArrow) langArrow.classList.remove('rotate-180');
+            document.querySelectorAll('.lang-option-btn').forEach(b => {
+              const chk = b.querySelector('.check-icon');
+              if (b === btn) {
+                b.className = 'lang-option-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer bg-[#A2B997]/25 text-[#5A734F] dark:text-[#A2B997] font-bold border border-[#A2B997]/30';
+                if (chk) chk.classList.remove('hidden');
+              } else {
+                b.className = 'lang-option-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5';
+                if (chk) chk.classList.add('hidden');
+              }
+            });
+          });
+        });
+
+        // Mobile Language Toggle
+        document.querySelectorAll('.mobile-lang-btn').forEach(btn => {
+          btn.addEventListener('click', function() {
+            sound.playClick();
+            const l = this.getAttribute('data-lang');
+            updateLanguage(l);
+            document.querySelectorAll('.mobile-lang-btn').forEach(b => {
+              if (b === btn) {
+                b.className = 'mobile-lang-btn py-2 px-2 rounded-xl text-xs flex items-center justify-center space-x-2 border cursor-pointer bg-[#A2B997]/25 border-[#7B9370] dark:border-[#A2B997] text-slate-900 dark:text-white font-bold';
+              } else {
+                b.className = 'mobile-lang-btn py-2 px-2 rounded-xl text-xs flex items-center justify-center space-x-2 border cursor-pointer bg-black/5 dark:bg-white/5 border-black/5 dark:border-white/5 text-slate-600 dark:text-slate-400';
+              }
+            });
+          });
+        });
+
+        // Mobile Menu Drawer
+        const mobileMenuToggle = document.getElementById('mobile-menu-toggle');
+        const mobileMenu = document.getElementById('mobile-menu');
+        const hamburgerIcon = document.getElementById('hamburger-icon');
+        const closeMenuIcon = document.getElementById('close-menu-icon');
+        if (mobileMenuToggle && mobileMenu) {
+          mobileMenuToggle.addEventListener('click', function() {
+            sound.playClick();
+            mobileMenu.classList.toggle('hidden');
+            if (hamburgerIcon) hamburgerIcon.classList.toggle('hidden');
+            if (closeMenuIcon) closeMenuIcon.classList.toggle('hidden');
+          });
+          document.querySelectorAll('.mobile-nav-link').forEach(link => {
+            link.addEventListener('click', function() {
+              mobileMenu.classList.add('hidden');
+              if (hamburgerIcon) hamburgerIcon.classList.remove('hidden');
+              if (closeMenuIcon) closeMenuIcon.classList.add('hidden');
+            });
+          });
+        }
+
+        // Variant selection click handlers
+        document.querySelectorAll('.variant-pill-btn, .variant-select-card, .modal-variant-btn, .mobile-bottom-dot').forEach(el => {
+          el.addEventListener('click', function() {
+            sound.playClick();
+            const vId = this.getAttribute('data-variant');
+            updateVariant(vId);
+          });
+        });
+
+        // Flash Trigger Button and Camera Click Target
+        const flashBtn = document.getElementById('flash-trigger-btn');
+        if (flashBtn) flashBtn.addEventListener('click', triggerFlash);
+        const cameraTarget = document.getElementById('camera-click-target');
+        if (cameraTarget) cameraTarget.addEventListener('click', triggerFlash);
+
+        // Hero Waitlist Form Submit
+        const heroForm = document.getElementById('hero-waitlist-form');
+        const heroSuccess = document.getElementById('hero-success-card');
+        const heroSubmitBtn = document.getElementById('hero-submit-btn');
+        const heroSubmitBtnText = document.getElementById('hero-submit-btn-text');
+        if (heroForm) {
+          heroForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const email = document.getElementById('hero-email-input').value;
+            if (heroSubmitBtn) heroSubmitBtn.disabled = true;
+            if (heroSubmitBtnText) heroSubmitBtnText.innerText = currentLang === 'en' ? 'Submitting...' : 'Odesílám...';
+
+            try {
+              await fetch('/api/waitlist', {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: email, preferred_color: VARIANTS[selectedVariant].name, variant: selectedVariant, discount_code: 'DROP20', source: 'hero' })
+              });
+            } catch(err) {}
+
+            heroForm.classList.add('hidden');
+            if (heroSuccess) heroSuccess.classList.remove('hidden');
+            sound.playShutter();
+            fireConfetti();
+          });
+        }
+
+        // Copy DROP20 Discount Code Button Handlers
+        document.querySelectorAll('.copy-drop20-btn').forEach(btn => {
+          btn.addEventListener('click', function() {
+            sound.playClick();
+            navigator.clipboard.writeText('DROP20');
+            const originalText = this.innerText;
+            this.innerText = '✓ Zkopírováno';
+            this.classList.add('bg-emerald-500', 'text-black', 'border-emerald-600');
+            setTimeout(() => {
+              this.innerText = originalText;
+              this.classList.remove('bg-emerald-500', 'text-black', 'border-emerald-600');
+            }, 2000);
+          });
+        });
+
+        // Waitlist Modal Open / Close Handlers
+        const waitlistModal = document.getElementById('waitlist-modal');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+        const modalForm = document.getElementById('modal-waitlist-form');
+        const modalSuccess = document.getElementById('modal-success-view');
+        const modalSuccessCloseBtn = document.getElementById('modal-success-close-btn');
+
+        function openModal() {
+          sound.playClick();
+          if (waitlistModal) {
+            waitlistModal.classList.remove('hidden');
+            updateVariant(selectedVariant);
+          }
+        }
+        function closeModal() {
+          sound.playClick();
+          if (waitlistModal) waitlistModal.classList.add('hidden');
+        }
+
+        document.querySelectorAll('.open-waitlist-modal-btn').forEach(btn => {
+          btn.addEventListener('click', openModal);
+        });
+        if (modalCloseBtn) modalCloseBtn.addEventListener('click', closeModal);
+        if (modalSuccessCloseBtn) modalSuccessCloseBtn.addEventListener('click', closeModal);
+        if (waitlistModal) {
+          waitlistModal.addEventListener('click', function(e) {
+            if (e.target === waitlistModal) closeModal();
+          });
+        }
+
+        // Modal Form Submit (Strictly truthful, absolutely NO random queue number generation!)
+        if (modalForm) {
+          modalForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const name = document.getElementById('modal-name-input').value;
+            const email = document.getElementById('modal-email-input').value;
+            const phone = document.getElementById('modal-phone-input').value;
+            const subBtn = document.getElementById('modal-submit-btn');
+            const subText = document.getElementById('modal-submit-btn-text');
+
+            if (subBtn) subBtn.disabled = true;
+            if (subText) subText.innerText = currentLang === 'en' ? 'Submitting...' : 'Odesílám...';
+
+            try {
+              await fetch('/api/waitlist', {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  name: name,
+                  email: email,
+                  phone: phone,
+                  selectedVariant: VARIANTS[selectedVariant].name,
+                  variant: selectedVariant,
+                  discount_code: 'DROP20',
+                  source: 'modal'
+                })
+              });
+            } catch(err) {}
+
+            modalForm.classList.add('hidden');
+            if (modalSuccess) modalSuccess.classList.remove('hidden');
+            sound.playShutter();
+            fireConfetti();
+          });
+        }
+
+        // Gallery Lightbox Modal
+        const lightboxModal = document.getElementById('lightbox-modal');
+        const lightboxCloseBtn = document.getElementById('lightbox-close-btn');
+        const lightboxImg = document.getElementById('lightbox-img');
+        const lightboxTimestamp = document.getElementById('lightbox-timestamp');
+        const lightboxTitle = document.getElementById('lightbox-title');
+
+        document.querySelectorAll('.gallery-card').forEach(card => {
+          card.addEventListener('click', function() {
+            sound.playClick();
+            const img = this.getAttribute('data-img');
+            const time = this.getAttribute('data-time');
+            const title = this.getAttribute('data-title');
+
+            if (lightboxImg) lightboxImg.src = img;
+            if (lightboxTimestamp) lightboxTimestamp.innerText = time;
+            if (lightboxTitle) lightboxTitle.innerText = title;
+
+            if (lightboxModal) lightboxModal.classList.remove('hidden');
+          });
+        });
+
+        if (lightboxCloseBtn) {
+          lightboxCloseBtn.addEventListener('click', function() {
+            if (lightboxModal) lightboxModal.classList.add('hidden');
+          });
+        }
+        if (lightboxModal) {
+          lightboxModal.addEventListener('click', function(e) {
+            if (e.target === lightboxModal) lightboxModal.classList.add('hidden');
+          });
+        }
+
+        // Footer Newsletter Submit
+        const footerForm = document.getElementById('footer-newsletter-form');
+        const footerMsg = document.getElementById('footer-subscribed-msg');
+        if (footerForm) {
+          footerForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            sound.playClick();
+            footerForm.classList.add('hidden');
+            if (footerMsg) footerMsg.classList.remove('hidden');
+          });
+        }
+
+        // Back to top
+        const backToTop = document.getElementById('back-to-top-btn');
+        if (backToTop) {
+          backToTop.addEventListener('click', function() {
+            sound.playClick();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+        }
+
+        // Initialize state
+        updateVariant('blush');
+        updatePricing();
+        updateLanguage('cz');
+      });
+    })();
+  </script>
+</body>
+</html>

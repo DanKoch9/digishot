@@ -1,0 +1,31 @@
+name = "digishot-app"
+main = "worker.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# -----------------------------------------------------------------------------
+# Cloudflare D1 Database Binding
+# -----------------------------------------------------------------------------
+# Replace 'database_id' with the output of `wrangler d1 create digishot-db`
+[[d1_databases]]
+binding = "DB"
+database_name = "digishot-db"
+database_id = "xxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+migrations_dir = "migrations"
+
+# -----------------------------------------------------------------------------
+# Application Environment Variables
+# Compliant configuration: Artificial VIP offset (BASE_VIP_NUMBER) removed.
+# -----------------------------------------------------------------------------
+[vars]
+DEFAULT_DISCOUNT_CODE = "DROP20"
+CORS_ALLOW_ORIGIN = "*"
+
+# -----------------------------------------------------------------------------
+# Environment Overrides (Optional)
+# -----------------------------------------------------------------------------
+[env.production]
+vars = { ENVIRONMENT = "production" }
+
+[env.preview]
+vars = { ENVIRONMENT = "preview" }

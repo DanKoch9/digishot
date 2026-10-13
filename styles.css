@@ -1,0 +1,202 @@
+/* ==========================================================================
+   DigiShot — Official Design System Stylesheet
+   Pixel-Perfect 1:1 Recreation of Original Site
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+
+:root {
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  
+  --bg-page: #F8FAF7;
+  --bg-page-dark: #090A0E;
+  --bg-announcement-light: #F3F4F6;
+  --bg-announcement-dark: #16171A;
+  --bg-header-light: rgba(255, 255, 255, 0.85);
+  --bg-header-dark: rgba(11, 11, 12, 0.85);
+  --bg-variants-light: #FFFFFF;
+  --bg-variants-dark: #0C0D12;
+  --bg-gallery-light: #F8FAF7;
+  --bg-gallery-dark: #090A0E;
+  --bg-footer-light: #EDF1EA;
+  --bg-footer-dark: #07080B;
+  
+  --color-primary-sage: #A2B997;
+  --color-primary-sage-hover: #92A987;
+  --color-accent-pink: #FF70A6;
+  --color-accent-blush: #FFB7C5;
+  --color-emerald: #10B981;
+}
+
+/* Base Resets */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-family: var(--font-sans);
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-page);
+  color: #0F172A;
+  line-height: 1.5;
+  overflow-x: hidden;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+html.dark body {
+  background-color: var(--bg-page-dark);
+  color: #F8FAFC;
+}
+
+/* Selection */
+::selection {
+  background-color: #FF70A6;
+  color: #000000;
+}
+
+/* Typography Helpers */
+.font-sans { font-family: var(--font-sans) !important; }
+.font-mono { font-family: var(--font-mono) !important; }
+
+/* Grain Texture Overlay */
+.grain-overlay {
+  position: relative;
+}
+.grain-overlay::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 999;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+}
+
+/* Transitions */
+.transition-all-custom {
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Glassmorphism Helpers */
+.glass-header {
+  background-color: var(--bg-header-light);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+html.dark .glass-header {
+  background-color: var(--bg-header-dark);
+}
+
+.glass-bottom-bar {
+  background-color: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+html.dark .glass-bottom-bar {
+  background-color: rgba(10, 11, 16, 0.95);
+}
+
+/* Flash Animations */
+@keyframes flash-burst {
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  30% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+.animate-flash-burst {
+  animation: flash-burst 0.65s cubic-bezier(0.1, 0.9, 0.2, 1) forwards;
+}
+
+@keyframes pulse-slow {
+  0%, 100% { transform: scale(1); opacity: 0.35; }
+  50% { transform: scale(1.08); opacity: 0.65; }
+}
+
+.animate-pulse-glow {
+  animation: pulse-slow 4s ease-in-out infinite;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.25s ease-out forwards;
+}
+
+/* Camera Showcase Drop Shadows */
+.camera-drop-shadow {
+  filter: drop-shadow(0 20px 35px rgba(0, 0, 0, 0.25));
+}
+html.dark .camera-drop-shadow {
+  filter: drop-shadow(0 25px 45px rgba(0, 0, 0, 0.7));
+}
+
+/* Modal Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(150, 150, 150, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(150, 150, 150, 0.4);
+}
+
+/* Hide utility */
+.hidden {
+  display: none !important;
+}
+
+/* Button & interactive effects */
+button, a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+/* Custom glow classes */
+.glow-blush {
+  background-color: rgba(255, 112, 166, 0.45);
+}
+.glow-white {
+  background-color: rgba(255, 255, 255, 0.4);
+}
+.glow-classic {
+  background-color: rgba(141, 79, 40, 0.45);
+}
+.glow-purple {
+  background-color: rgba(147, 51, 234, 0.45);
+}
+.glow-noir {
+  background-color: rgba(39, 39, 42, 0.5);
+}
+
+/* Confetti canvas */
+#confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 10000;
+}
