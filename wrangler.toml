@@ -36,3 +36,11 @@ vars = { ENVIRONMENT = "production" }
 
 [env.preview]
 vars = { ENVIRONMENT = "preview" }
+
+[previews.vars]
+  DEFAULT_DISCOUNT_CODE = "DROP20TEST"
+  CORS_ALLOW_ORIGIN = "*"
+  
+[[previews.d1_databases]]
+  binding = "DB"
+  database_id = "122b92d4-9e9c-4489-aea0-f5473592bfa6"
