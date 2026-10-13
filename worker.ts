@@ -180,6 +180,7 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
             name: name || existing.name,
             phone: phone || existing.phone,
             variant: variant || existing.variant,
+            vip_number: existing.vip_number || 1,
             discountCode: existing.discount_code,
             createdAt: existing.created_at,
           },
@@ -240,6 +241,7 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
                 email: raceExisting.email,
                 name: raceExisting.name,
                 variant: raceExisting.variant,
+                vip_number: raceExisting.vip_number || 1,
                 discountCode: raceExisting.discount_code,
                 createdAt: raceExisting.created_at,
               },
@@ -253,6 +255,7 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
     }
 
     const finalCreatedAt = insertedRecord?.created_at ?? new Date().toISOString();
+    const finalVipNumber = insertedRecord?.vip_number ?? genuineOrderNumber;
 
     return jsonResponse(
       {
@@ -265,6 +268,7 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
           email,
           name,
           variant,
+          vip_number: finalVipNumber,
           discountCode,
           source,
           ipCountry,
@@ -323,6 +327,7 @@ async function handleWaitlistGet(request: Request, env: Env): Promise<Response> 
           email: user.email,
           name: user.name,
           variant: user.variant,
+          vip_number: user.vip_number,
           discountCode: user.discount_code,
           createdAt: user.created_at,
         },
@@ -343,6 +348,7 @@ async function handleWaitlistGet(request: Request, env: Env): Promise<Response> 
       success: true,
       stats: {
         totalSignups,
+        remainingSignups: Math.max(0, 75 - totalSignups),
         dropDate: '2025-04-15',
         discountCode: env.DEFAULT_DISCOUNT_CODE || 'DROP20',
         dropStatus: 'queue_active',
@@ -368,6 +374,7 @@ async function handleWaitlistCount(env: Env): Promise<Response> {
     {
       success: true,
       count: total,
+      remaining: Math.max(0, 75 - total),
     },
     200,
     env

@@ -181,6 +181,136 @@
       let currentLang = 'cz';
       let currentCurrency = 'CZK';
       let selectedVariant = 'blush';
+      const DROP_CAPACITY = 75;
+      let numberOfSignups = 0;
+      const STORAGE_KEY_PASS = 'digishot_vip_pass';
+      const STORAGE_KEY_COUNT = 'digishot_total_signups';
+
+      // --- VIP LocalStorage & Drop Count Helpers ---
+      function getUserVipPass() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_PASS);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setUserVipPass(passData) {
+        try {
+          localStorage.setItem(STORAGE_KEY_PASS, JSON.stringify(passData));
+        } catch (e) {}
+      }
+
+      function getRemainingSpots(count = numberOfSignups) {
+        return Math.max(0, DROP_CAPACITY - (count || 0));
+      }
+
+      function formatRemainingText(count = numberOfSignups, lang = currentLang) {
+        const x = getRemainingSpots(count);
+        if (lang === 'en') {
+          if (x === 0) return '0 spots remaining (Drop capacity reached)';
+          if (x === 1) return '1 spot remaining until drop';
+          return `${x} spots remaining until drop`;
+        } else {
+          if (x === 0) return '0 lidí (kapacita dropu naplněna)';
+          return `zbývá ${x} lidí do dropu`;
+        }
+      }
+
+      function formatMobileRemainingText(count = numberOfSignups, lang = currentLang) {
+        const x = getRemainingSpots(count);
+        if (lang === 'en') {
+          return `${x} spots left`;
+        } else {
+          return `zbývá ${x} lidí`;
+        }
+      }
+
+      function updateRemainingUI() {
+        const remainingText = formatRemainingText(numberOfSignups, currentLang);
+        const mobileText = formatMobileRemainingText(numberOfSignups, currentLang);
+
+        const heroSpots = document.getElementById('hero-remaining-drop-spots');
+        if (heroSpots) heroSpots.innerText = remainingText;
+
+        const modalSpots = document.getElementById('modal-remaining-spots');
+        if (modalSpots) modalSpots.innerText = remainingText;
+
+        const heroSuccessSpots = document.getElementById('hero-success-remaining-spots');
+        if (heroSuccessSpots) heroSuccessSpots.innerText = remainingText;
+
+        const mobileSpots = document.getElementById('mobile-remaining-spots');
+        if (mobileSpots) mobileSpots.innerText = mobileText;
+      }
+
+      function applyUserVipPass(pass) {
+        if (!pass) return;
+
+        const passNumStr = String(pass.passNumber || '--');
+        const modalBadge = document.getElementById('modal-vip-badge-num');
+        if (modalBadge) modalBadge.innerText = passNumStr;
+        const modalNum = document.getElementById('modal-vip-number');
+        if (modalNum) modalNum.innerText = passNumStr;
+
+        const heroBadge = document.getElementById('hero-vip-badge-num');
+        if (heroBadge) heroBadge.innerText = passNumStr;
+        const heroNum = document.getElementById('hero-vip-pass-num');
+        if (heroNum) heroNum.innerText = passNumStr;
+
+        const variantTitle = pass.variantName || (VARIANTS[pass.variant] ? VARIANTS[pass.variant].name : 'DigiShot Blush');
+        const modalVar = document.getElementById('modal-confirmed-variant');
+        if (modalVar) modalVar.innerText = variantTitle;
+        const heroVar = document.getElementById('hero-success-edition-name');
+        if (heroVar) heroVar.innerText = variantTitle;
+
+        // On main page: hide signup form, display user's VIP access card
+        const heroForm = document.getElementById('hero-waitlist-form');
+        const heroSuccess = document.getElementById('hero-success-card');
+        if (heroForm) heroForm.classList.add('hidden');
+        if (heroSuccess) heroSuccess.classList.remove('hidden');
+
+        // In modal: hide signup form, show VIP card
+        const modalForm = document.getElementById('modal-waitlist-form');
+        const modalSuccess = document.getElementById('modal-success-view');
+        if (modalForm) modalForm.classList.add('hidden');
+        if (modalSuccess) modalSuccess.classList.remove('hidden');
+
+        // Update CTA buttons
+        document.querySelectorAll('.btn-order-label').forEach(el => {
+          el.innerText = currentLang === 'en' ? 'My VIP Pass ★' : 'Můj VIP Pass ★';
+        });
+        const vResLabel = document.getElementById('variant-reserve-btn-label');
+        if (vResLabel) {
+          vResLabel.innerText = currentLang === 'en' ? `VIP Pass #${passNumStr} Active ✓` : `VIP Pass #${passNumStr} aktivní ✓`;
+        }
+      }
+
+      async function loadInitialCount() {
+        try {
+          const res = await fetch('/api/waitlist/count');
+          if (res.ok) {
+            const data = await res.json();
+            if (typeof data.count === 'number') {
+              numberOfSignups = data.count;
+            }
+          }
+        } catch (e) {}
+
+        try {
+          const savedCount = parseInt(localStorage.getItem(STORAGE_KEY_COUNT) || '0', 10);
+          if (savedCount > numberOfSignups) {
+            numberOfSignups = savedCount;
+          }
+        } catch (e) {}
+
+        const pass = getUserVipPass();
+        if (pass && typeof pass.passNumber === 'number' && pass.passNumber > numberOfSignups) {
+          numberOfSignups = pass.passNumber;
+        }
+
+        updateRemainingUI();
+      }
 
       // --- 4. Translations Dictionary ---
       const I18N = {
@@ -197,7 +327,13 @@
           heroSubmitBtn: 'Získat kód (-20 %) ✦',
           heroSuccessReserved: '✓ Místo v Dropu #1 rezervováno pro edici:',
           heroSuccessCode: 'Tvůj kód na 20% slevu:',
-          heroSuccessNote: 'Platí na cenu 1 490 Kč / 60 € po spuštění dropu.',
+          heroSuccessNote: 'Místo v Dropu #1 máš bezpečně rezervované. Kód DROP20 platí po spuštění dropu.',
+          passNumberLabel: 'Číslo passu:',
+          editionLabel: 'Rezervovaná edice:',
+          vipDiscountLabel: 'VIP Sleva:',
+          dropStatusLabel: 'Stav dropu:',
+          mobileRemainingLabel: 'LIMITOVANÁ SÉRIE',
+          myVipPass: 'Můj VIP Pass ★',
           variantsTag: '5 IKONICKÝCH EDIC',
           variantsHeading: 'Vyber si barvu pro nadcházející drop',
           variantsSubheading: 'Všechny varianty sdílejí legendární retro CCD senzor s drsným bleskem a okamžitým USB-C propojením s mobilem.',
@@ -249,7 +385,13 @@
           heroSubmitBtn: 'Get Code (-20%) ✦',
           heroSuccessReserved: '✓ Spot in Drop #1 reserved for edition:',
           heroSuccessCode: 'Your 20% discount code:',
-          heroSuccessNote: 'Valid for €60 / 1 490 Kč price once drop launches.',
+          heroSuccessNote: 'Your spot in Drop #1 is safely reserved. DROP20 code valid once drop launches.',
+          passNumberLabel: 'Pass Number:',
+          editionLabel: 'Reserved Edition:',
+          vipDiscountLabel: 'VIP Discount:',
+          dropStatusLabel: 'Drop Status:',
+          mobileRemainingLabel: 'LIMITED RUN',
+          myVipPass: 'My VIP Pass ★',
           variantsTag: '5 ICONIC EDITIONS',
           variantsHeading: 'Choose your color for next drop',
           variantsSubheading: 'All variants share the legendary lo-fi CCD sensor with harsh flash and instant USB-C phone sync.',
@@ -509,6 +651,48 @@
         const mSubB = document.getElementById('modal-submit-btn-text');
         if (mSubB) mSubB.innerText = t.modalSubmitBtn;
 
+        // Dynamic VIP Pass & Drop Status Labels
+        const hPassLbl = document.getElementById('hero-pass-number-label');
+        if (hPassLbl) hPassLbl.innerText = t.passNumberLabel;
+        const mPassLbl = document.getElementById('modal-pass-number-label');
+        if (mPassLbl) mPassLbl.innerText = t.passNumberLabel;
+
+        const hEdLbl = document.getElementById('hero-success-edition-label');
+        if (hEdLbl) hEdLbl.innerText = t.editionLabel;
+        const mEdLbl = document.getElementById('modal-confirmed-variant-label');
+        if (mEdLbl) mEdLbl.innerText = t.editionLabel;
+
+        const hDiscLbl = document.getElementById('hero-success-discount-label');
+        if (hDiscLbl) hDiscLbl.innerText = t.vipDiscountLabel;
+        const mDiscLbl = document.getElementById('modal-vip-discount-label');
+        if (mDiscLbl) mDiscLbl.innerText = t.vipDiscountLabel;
+
+        const hStatLbl = document.getElementById('hero-success-status-label');
+        if (hStatLbl) hStatLbl.innerText = t.dropStatusLabel;
+        const mStatLbl = document.getElementById('modal-remaining-label');
+        if (mStatLbl) mStatLbl.innerText = t.dropStatusLabel;
+
+        const mobRemLbl = document.getElementById('mobile-remaining-label');
+        if (mobRemLbl) mobRemLbl.innerText = t.mobileRemainingLabel;
+
+        const hNote = document.getElementById('hero-success-note');
+        if (hNote) hNote.innerText = t.heroSuccessNote;
+        const mNote = document.getElementById('modal-success-note');
+        if (mNote) mNote.innerText = t.modalSuccessNote;
+
+        updateRemainingUI();
+
+        const pass = getUserVipPass();
+        if (pass) {
+          document.querySelectorAll('.btn-order-label').forEach(el => {
+            el.innerText = t.myVipPass;
+          });
+          const vResLabel = document.getElementById('variant-reserve-btn-label');
+          if (vResLabel) {
+            vResLabel.innerText = currentLang === 'en' ? `VIP Pass #${pass.passNumber} Active ✓` : `VIP Pass #${pass.passNumber} aktivní ✓`;
+          }
+        }
+
         updateVariant(selectedVariant);
       }
 
@@ -685,28 +869,35 @@
         function openModal(prefillEmail) {
           sound.playClick();
           if (waitlistModal) {
-            const hEmail = document.getElementById('hero-email-input');
-            const mEmail = document.getElementById('modal-email-input');
-            const emailToPrefill = (typeof prefillEmail === 'string' && prefillEmail.trim())
-              ? prefillEmail.trim()
-              : (hEmail && hEmail.value ? hEmail.value.trim() : '');
+            const pass = getUserVipPass();
+            if (pass) {
+              applyUserVipPass(pass);
+              if (modalForm) modalForm.classList.add('hidden');
+              if (modalSuccess) modalSuccess.classList.remove('hidden');
+            } else {
+              const hEmail = document.getElementById('hero-email-input');
+              const mEmail = document.getElementById('modal-email-input');
+              const emailToPrefill = (typeof prefillEmail === 'string' && prefillEmail.trim())
+                ? prefillEmail.trim()
+                : (hEmail && hEmail.value ? hEmail.value.trim() : '');
 
-            if (mEmail && emailToPrefill) {
-              mEmail.value = emailToPrefill;
-            }
-            if (modalForm) modalForm.classList.remove('hidden');
-            if (modalSuccess) modalSuccess.classList.add('hidden');
-            waitlistModal.classList.remove('hidden');
-            updateVariant(selectedVariant);
-
-            setTimeout(() => {
-              const mName = document.getElementById('modal-name-input');
-              if (mName && !mName.value) {
-                mName.focus();
-              } else if (mEmail && !mEmail.value) {
-                mEmail.focus();
+              if (mEmail && emailToPrefill) {
+                mEmail.value = emailToPrefill;
               }
-            }, 60);
+              if (modalForm) modalForm.classList.remove('hidden');
+              if (modalSuccess) modalSuccess.classList.add('hidden');
+              updateVariant(selectedVariant);
+
+              setTimeout(() => {
+                const mName = document.getElementById('modal-name-input');
+                if (mName && !mName.value) {
+                  mName.focus();
+                } else if (mEmail && !mEmail.value) {
+                  mEmail.focus();
+                }
+              }, 60);
+            }
+            waitlistModal.classList.remove('hidden');
           }
         }
         function closeModal() {
@@ -762,21 +953,22 @@
           });
         }
 
-        // Modal Form Submit (Strictly truthful, absolutely NO random queue number generation!)
+        // Modal Form Submit (Sequential VIP pass number & LocalStorage persistence)
         if (modalForm) {
           modalForm.addEventListener('submit', async function(e) {
             e.preventDefault();
-            const name = document.getElementById('modal-name-input').value;
-            const email = document.getElementById('modal-email-input').value;
-            const phone = document.getElementById('modal-phone-input').value;
+            const name = document.getElementById('modal-name-input').value.trim();
+            const email = document.getElementById('modal-email-input').value.trim();
+            const phone = document.getElementById('modal-phone-input').value.trim();
             const subBtn = document.getElementById('modal-submit-btn');
             const subText = document.getElementById('modal-submit-btn-text');
 
             if (subBtn) subBtn.disabled = true;
             if (subText) subText.innerText = currentLang === 'en' ? 'Submitting...' : 'Odesílám...';
 
+            let receivedPassNumber = null;
             try {
-              await fetch('/api/waitlist', {
+              const res = await fetch('/api/waitlist', {
                 method: 'POST',
                 headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -789,12 +981,37 @@
                   source: 'modal'
                 })
               });
+              if (res.ok) {
+                const data = await res.json();
+                receivedPassNumber = data.data?.vip_number || data.pass_number || data.data?.vipNumber;
+              }
             } catch(err) {}
 
-            modalForm.classList.add('hidden');
-            if (modalSuccess) modalSuccess.classList.remove('hidden');
-            if (heroForm) heroForm.classList.add('hidden');
-            if (heroSuccess) heroSuccess.classList.remove('hidden');
+            // Fallback sequential pass number (e.g. if 400 people signed up, user gets 401)
+            if (!receivedPassNumber) {
+              receivedPassNumber = (numberOfSignups || 0) + 1;
+            }
+
+            numberOfSignups = Math.max((numberOfSignups || 0) + 1, receivedPassNumber);
+            try {
+              localStorage.setItem(STORAGE_KEY_COUNT, numberOfSignups.toString());
+            } catch (e) {}
+
+            const passData = {
+              passNumber: receivedPassNumber,
+              name: name,
+              email: email,
+              phone: phone,
+              variant: selectedVariant,
+              variantName: VARIANTS[selectedVariant]?.name || 'DigiShot Blush',
+              discountCode: 'DROP20',
+              timestamp: Date.now()
+            };
+
+            setUserVipPass(passData);
+            applyUserVipPass(passData);
+            updateRemainingUI();
+
             if (subBtn) subBtn.disabled = false;
             if (subText) subText.innerText = currentLang === 'en' ? 'Get Priority Drop Access (-20% OFF)' : 'Získat přednostní přístup k dropu (sleva -20 %)';
             sound.playShutter();
@@ -856,10 +1073,19 @@
           });
         }
 
+        // Check existing VIP pass in localStorage
+        const existingPass = getUserVipPass();
+        if (existingPass) {
+          applyUserVipPass(existingPass);
+        }
+
         // Initialize state
         updateVariant('blush');
         updatePricing();
         updateLanguage('cz');
+
+        // Fetch genuine signups count & update remaining spots
+        loadInitialCount();
       }
 
       // Safe DOMContentLoaded wrapper (supports non-blocking defer/async execution)
