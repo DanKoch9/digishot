@@ -1,6 +1,6 @@
 name = "digishot"
 main = "worker.ts"
-compatibility_date = "2024-09-23"
+compatibility_date = "2025-02-04"
 compatibility_flags = ["nodejs_compat"]
 
 # -----------------------------------------------------------------------------
@@ -22,7 +22,29 @@ migrations_dir = "migrations"
 [vars]
 ENVIRONMENT = "production"
 DEFAULT_DISCOUNT_CODE = "DROP20"
-CORS_ALLOW_ORIGIN = "*"
+ALLOWED_ORIGINS = "https://trydigishot.com,https://www.trydigishot.com"
+TURNSTILE_HOSTNAMES = "trydigishot.com,www.trydigishot.com"
+# Set to the managed widget's PUBLIC key before deploying. TURNSTILE_SECRET is a secret.
+TURNSTILE_SITEKEY = "0x4AAAAAAFW_3XQvVBM5dyW1"
+# Enable only after the native-binding recipient and support reply gates pass.
+CONFIRMATION_SENDING_ENABLED = "false"
+
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["welcome@trydigishot.com"]
+
+[triggers]
+crons = ["* * * * *"]
+
+[[ratelimits]]
+name = "WAITLIST_POST_LIMITER"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }
+
+[[ratelimits]]
+name = "WAITLIST_GET_LIMITER"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
 
 # -----------------------------------------------------------------------------
 # Cloudflare Worker Previews (Git Branch / PR Previews)
@@ -32,12 +54,50 @@ CORS_ALLOW_ORIGIN = "*"
 [previews.vars]
 ENVIRONMENT = "preview"
 DEFAULT_DISCOUNT_CODE = "DROP20TEST"
-CORS_ALLOW_ORIGIN = "*"
+ALLOWED_ORIGINS = "https://dev.trydigishot.com"
+TURNSTILE_HOSTNAMES = "dev.trydigishot.com"
+# Public key of the separate managed widget for dev.trydigishot.com.
+TURNSTILE_SITEKEY = "0x4AAAAAAFW_8SBe4Cc47KRk"
+CONFIRMATION_SENDING_ENABLED = "false"
 
 [[previews.d1_databases]]
 binding = "DB"
 database_name = "digishot-dev"
 database_id = "4f2f8a9b-d8ef-4dc6-9a54-1ca182e0dc2a"
+migrations_dir = "migrations"
+
+[[previews.ratelimits]]
+name = "WAITLIST_POST_LIMITER"
+namespace_id = "2001"
+simple = { limit = 5, period = 60 }
+
+[[previews.ratelimits]]
+name = "WAITLIST_GET_LIMITER"
+namespace_id = "002"
+simple = { limit = 30, period = 60 }
+
+# Explicit local environment: isolated D1, Cloudflare's published dummy keys,
+# no EMAIL binding, and no scheduler. Never deploy this environment remotely.
+[env.local]
+name = "digishot-local"
+
+[env.local.vars]
+ENVIRONMENT = "local"
+DEFAULT_DISCOUNT_CODE = "DROP20TEST"
+ALLOWED_ORIGINS = "http://localhost:8787,http://127.0.0.1:8787"
+TURNSTILE_HOSTNAMES = "localhost,127.0.0.1"
+TURNSTILE_SITEKEY = "0x4AAAAAAFW_3ZAUK3UHkCmlQdAPUQYwOA0"
+TURNSTILE_SECRET = "1x0000000000000000000000000000000AA" # Public dummy value, not a production secret.
+CONFIRMATION_SENDING_ENABLED = "false"
+
+[env.local.triggers]
+crons = []
+
+[[env.local.d1_databases]]
+binding = "DB"
+database_name = "digishot-dev"
+database_id = "4f2f8a9b-d8ef-4dc6-9a54-1ca182e0dc2a"
+migrations_dir = "migrations"
 
 # -----------------------------------------------------------------------------
 # Observability

@@ -27,7 +27,7 @@ gemini-output/
 ├── app.js                     # Ultra-fast vanilla JS (i18n CZ/EN, Web Audio synth, flash, filters)
 ├── schema.sql                 # Cloudflare D1 SQLite database schema (waitlist_signups)
 ├── wrangler.toml              # Cloudflare Pages / Workers configuration with D1 binding
-├── worker.ts                  # Standalone Cloudflare Worker API (/api/waitlist, /api/waitlist/count)
+├── worker.ts                  # Standalone Cloudflare Worker API (GET/POST /api/waitlist)
 ├── functions/
 │   └── api/
 │       └── waitlist.ts        # Cloudflare Pages Functions endpoint
@@ -64,7 +64,7 @@ gemini-output/
 - The exposed third-party Formspree endpoint (`formspree.io/f/mqpaljal`) has been replaced with first-party edge storage.
 - Waitlist leads route directly to Cloudflare D1 SQLite via `/api/waitlist`.
 - Includes input validation, honest sequential order, graceful duplicate handling, and transparent 20% discount code attribution (`DROP20`).
-- Complete setup and migration commands are documented in [`D1_SETUP.md`](file:///home/dany/WebstormProjects/digishot/gemini-output/D1_SETUP.md).
+- Waitlist confirmations, local verification, production migration, Turnstile, delivery gates, and private reconciliation are documented in [WAITLIST_CONFIRMATIONS.md](WAITLIST_CONFIRMATIONS.md).
 
 ---
 

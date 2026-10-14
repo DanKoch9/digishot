@@ -1,404 +1,588 @@
 /**
- * DigiShot Drop Waitlist - Cloudflare Pages Functions API
- * Route: /api/waitlist
+ * DigiShot Drop Waitlist - Cloudflare Worker / Pages Functions API
+ * File: functions/api/waitlist.ts
  *
- * Compliant Implementation:
- * - Zero artificial queue inflation or fake offsets (BASE_VIP_NUMBER eliminated)
- * - Genuine subscriber tracking based on verified database records
- * - Truthful and transparent discount code disclosure (DROP20)
- * - Fully aligned with EU Directive 2005/29/EC and EU DSA Article 25
- *
- * Supported Methods:
- * - OPTIONS: CORS preflight
- * - GET: Fetch public waitlist stats or check status by ?email=
- * - POST: Submit waitlist registration with D1 persistence
+ * D1 Counter Architecture:
+ * - Self-bootstraps signup table, indexes, counters & triggers on empty DBs
+ * - Atomic insert/enrichment + counter read (1 D1 roundtrip per POST)
+ * - O(1) current count from one counter row, including deletions
+ * - Cumulative additions assign VIP numbers without reusing deleted numbers
+ * - Isolate Memory Cache (5s) + Cloudflare Edge Cache (15s)
+ * - Dual-layer Rate Limiting (Isolate Memory + Cloudflare Native Binding)
+ * - Zero PII leaks
  */
 
-export interface Env {
-  DB: D1Database;
-  DEFAULT_DISCOUNT_CODE?: string;
-  CORS_ALLOW_ORIGIN?: string;
+import { BOOTSTRAP_STATEMENTS } from '../lib/schema.ts';
+import { processSignupConfirmation, type ConfirmationEnv } from '../lib/confirmations.ts';
+import {
+    checkNativeRateLimit, corsHeaders, hasApprovedOrigin, isProduction,
+    SecurityUnavailableError, verifyTurnstile, type SecurityEnv,
+} from '../lib/security.ts';
+
+export interface D1PreparedStatement {
+    bind(...values: unknown[]): D1PreparedStatement;
+    first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+    run<T = Record<string, unknown>>(): Promise<{ success: boolean; meta: T }>;
+    all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
 }
 
-export interface WaitlistRecord {
-  id: number;
-  email: string;
-  name: string | null;
-  phone: string | null;
-  variant: string;
-  discount_code: string;
-  vip_number: number;
-  source: string;
-  ip_country: string | null;
-  created_at: string;
+export interface D1Database {
+    prepare(query: string): D1PreparedStatement;
+    batch<T = unknown>(statements: D1PreparedStatement[]): Promise<T[]>;
+}
+
+export interface ExecutionContext {
+    waitUntil(promise: Promise<unknown>): void;
+    passThroughOnException(): void;
+}
+
+export interface Fetcher {
+    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
+}
+
+export interface RateLimitBinding {
+    limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+export interface Env extends SecurityEnv, ConfirmationEnv {
+    DB: D1Database;
+    ASSETS?: Fetcher;
+    DEFAULT_DISCOUNT_CODE?: string;
+    WAITLIST_POST_LIMITER?: RateLimitBinding;
+    WAITLIST_GET_LIMITER?: RateLimitBinding;
 }
 
 export interface WaitlistRequestBody {
-  email?: string;
-  name?: string;
-  phone?: string;
-  variant?: string;
-  discount_code?: string;
-  source?: string;
+    email?: string;
+    name?: string;
+    phone?: string;
+    variant?: string;
+    source?: string;
+    'cf-turnstile-response'?: string;
+}
+
+interface UpsertRow {
+    id: number;
+    vip_number: number;
+    variant: string;
+    discount_code: string;
+    created_at: string;
+    total: number;
+}
+
+const DROP_CAPACITY = 75;
+const MAX_REQUEST_BODY_BYTES = 4096;
+const EDGE_CACHE_KEY = 'https://cache.digishot.internal/api/waitlist/total-count-v4';
+
+// =============================================================================
+// 1. Auto-Bootstrap Schema, Counters & Triggers (Runs once per Worker Isolate)
+// =============================================================================
+
+const initializedDatabases = new WeakMap<D1Database, Promise<void>>();
+
+async function ensureSchema(db: D1Database): Promise<void> {
+    const existing = initializedDatabases.get(db);
+    if (existing) return existing;
+    const initialization = db.batch(BOOTSTRAP_STATEMENTS.map(sql => db.prepare(sql))).then(() => {});
+    initializedDatabases.set(db, initialization);
+    try {
+        await initialization;
+    } catch (err) {
+        initializedDatabases.delete(db);
+        console.warn(JSON.stringify({ event: 'waitlist_schema_failed', code: 'DATABASE_UNAVAILABLE' }));
+        throw err;
+    }
 }
 
 // =============================================================================
-// Helper Functions: CORS & JSON Responses
+// 2. Dual-Layer Rate Limiter (Isolate Memory + Cloudflare Native Binding)
 // =============================================================================
 
-function getCorsHeaders(env?: Env): HeadersInit {
-  return {
-    'Access-Control-Allow-Origin': env?.CORS_ALLOW_ORIGIN || '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, Accept',
-    'Access-Control-Max-Age': '86400',
-  };
-}
+const memoryRateMap = new Map<string, { count: number; resetAt: number }>();
 
-function jsonResponse(data: unknown, status = 200, env?: Env): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      ...getCorsHeaders(env),
-    },
-  });
-}
+async function checkRateLimit(
+    binding: RateLimitBinding | undefined,
+    key: string,
+    maxRequests: number,
+    windowSeconds: number,
+    env: Env
+): Promise<boolean> {
+    const now = Date.now();
 
-function errorResponse(message: string, status = 400, details?: unknown, env?: Env): Response {
-  return jsonResponse(
-    {
-      success: false,
-      error: message,
-      ...(details ? { details } : {}),
-    },
-    status,
-    env
-  );
+    if (memoryRateMap.size > 4000) {
+        for (const [k, v] of memoryRateMap) {
+            if (v.resetAt <= now) memoryRateMap.delete(k);
+        }
+    }
+
+    // Layer 1: In-memory isolate guard (instant, works in local dev, preview & prod)
+    const entry = memoryRateMap.get(key);
+    if (!entry || entry.resetAt <= now) {
+        memoryRateMap.set(key, { count: 1, resetAt: now + windowSeconds * 1000 });
+    } else {
+        entry.count += 1;
+        if (entry.count > maxRequests) {
+            return false;
+        }
+    }
+
+    return checkNativeRateLimit(binding, key, env);
 }
 
 // =============================================================================
-// Sanitization & Validation Helpers
+// 3. Headers, IP & Response Helpers
+// =============================================================================
+
+function getSecurityHeaders(): Record<string, string> {
+    return {
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+    };
+}
+
+function jsonResponse(
+    data: unknown,
+    status = 200,
+    env?: Env,
+    extraHeaders?: Record<string, string>
+): Response {
+    return new Response(JSON.stringify(data), {
+        status,
+        headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            ...getSecurityHeaders(),
+            ...(extraHeaders || {}),
+        },
+    });
+}
+
+function errorResponse(
+    message: string,
+    status = 400,
+    details?: unknown,
+    env?: Env,
+    extraHeaders?: Record<string, string>
+): Response {
+    return jsonResponse(
+        {
+            success: false,
+            error: message,
+            ...(details ? { details } : {}),
+        },
+        status,
+        env,
+        extraHeaders
+    );
+}
+
+function getClientIp(request: Request, env: Env): string {
+    if (isProduction(env)) return request.headers.get('cf-connecting-ip') || 'unknown';
+    return (
+        request.headers.get('cf-connecting-ip') ||
+        request.headers.get('x-real-ip') ||
+        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        '127.0.0.1'
+    );
+}
+
+class PayloadTooLargeError extends Error {}
+
+async function readLimitedRequestBody(request: Request): Promise<string> {
+    const contentLength = request.headers.get('Content-Length');
+    if (contentLength && Number(contentLength) > MAX_REQUEST_BODY_BYTES) {
+        await request.body?.cancel().catch(() => {});
+        throw new PayloadTooLargeError('Payload too large.');
+    }
+
+    if (!request.body) return '';
+
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let bytesRead = 0;
+    let body = '';
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) return body + decoder.decode();
+
+            bytesRead += value.byteLength;
+            if (bytesRead > MAX_REQUEST_BODY_BYTES) {
+                await reader.cancel().catch(() => {});
+                throw new PayloadTooLargeError('Payload too large.');
+            }
+
+            body += decoder.decode(value, { stream: true });
+        }
+    } finally {
+        reader.releaseLock();
+    }
+}
+
+// =============================================================================
+// 4. Validation & Sanitization
 // =============================================================================
 
 const EMAIL_REGEX =
-  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+    /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+
+const ALLOWED_VARIANTS = new Set([
+    'blush',
+    'sage',
+    'slate',
+    'classic',
+    'brown',
+    'noir',
+    'black',
+    'white',
+    'purple',
+]);
 
 function sanitizeEmail(email: unknown): string | null {
-  if (typeof email !== 'string') return null;
-  const trimmed = email.trim().toLowerCase();
-  if (trimmed.length === 0 || trimmed.length > 254) return null;
-  if (!EMAIL_REGEX.test(trimmed)) return null;
-  return trimmed;
+    if (typeof email !== 'string') return null;
+    const trimmed = email.trim().toLowerCase();
+    if (trimmed.length === 0 || trimmed.length > 254) return null;
+    if (!EMAIL_REGEX.test(trimmed)) return null;
+    return trimmed;
 }
 
 function sanitizeText(value: unknown, maxLength = 100): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed.slice(0, maxLength) : null;
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed.slice(0, maxLength) : null;
 }
 
 function sanitizeVariant(variant: unknown): string {
-  const allowed = ['blush', 'sage', 'slate', 'classic', 'brown', 'noir', 'black', 'white', 'purple'];
-  if (typeof variant === 'string') {
-    const clean = variant.trim().toLowerCase();
-    if (allowed.includes(clean)) return clean;
-  }
-  return 'blush';
+    if (typeof variant === 'string') {
+        const clean = variant.trim().toLowerCase();
+        if (ALLOWED_VARIANTS.has(clean)) return clean;
+    }
+    return 'blush';
 }
 
 // =============================================================================
-// Handlers
+// 5. O(1) Edge-Cached Counter (1 Counter Row Read + Edge Cache)
 // =============================================================================
 
-/**
- * Handle OPTIONS Preflight Requests
- */
-export async function onRequestOptions(context: { env: Env }): Promise<Response> {
-  return new Response(null, {
-    status: 204,
-    headers: getCorsHeaders(context.env),
-  });
-}
+let memoryCountCache: { total: number; expiresAt: number } | null = null;
 
-/**
- * Handle GET Requests
- * 1. GET /api/waitlist?email=user@example.com -> Check single user VIP status
- * 2. GET /api/waitlist -> Return genuine waitlist stats without artificial offsets
- */
-export async function onRequestGet(context: { request: Request; env: Env }): Promise<Response> {
-  const { request, env } = context;
-
-  if (!env.DB) {
-    return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
-  }
-
-  try {
-    const url = new URL(request.url);
-    const emailParam = url.searchParams.get('email');
-
-    // Scenario 1: Lookup specific email
-    if (emailParam) {
-      const sanitized = sanitizeEmail(emailParam);
-      if (!sanitized) {
-        return errorResponse('Invalid email address format', 400, null, env);
-      }
-
-      const user = await env.DB.prepare(
-        `SELECT id, email, name, variant, discount_code, vip_number, created_at 
-         FROM waitlist_signups 
-         WHERE email = ? COLLATE NOCASE`
-      )
-        .bind(sanitized)
-        .first<WaitlistRecord>();
-
-      if (!user) {
-        return jsonResponse(
-          {
-            success: true,
-            registered: false,
-            message: 'Email nebyl nalezen na waitlistu',
-          },
-          200,
-          env
-        );
-      }
-
-      return jsonResponse(
-        {
-          success: true,
-          registered: true,
-          discount_code: user.discount_code || 'DROP20',
-          message: 'Úspěšně zařazeno na waitlist',
-          data: {
-            email: user.email,
-            name: user.name,
-            variant: user.variant,
-            discountCode: user.discount_code,
-            createdAt: user.created_at,
-          },
-        },
-        200,
-        env
-      );
-    }
-
-    // Scenario 2: Public queue & countdown statistics (honest, genuine counts)
-    const countResult = await env.DB.prepare(
-      `SELECT COUNT(*) AS total FROM waitlist_signups`
-    ).first<{ total: number }>();
-
-    const totalSignups = countResult?.total ?? 0;
-
-    return jsonResponse(
-      {
-        success: true,
-        stats: {
-          totalSignups,
-          dropDate: '2025-04-15',
-          discountCode: env.DEFAULT_DISCOUNT_CODE || 'DROP20',
-          dropStatus: 'queue_active',
-        },
-      },
-      200,
-      env
-    );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Internal server error';
-    return errorResponse(message, 500, null, env);
-  }
-}
-
-/**
- * Handle POST Requests
- * Creates a new waitlist signup with genuine sequential storage, transparent discount code,
- * and zero deceptive queue inflation.
- */
-export async function onRequestPost(context: { request: Request; env: Env }): Promise<Response> {
-  const { request, env } = context;
-
-  if (!env.DB) {
-    return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
-  }
-
-  // 1. Parse JSON Request Body
-  let body: WaitlistRequestBody;
-  try {
-    const rawBody = await request.text();
-    if (!rawBody || rawBody.trim() === '') {
-      return errorResponse('Request body is empty. Expected JSON payload.', 400, null, env);
-    }
-    body = JSON.parse(rawBody);
-  } catch {
-    return errorResponse('Invalid JSON payload in request body', 400, null, env);
-  }
-
-  // 2. Validate & Sanitize Input
-  const email = sanitizeEmail(body.email);
-  if (!email) {
-    return errorResponse('A valid email address is required', 400, { field: 'email' }, env);
-  }
-
-  const name = sanitizeText(body.name, 100);
-  const phone = sanitizeText(body.phone, 30);
-  const variant = sanitizeVariant(body.variant);
-  const discountCode = sanitizeText(body.discount_code, 20) || env.DEFAULT_DISCOUNT_CODE || 'DROP20';
-  const source = sanitizeText(body.source, 50) || 'hero';
-
-  // Extract Geographic metadata from Cloudflare Headers
-  const ipCountry =
-    request.headers.get('cf-ipcountry') ||
-    request.headers.get('CF-IPCountry') ||
-    null;
-
-  try {
-    // 3. Graceful Duplicate Handling: Check if email already registered
-    const existing = await env.DB.prepare(
-      `SELECT id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at 
-       FROM waitlist_signups 
-       WHERE email = ? COLLATE NOCASE`
-    )
-      .bind(email)
-      .first<WaitlistRecord>();
-
-    if (existing) {
-      if ((!existing.name && name) || (!existing.phone && phone)) {
-        await env.DB.prepare(
-          `UPDATE waitlist_signups 
-           SET name = COALESCE(?, name), 
-               phone = COALESCE(?, phone),
-               variant = COALESCE(?, variant)
-           WHERE id = ?`
-        )
-          .bind(name, phone, variant, existing.id)
-          .run();
-      }
-
-      return jsonResponse(
-        {
-          success: true,
-          discount_code: existing.discount_code || 'DROP20',
-          message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
-          alreadyRegistered: true,
-          data: {
-            id: existing.id,
-            email: existing.email,
-            name: name || existing.name,
-            phone: phone || existing.phone,
-            variant: variant || existing.variant,
-            discountCode: existing.discount_code,
-            createdAt: existing.created_at,
-          },
-        },
-        200,
-        env
-      );
-    }
-
-    // 4. Calculate Genuine Sequential Signup Order (honest row count, no fake offset)
-    const countRow = await env.DB.prepare(
-      `SELECT COUNT(*) AS total FROM waitlist_signups`
-    ).first<{ total: number }>();
-
-    const totalCount = countRow?.total ?? 0;
-    const genuineOrderNumber = totalCount + 1;
-
-    // 5. Insert Record into D1 using Prepared Statement
-    const insertStmt = env.DB.prepare(
-      `INSERT INTO waitlist_signups 
-        (email, name, phone, variant, discount_code, vip_number, source, ip_country) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       RETURNING id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at`
-    ).bind(
-      email,
-      name,
-      phone,
-      variant,
-      discountCode,
-      genuineOrderNumber,
-      source,
-      ipCountry
-    );
-
-    let insertedRecord: WaitlistRecord | null = null;
+function getEdgeCache(): Cache | null {
     try {
-      insertedRecord = await insertStmt.first<WaitlistRecord>();
-    } catch (dbErr: unknown) {
-      // Race condition check: If another concurrent request inserted the same email
-      const dbErrMsg = dbErr instanceof Error ? dbErr.message : String(dbErr);
-      if (dbErrMsg.includes('UNIQUE constraint failed')) {
-        const raceExisting = await env.DB.prepare(
-          `SELECT id, email, name, variant, discount_code, vip_number, created_at 
-           FROM waitlist_signups 
-           WHERE email = ? COLLATE NOCASE`
-        )
-          .bind(email)
-          .first<WaitlistRecord>();
+        if (typeof caches !== 'undefined' && 'default' in caches) {
+            return (caches as unknown as { default: Cache }).default;
+        }
+    } catch {
+        // Ignore in environments without Cache API
+    }
+    return null;
+}
 
-        if (raceExisting) {
-          return jsonResponse(
+async function getTotalSignupsCached(env: Env, ctx?: ExecutionContext): Promise<number> {
+    const now = Date.now();
+
+    // 1. Isolate memory cache (5s TTL, 0 D1 reads)
+    if (memoryCountCache && memoryCountCache.expiresAt > now) {
+        return memoryCountCache.total;
+    }
+
+    // 2. Cloudflare Edge Cache API (15s TTL, 0 D1 reads across the PoP)
+    const edgeCache = getEdgeCache();
+    if (edgeCache) {
+        try {
+            const cachedRes = await edgeCache.match(EDGE_CACHE_KEY);
+            if (cachedRes) {
+                const data = (await cachedRes.json()) as { total?: number };
+                if (typeof data.total === 'number') {
+                    memoryCountCache = { total: data.total, expiresAt: now + 5000 };
+                    return data.total;
+                }
+            }
+        } catch {
+            // Fall through to D1
+        }
+    }
+
+    // 3. O(1) primary-key lookup, independent of the signup table's size.
+    await ensureSchema(env.DB);
+    const row = await env.DB.prepare(
+        `SELECT rows_added - rows_deleted AS total FROM waitlist_stats WHERE id = 1`
+    ).first<{ total: number }>();
+
+    if (!row) throw new Error('D1 counter row is missing');
+    const total = row.total;
+    memoryCountCache = { total, expiresAt: now + 5000 };
+
+    if (edgeCache) {
+        const cacheRes = new Response(JSON.stringify({ total }), {
+            headers: {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'public, max-age=15, s-maxage=15',
+            },
+        });
+        const putPromise = edgeCache.put(EDGE_CACHE_KEY, cacheRes).catch(() => {});
+        if (ctx?.waitUntil) {
+            ctx.waitUntil(putPromise);
+        } else {
+            await putPromise;
+        }
+    }
+
+    return total;
+}
+
+async function setEdgeCountCache(newTotal: number, ctx?: ExecutionContext): Promise<void> {
+    memoryCountCache = { total: newTotal, expiresAt: Date.now() + 5000 };
+
+    const edgeCache = getEdgeCache();
+    if (!edgeCache) return;
+
+    const cacheRes = new Response(JSON.stringify({ total: newTotal }), {
+        headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'public, max-age=15, s-maxage=15',
+        },
+    });
+    const putPromise = edgeCache.put(EDGE_CACHE_KEY, cacheRes).catch(() => {});
+    if (ctx?.waitUntil) {
+        ctx.waitUntil(putPromise);
+    } else {
+        await putPromise;
+    }
+}
+
+// =============================================================================
+// 6. Request Handlers
+// =============================================================================
+
+export async function onRequestOptions(context: { request: Request; env: Env }): Promise<Response> {
+    if (!hasApprovedOrigin(context.request, context.env)) {
+        return errorResponse('Origin is not allowed', 403, null, context.env);
+    }
+    return new Response(null, {
+        status: 204,
+        headers: corsHeaders(context.request, context.env),
+    });
+}
+
+export async function onRequestGet(context: {
+    request: Request;
+    env: Env;
+    ctx?: ExecutionContext;
+}): Promise<Response> {
+    const { request, env, ctx } = context;
+
+    if (!env.DB) {
+        return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
+    }
+
+    const clientIp = getClientIp(request, env);
+    let allowed: boolean;
+    try {
+        allowed = await checkRateLimit(env.WAITLIST_GET_LIMITER, `get:${clientIp}`, 30, 60, env);
+    } catch (error) {
+        if (!(error instanceof SecurityUnavailableError)) throw error;
+        return errorResponse('Security service unavailable. Please try again later.', 503, null, env);
+    }
+    if (!allowed) {
+        return errorResponse(
+            'Příliš mnoho požadavků. Zkuste to prosím znovu za chvíli.',
+            429,
+            null,
+            env,
+            { 'Retry-After': '60' }
+        );
+    }
+
+    try {
+        const total = await getTotalSignupsCached(env, ctx);
+        const remaining = Math.max(0, DROP_CAPACITY - total);
+
+        return jsonResponse(
             {
-              success: true,
-              discount_code: raceExisting.discount_code || 'DROP20',
-              message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
-              alreadyRegistered: true,
-              data: {
-                id: raceExisting.id,
-                email: raceExisting.email,
-                name: raceExisting.name,
-                variant: raceExisting.variant,
-                discountCode: raceExisting.discount_code,
-                createdAt: raceExisting.created_at,
-              },
+                success: true,
+                stats: {
+                    totalSignups: total,
+                    remainingSignups: remaining,
+                },
             },
             200,
-            env
-          );
-        }
-      }
-      throw dbErr;
+            env,
+            { 'Cache-Control': 'public, max-age=10, s-maxage=15, stale-while-revalidate=30' }
+        );
+    } catch (err: unknown) {
+        console.error(JSON.stringify({ event: 'waitlist_get_failed', code: 'DATABASE_UNAVAILABLE' }));
+        return errorResponse('Internal server error', 500, null, env);
     }
-
-    const finalCreatedAt = insertedRecord?.created_at ?? new Date().toISOString();
-
-    return jsonResponse(
-      {
-        success: true,
-        discount_code: discountCode,
-        message: 'Úspěšně zařazeno na waitlist',
-        alreadyRegistered: false,
-        data: {
-          id: insertedRecord?.id,
-          email,
-          name,
-          variant,
-          discountCode,
-          source,
-          ipCountry,
-          createdAt: finalCreatedAt,
-        },
-      },
-      201,
-      env
-    );
-  } catch (err: unknown) {
-    const errorDetails = err instanceof Error ? err.message : 'Database error occurred';
-    return errorResponse('Failed to register for waitlist', 500, errorDetails, env);
-  }
 }
 
-/**
- * Universal router for environments where `onRequest` is invoked directly
- */
-export async function onRequest(context: { request: Request; env: Env }): Promise<Response> {
-  const method = context.request.method.toUpperCase();
-  if (method === 'OPTIONS') return onRequestOptions(context);
-  if (method === 'GET') return onRequestGet(context);
-  if (method === 'POST') return onRequestPost(context);
+export async function onRequestPost(context: {
+    request: Request;
+    env: Env;
+    ctx?: ExecutionContext;
+}): Promise<Response> {
+    const { request, env, ctx } = context;
 
-  return errorResponse(`Method ${method} Not Allowed`, 405, null, context.env);
+    if (!hasApprovedOrigin(request, env)) {
+        return errorResponse('Origin is not allowed', 403, null, env);
+    }
+
+    if (!env.DB) {
+        return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
+    }
+
+    // 1. Rate Limit Check BEFORE parsing JSON or touching D1
+    const clientIp = getClientIp(request, env);
+    let allowed: boolean;
+    try {
+        allowed = await checkRateLimit(env.WAITLIST_POST_LIMITER, `post:${clientIp}`, 5, 60, env);
+    } catch (error) {
+        if (!(error instanceof SecurityUnavailableError)) throw error;
+        return jsonResponse({ success: false, error: 'Ochrana formuláře je dočasně nedostupná. Form security is temporarily unavailable.', code: 'SECURITY_UNAVAILABLE' }, 503, env);
+    }
+    if (!allowed) {
+        return errorResponse(
+            'Příliš mnoho pokusů o registraci. Zkuste to prosím znovu za minutu.',
+            429,
+            null,
+            env,
+            { 'Retry-After': '60' }
+        );
+    }
+
+    // 2. Parse & Validate Body
+    if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+        return errorResponse('Expected application/json', 415, null, env);
+    }
+    let body: WaitlistRequestBody;
+    try {
+        const rawBody = await readLimitedRequestBody(request);
+        if (!rawBody || rawBody.trim() === '') {
+            return errorResponse('Request body is empty. Expected JSON payload.', 400, null, env);
+        }
+        body = JSON.parse(rawBody);
+    } catch (err: unknown) {
+        if (err instanceof PayloadTooLargeError) {
+            return errorResponse('Payload too large.', 413, null, env);
+        }
+        return errorResponse('Invalid JSON payload in request body', 400, null, env);
+    }
+
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+        return errorResponse('Request body must be a JSON object', 400, null, env);
+    }
+
+    const email = sanitizeEmail(body.email);
+    if (!email) {
+        return errorResponse('A valid email address is required', 400, { field: 'email' }, env);
+    }
+
+    const verification = await verifyTurnstile(body['cf-turnstile-response'], request, env);
+    if (!verification.success) {
+        return jsonResponse({ success: false, error: verification.message, code: verification.code }, verification.status, env);
+    }
+
+    const name = sanitizeText(body.name, 100);
+    const phone = sanitizeText(body.phone, 30);
+    const variant = sanitizeVariant(body.variant);
+    const discountCode = env.DEFAULT_DISCOUNT_CODE || 'DROP20';
+    const source = sanitizeText(body.source, 50) || 'modal';
+    const ipCountry =
+        request.headers.get('cf-ipcountry') || request.headers.get('CF-IPCountry') || null;
+    const nowIso = new Date().toISOString();
+
+    try {
+        await ensureSchema(env.DB);
+
+        // INSERT RETURNING distinguishes new rows even when timestamps collide.
+        // All three statements and signup/outbox/counter triggers commit together.
+        const [inserted, , result] = await env.DB.batch<{ results: UpsertRow[] }>([
+            env.DB.prepare(`
+                INSERT INTO waitlist_signups (
+                    email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at
+                )
+                VALUES (
+                    ?1, ?2, ?3, ?4, ?5,
+                    (SELECT rows_added + 1 FROM waitlist_stats WHERE id = 1),
+                    ?6, ?7, ?8
+                )
+                ON CONFLICT(email) DO NOTHING RETURNING id
+            `).bind(email, name, phone, variant, discountCode, source, ipCountry, nowIso),
+            env.DB.prepare(`
+                UPDATE waitlist_signups
+                SET name = COALESCE(name, ?1), phone = COALESCE(phone, ?2)
+                WHERE email = ?3
+            `).bind(name, phone, email),
+            env.DB.prepare(`
+                SELECT signups.id, signups.vip_number, signups.variant,
+                       signups.discount_code, signups.created_at,
+                       stats.rows_added - stats.rows_deleted AS total
+                FROM waitlist_signups AS signups CROSS JOIN waitlist_stats AS stats
+                WHERE signups.email = ?1 AND stats.id = 1
+            `).bind(email),
+        ]);
+        const record = result?.results?.[0];
+
+        if (!record) {
+            throw new Error('D1 Upsert returned empty result');
+        }
+
+        const isNewSignup = (inserted?.results?.length || 0) === 1;
+
+        if (isNewSignup && ctx) {
+            ctx.waitUntil(processSignupConfirmation(env, record.id).catch(() => {
+                console.error(JSON.stringify({ event: 'confirmation_start_failed', signup_id: record.id, code: 'PROCESSOR_ERROR' }));
+            }));
+        }
+
+        // Current totals can decrease when rows are deleted.
+        await setEdgeCountCache(record.total, ctx);
+
+        return jsonResponse(
+            {
+                success: true,
+                discount_code: record.discount_code || discountCode,
+                message: isNewSignup
+                    ? 'Úspěšně zařazeno na waitlist'
+                    : 'Už jsi na waitlistu! Odkaz na platbu a VIP slevový kód pošleme, až bude drop připravený.',
+                alreadyRegistered: !isNewSignup,
+                stats: {
+                    totalSignups: record.total,
+                    remainingSignups: Math.max(0, DROP_CAPACITY - record.total),
+                },
+                data: {
+                    vip_number: record.vip_number,
+                    variant: record.variant,
+                    discountCode: record.discount_code || discountCode,
+                    createdAt: record.created_at,
+                },
+            },
+            isNewSignup ? 201 : 200,
+            env
+        );
+    } catch (err: unknown) {
+        console.error(JSON.stringify({ event: 'waitlist_post_failed', code: 'DATABASE_UNAVAILABLE' }));
+        return errorResponse('Internal server error. Please try again later.', 500, null, env);
+    }
+}
+
+export async function onRequest(context: {
+    request: Request;
+    env: Env;
+    ctx?: ExecutionContext;
+}): Promise<Response> {
+    const method = context.request.method.toUpperCase();
+    let response: Response;
+    if (method === 'OPTIONS') response = await onRequestOptions(context);
+    else if (method === 'GET') response = await onRequestGet(context);
+    else if (method === 'POST') response = await onRequestPost(context);
+    else response = errorResponse(`Method ${method} Not Allowed`, 405, null, context.env);
+    const headers = new Headers(response.headers);
+    for (const [name, value] of Object.entries(corsHeaders(context.request, context.env))) headers.set(name, value);
+    return new Response(response.body, { status: response.status, headers });
 }
 
 export default {
-  fetch: (request: Request, env: Env) => onRequest({ request, env }),
+    fetch: (request: Request, env: Env, ctx?: ExecutionContext) =>
+        onRequest({ request, env, ctx }),
 };
