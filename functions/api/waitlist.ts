@@ -8,14 +8,14 @@
  * - O(1) current count from one counter row, including deletions
  * - Cumulative additions assign VIP numbers without reusing deleted numbers
  * - Isolate Memory Cache (5s) + Cloudflare Edge Cache (15s)
- * - Dual-layer Rate Limiting (Isolate Memory + Cloudflare Native Binding)
+ * - Shared per-IP rate limits (Durable Objects + native binding)
  * - Zero PII leaks
  */
 
 import { BOOTSTRAP_STATEMENTS } from '../lib/schema.ts';
 import { processSignupConfirmation, type ConfirmationEnv } from '../lib/confirmations.ts';
 import {
-    checkNativeRateLimit, corsHeaders, hasApprovedOrigin, isProduction,
+    checkNativeRateLimit, corsHeaders, getClientIp, hasApprovedOrigin,
     SecurityUnavailableError, verifyTurnstile, type SecurityEnv,
 } from '../lib/security.ts';
 
@@ -95,7 +95,7 @@ async function ensureSchema(db: D1Database): Promise<void> {
 }
 
 // =============================================================================
-// 2. Dual-Layer Rate Limiter (Isolate Memory + Cloudflare Native Binding)
+// 2. Shared Remote Rate Limiter / Local Memory Fallback
 // =============================================================================
 
 const memoryRateMap = new Map<string, { count: number; resetAt: number }>();
@@ -107,6 +107,9 @@ async function checkRateLimit(
     windowSeconds: number,
     env: Env
 ): Promise<boolean> {
+    if (env.WAITLIST_RATE_LIMITER || env.ENVIRONMENT !== 'local') {
+        return checkNativeRateLimit(binding, key, env);
+    }
     const now = Date.now();
 
     if (memoryRateMap.size > 4000) {
@@ -115,7 +118,7 @@ async function checkRateLimit(
         }
     }
 
-    // Layer 1: In-memory isolate guard (instant, works in local dev, preview & prod)
+    // Explicit local development may run without Cloudflare bindings.
     const entry = memoryRateMap.get(key);
     if (!entry || entry.resetAt <= now) {
         memoryRateMap.set(key, { count: 1, resetAt: now + windowSeconds * 1000 });
@@ -173,16 +176,6 @@ function errorResponse(
         status,
         env,
         extraHeaders
-    );
-}
-
-function getClientIp(request: Request, env: Env): string {
-    if (isProduction(env)) return request.headers.get('cf-connecting-ip') || 'unknown';
-    return (
-        request.headers.get('cf-connecting-ip') ||
-        request.headers.get('x-real-ip') ||
-        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-        '127.0.0.1'
     );
 }
 
@@ -408,7 +401,7 @@ export async function onRequestGet(context: {
             },
             200,
             env,
-            { 'Cache-Control': 'public, max-age=10, s-maxage=15, stale-while-revalidate=30' }
+            { 'Cache-Control': 'no-store' }
         );
     } catch (err: unknown) {
         console.error(JSON.stringify({ event: 'waitlist_get_failed', code: 'DATABASE_UNAVAILABLE' }));
@@ -578,6 +571,7 @@ export async function onRequest(context: {
     else if (method === 'POST') response = await onRequestPost(context);
     else response = errorResponse(`Method ${method} Not Allowed`, 405, null, context.env);
     const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store');
     for (const [name, value] of Object.entries(corsHeaders(context.request, context.env))) headers.set(name, value);
     return new Response(response.body, { status: response.status, headers });
 }
