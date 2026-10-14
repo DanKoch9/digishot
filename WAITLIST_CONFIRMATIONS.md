@@ -71,9 +71,47 @@ accepts Cloudflare's documented localhost/`test` response and its observed
 `example.com`/missing-action response with `metadata.result_with_testing_key = true`,
 only for the exact published dummy pair on an approved loopback request. Production
 rejects dummy keys. Preview sending is disabled even if its flag is accidentally
-enabled. Configure previews with their exact HTTPS origin/hostname and a separate
-managed widget + secret; the shipped empty preview allowlists fail closed.
+enabled. Previews approve `https://dev.trydigishot.com` and hostname
+`dev.trydigishot.com`; configure a separate managed widget + secret for that domain.
 See [Turnstile testing](https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
+
+## Remote dev branch: dev.trydigishot.com
+
+The `dev` branch uses the `digishot-dev` database declared under
+`previews.d1_databases`. Confirm the deployed dev Preview's `DB` binding matches
+database ID `4f2f8a9b-d8ef-4dc6-9a54-1ca182e0dc2a` before applying migrations.
+`wrangler.dev-migrations.toml` explicitly selects this remote database for D1
+commands, independently of the top-level production binding:
+
+```bash
+npx wrangler d1 migrations list DB --remote --config wrangler.dev-migrations.toml
+npx wrangler d1 migrations apply DB --remote --config wrangler.dev-migrations.toml
+```
+
+Create a separate **managed** Turnstile widget for `dev.trydigishot.com`, with
+pre-clearance disabled. Put its public sitekey in `TURNSTILE_SITEKEY` under
+`[previews.vars]` in `wrangler.toml`. The frontend already supplies action
+`waitlist_signup`. Store the secret on the existing `dev` Worker Preview:
+
+```bash
+npx wrangler preview secret put TURNSTILE_SECRET --name dev
+```
+
+Paste the secret at the interactive prompt. This updates and redeploys that
+Preview. Push the config/code changes to the existing `dev` branch build workflow
+to deploy the updated frontend and Worker together. Keep
+`CONFIRMATION_SENDING_ENABLED = "false"`; previews also enforce no sending in code.
+Test a new registration and a duplicate at `https://dev.trydigishot.com`; expect
+one pending job, zero attempts, and `confirm_sent = 0`.
+
+```bash
+npx wrangler d1 execute DB --remote --config wrangler.dev-migrations.toml --command "SELECT status, attempts, COUNT(*) AS jobs FROM waitlist_confirmation_outbox GROUP BY status, attempts"
+```
+
+These preview-secret commands assume Cloudflare Workers Previews, matching the
+repository's `[previews]` configuration. If the dev branch instead deploys a
+separate Worker, set `TURNSTILE_SECRET` on that dev Worker in its Dashboard settings;
+verify its actual `DB` binding and deployment configuration before proceeding.
 
 ## Local verification
 

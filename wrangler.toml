@@ -54,15 +54,17 @@ simple = { limit = 30, period = 60 }
 [previews.vars]
 ENVIRONMENT = "preview"
 DEFAULT_DISCOUNT_CODE = "DROP20TEST"
-ALLOWED_ORIGINS = ""
-TURNSTILE_HOSTNAMES = ""
-TURNSTILE_SITEKEY = ""
+ALLOWED_ORIGINS = "https://dev.trydigishot.com"
+TURNSTILE_HOSTNAMES = "dev.trydigishot.com"
+# Public key of the separate managed widget for dev.trydigishot.com.
+TURNSTILE_SITEKEY = "0x4AAAAAAFW_8SBe4Cc47KRk"
 CONFIRMATION_SENDING_ENABLED = "false"
 
 [[previews.d1_databases]]
 binding = "DB"
 database_name = "digishot-dev"
 database_id = "4f2f8a9b-d8ef-4dc6-9a54-1ca182e0dc2a"
+migrations_dir = "migrations"
 
 [[previews.ratelimits]]
 name = "WAITLIST_POST_LIMITER"
@@ -84,8 +86,8 @@ ENVIRONMENT = "local"
 DEFAULT_DISCOUNT_CODE = "DROP20TEST"
 ALLOWED_ORIGINS = "http://localhost:8787,http://127.0.0.1:8787"
 TURNSTILE_HOSTNAMES = "localhost,127.0.0.1"
-TURNSTILE_SITEKEY = "1x00000000000000000000AA"
-TURNSTILE_SECRET = "1x0000000000000000000000000000000AA" # Public dummy value, not a production secret.
+TURNSTILE_SITEKEY = "0x4AAAAAAFW_3XQvVBM5dyW1"
+TURNSTILE_SECRET = "0x4AAAAAAFW_3QDI3UlXD2emia2qbt35wLQ" # Public dummy value, not a production secret.
 CONFIRMATION_SENDING_ENABLED = "false"
 
 [env.local.triggers]
