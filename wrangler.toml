@@ -11,7 +11,7 @@ directory = "./public"
 binding = "ASSETS"
 
 # -----------------------------------------------------------------------------
-# Default / Local Development D1 & Vars (Top-Level)
+# Production / Default Configuration (Top-Level)
 # -----------------------------------------------------------------------------
 [[d1_databases]]
 binding = "DB"
@@ -20,42 +20,24 @@ database_id = "122b92d4-9e9c-4489-aea0-f5473592bfa6"
 migrations_dir = "migrations"
 
 [vars]
-DEFAULT_DISCOUNT_CODE = "DROP20"
-CORS_ALLOW_ORIGIN = "*"
-
-# -----------------------------------------------------------------------------
-# Production Environment
-# -----------------------------------------------------------------------------
-[env.production]
-name = "digishot"
-
-[env.production.vars]
 ENVIRONMENT = "production"
 DEFAULT_DISCOUNT_CODE = "DROP20"
 CORS_ALLOW_ORIGIN = "*"
 
-[[env.production.d1_databases]]
-binding = "DB"
-database_name = "digishot"
-database_id = "122b92d4-9e9c-4489-aea0-f5473592bfa6"
-migrations_dir = "migrations"
-
 # -----------------------------------------------------------------------------
-# Preview Environment
+# Cloudflare Worker Previews (Git Branch / PR Previews)
 # -----------------------------------------------------------------------------
-[env.preview]
-name = "digishot"
+[previews]
 
-[env.preview.vars]
+[previews.vars]
 ENVIRONMENT = "preview"
 DEFAULT_DISCOUNT_CODE = "DROP20TEST"
 CORS_ALLOW_ORIGIN = "*"
 
-[[env.preview.d1_databases]]
+[[previews.d1_databases]]
 binding = "DB"
 database_name = "digishot-dev"
 database_id = "4f2f8a9b-d8ef-4dc6-9a54-1ca182e0dc2a"
-migrations_dir = "migrations"
 
 # -----------------------------------------------------------------------------
 # Observability
@@ -70,6 +52,3 @@ persist = true
 enabled = true
 head_sampling_rate = 1
 persist = true
-
-[observability.issue_detection]
-enabled = true
