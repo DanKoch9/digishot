@@ -328,23 +328,17 @@
   async function loadInitialCount() {
     try {
       const res = await fetch('/api/waitlist');
-      if (res.ok) {
-        const data = await res.json();
-        if (typeof data.stats?.totalSignups === 'number') {
-          numberOfSignups = data.stats.totalSignups;
-          setStoredItem(STORAGE_KEY_COUNT, numberOfSignups.toString());
-        }
-      }
+      if (!res.ok) throw new Error('API_ERROR');
+      const data = await res.json();
+      const total = data.stats?.totalSignups;
+      if (!Number.isSafeInteger(total) || total < 0) throw new Error('API_ERROR');
+      numberOfSignups = total;
+      setStoredItem(STORAGE_KEY_COUNT, numberOfSignups.toString());
     } catch (e) {
       const savedCount = parseInt(getStoredItem(STORAGE_KEY_COUNT) || '0', 10);
-      if (savedCount > numberOfSignups) {
+      if (Number.isSafeInteger(savedCount) && savedCount >= 0) {
         numberOfSignups = savedCount;
       }
-    }
-
-    const pass = getUserVipPass();
-    if (pass && typeof pass.passNumber === 'number' && pass.passNumber > numberOfSignups) {
-      numberOfSignups = pass.passNumber;
     }
 
     updateRemainingUI();
@@ -395,7 +389,7 @@
       gallerySubheading: 'Reálné momenty pořízené přímo fotoaparátem DigiShot.',
       footerTagline: 'Tajemství noci zachycené v retro stylu. Žádné displeje, žádné přetvářky.',
       footerNewsletterTitle: 'Chceš vědět o tajných festivalových dropech?',
-      footerNewsletterDesc: 'Zadej svůj e-mail a získej 10% slevu na další nákup a pozvánky na tajné akce.',
+      footerNewsletterDesc: 'Zadej svůj e-mail a přidej se na VIP waitlist s 20% slevou na Drop #1.',
       footerSubscribeBtn: 'Odebírat',
       footerCopyright: '© 2026 DigiShot. Všechna práva vyhrazena. Navrženo pro party generaci.',
       modalTitle: 'VIP Rezervace do Dropu #1',
@@ -408,11 +402,20 @@
       modalSubmitBtn: 'Získat přednostní přístup k dropu (sleva -20 %)',
       modalSuccessTitle: 'Místo na VIP Waitlistu je tvoje! 🎉',
       modalSuccessSubtitle: 'Skvělé! Úspěšně jsme tě zařadili na seznam přednostních nákupčích pro Drop #1.',
-      modalSuccessNote: 'Tajný přístupový link a 20% slevový kód DROP20 jsme ti právě odeslali na zadaný e-mail. Platí na cenu 1 490 Kč / 60 € po spuštění dropu.',
+      modalSuccessNote: 'Místo na waitlistu máš potvrzené. Před spuštěním dropu ti pošleme přednostní přístupový odkaz. Kód DROP20 platí na cenu 1 490 Kč / 60 € po spuštění dropu.',
       modalNamePlaceholder: 'Tvoje jméno',
       modalEmailPlaceholder: 'Tvůj e-mail (pro zaslání přednostního odkazu)',
       modalPhonePlaceholder: 'Telefonní číslo (+420)',
       modalErrorMsg: 'Chyba při odesílání. Zkuste to prosím znovu.',
+      turnstileLoading: 'Načítám bezpečnostní ověření…',
+      turnstileWaiting: 'Dokonči bezpečnostní ověření před odesláním.',
+      turnstileReady: 'Bezpečnostní ověření je hotové.',
+      turnstileRequired: 'Nejdřív prosím dokonči bezpečnostní ověření.',
+      turnstileExpired: 'Ověření vypršelo nebo už bylo použité. Dokonči prosím nové ověření a zkus to znovu.',
+      turnstileInvalid: 'Ověření nebylo platné. Dokonči prosím nové ověření a zkus to znovu.',
+      turnstileError: 'Ověření se nepodařilo. Obnov ho a zkus to znovu.',
+      turnstileUnavailable: 'Bezpečnostní ověření se nepodařilo načíst. Zkontroluj připojení a obnov ověření.',
+      turnstileRetry: 'Obnovit ověření',
       flashBtnLabel: '⚡ Vyzkoušet blesk',
       copyBtnText: 'Kopírovat',
       copyBtnSuccess: '✓ Zkopírováno',
@@ -462,7 +465,7 @@
       gallerySubheading: 'Real chaotic moments captured directly with DigiShot.',
       footerTagline: 'The secret of the night captured in lo-fi retro style. No screens, no faking.',
       footerNewsletterTitle: 'Want access to secret festival drops?',
-      footerNewsletterDesc: 'Drop your email for 10% off your next order and secret event invites.',
+      footerNewsletterDesc: 'Enter your email to join the VIP waitlist with 20% off Drop #1.',
       footerSubscribeBtn: 'Subscribe',
       footerCopyright: '© 2026 DigiShot. All rights reserved. Built for the party generation.',
       modalTitle: 'VIP Drop #1 Reservation',
@@ -475,11 +478,20 @@
       modalSubmitBtn: 'Get Priority Drop Access (-20% OFF)',
       modalSuccessTitle: 'Your VIP Spot Is Locked! 🎉',
       modalSuccessSubtitle: 'Awesome! You have been placed on the priority buyer list for Drop #1.',
-      modalSuccessNote: 'Secret access link and 20% discount code DROP20 have been emailed to you. Valid on €60 price upon launch.',
+      modalSuccessNote: 'Your waitlist spot is confirmed. We will email your priority access link before the drop launches. DROP20 is valid on the €60 launch price.',
       modalNamePlaceholder: 'Your name',
       modalEmailPlaceholder: 'Your email (for priority access link)',
       modalPhonePlaceholder: 'Phone number (+420)',
       modalErrorMsg: 'Submission error. Please try again.',
+      turnstileLoading: 'Loading security verification…',
+      turnstileWaiting: 'Complete the security verification before submitting.',
+      turnstileReady: 'Security verification complete.',
+      turnstileRequired: 'Please complete the security verification first.',
+      turnstileExpired: 'Your verification expired or was already used. Complete a fresh verification and try again.',
+      turnstileInvalid: 'Your verification was invalid. Complete a fresh verification and try again.',
+      turnstileError: 'Verification failed. Refresh it and try again.',
+      turnstileUnavailable: 'Security verification could not load. Check your connection and refresh the verification.',
+      turnstileRetry: 'Refresh verification',
       flashBtnLabel: '⚡ Test Flash',
       copyBtnText: 'Copy',
       copyBtnSuccess: '✓ Copied',
@@ -487,6 +499,123 @@
       footerTerms: 'Terms & Conditions'
     }
   };
+
+  // The token is single use. Only the modal can submit a committed waitlist signup.
+  let turnstileToken = '';
+  let turnstileWidgetId = null;
+  let turnstileLoading = null;
+  let turnstileScriptPromise = null;
+  let turnstileStatusKey = 'turnstileLoading';
+  let waitlistSubmitting = false;
+
+  function syncWaitlistSubmit() {
+    const button = document.getElementById('modal-submit-btn');
+    if (button) button.disabled = waitlistSubmitting || !turnstileToken;
+  }
+
+  function updateTurnstileStatus(key = turnstileStatusKey) {
+    turnstileStatusKey = key;
+    const status = document.getElementById('modal-turnstile-status');
+    if (status) status.innerText = I18N[currentLang][key];
+    const retry = document.getElementById('modal-turnstile-retry');
+    if (retry) {
+      retry.innerText = I18N[currentLang].turnstileRetry;
+      retry.disabled = waitlistSubmitting;
+      retry.classList.toggle('hidden', ['turnstileLoading', 'turnstileWaiting', 'turnstileReady'].includes(key));
+    }
+    syncWaitlistSubmit();
+  }
+
+  function resetTurnstile(key = 'turnstileWaiting') {
+    turnstileToken = '';
+    updateTurnstileStatus(key);
+    if (turnstileWidgetId !== null && window.turnstile) {
+      try {
+        window.turnstile.reset(turnstileWidgetId);
+      } catch (e) {
+        turnstileWidgetId = null;
+        updateTurnstileStatus('turnstileUnavailable');
+      }
+    }
+  }
+
+  function loadTurnstileScript() {
+    if (window.turnstile) return Promise.resolve();
+    if (turnstileScriptPromise) return turnstileScriptPromise;
+    turnstileScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      const timeout = setTimeout(fail, 15000);
+      function fail() {
+        clearTimeout(timeout);
+        script.onload = script.onerror = null;
+        script.remove();
+        reject(new Error('TURNSTILE_UNAVAILABLE'));
+      }
+      script.onerror = fail;
+      script.onload = () => {
+        if (!window.turnstile) return fail();
+        window.turnstile.ready(() => {
+          clearTimeout(timeout);
+          resolve();
+        });
+      };
+      document.head.appendChild(script);
+    }).catch(error => {
+      turnstileScriptPromise = null;
+      throw error;
+    });
+    return turnstileScriptPromise;
+  }
+
+  async function ensureTurnstile() {
+    if (turnstileWidgetId !== null) return;
+    if (turnstileLoading) return turnstileLoading;
+    turnstileToken = '';
+    updateTurnstileStatus('turnstileLoading');
+    turnstileLoading = (async () => {
+      try {
+        const response = await fetch('/api/waitlist/config', {
+          headers: { 'Accept': 'application/json' },
+          signal: AbortSignal.timeout(10000)
+        });
+        if (!response.ok) throw new Error('TURNSTILE_UNAVAILABLE');
+        const config = await response.json();
+        if (typeof config.sitekey !== 'string' || !config.sitekey.trim()) throw new Error('TURNSTILE_UNAVAILABLE');
+        await loadTurnstileScript();
+        const container = document.getElementById('modal-turnstile');
+        if (!container) throw new Error('TURNSTILE_UNAVAILABLE');
+        updateTurnstileStatus('turnstileWaiting');
+        turnstileWidgetId = window.turnstile.render(container, {
+          sitekey: config.sitekey,
+          action: 'waitlist_signup',
+          language: currentLang === 'cz' ? 'cs' : 'en',
+          theme: 'auto',
+          size: 'flexible',
+          'response-field': false,
+          'refresh-expired': 'manual',
+          callback: token => {
+            turnstileToken = typeof token === 'string' && token.length <= 2048 ? token : '';
+            updateTurnstileStatus(turnstileToken ? 'turnstileReady' : 'turnstileInvalid');
+          },
+          'expired-callback': () => resetTurnstile('turnstileExpired'),
+          'timeout-callback': () => resetTurnstile('turnstileExpired'),
+          'error-callback': () => {
+            turnstileToken = '';
+            updateTurnstileStatus('turnstileError');
+            return true;
+          }
+        });
+      } catch (e) {
+        turnstileToken = '';
+        updateTurnstileStatus('turnstileUnavailable');
+      } finally {
+        turnstileLoading = null;
+      }
+    })();
+    return turnstileLoading;
+  }
 
   // --- 5. UI Synchronization Functions ---
   function updateVariant(variantId) {
@@ -748,6 +877,7 @@
     if (mPhoneInp) mPhoneInp.placeholder = t.modalPhonePlaceholder;
     const mErrMsg = document.getElementById('modal-error-msg');
     if (mErrMsg) mErrMsg.innerText = t.modalErrorMsg;
+    updateTurnstileStatus();
 
     // Modal Success View
     const mSuccTit = document.getElementById('modal-success-title');
@@ -1091,6 +1221,10 @@
           initialFocus = mName && !mName.value ? mName : mEmail;
         }
         showDialog(waitlistModal, initialFocus, opener);
+        if (!pass) {
+          if (turnstileWidgetId !== null && !waitlistSubmitting) resetTurnstile();
+          void ensureTurnstile();
+        }
       }
     }
 
@@ -1170,28 +1304,36 @@
         if (e.target === waitlistModal) closeModal();
       });
     }
+    const turnstileRetry = document.getElementById('modal-turnstile-retry');
+    if (turnstileRetry) turnstileRetry.addEventListener('click', () => {
+      if (waitlistSubmitting) return;
+      resetTurnstile();
+      void ensureTurnstile();
+    });
 
     // Modal Form Submit (Sequential VIP pass number & LocalStorage persistence)
     if (modalForm) {
       modalForm.addEventListener('submit', async function(e) {
         e.preventDefault();
+        if (waitlistSubmitting) return;
         const name = document.getElementById('modal-name-input').value.trim();
         const email = document.getElementById('modal-email-input').value.trim();
         const phone = document.getElementById('modal-phone-input').value.trim();
-        const subBtn = document.getElementById('modal-submit-btn');
         const subText = document.getElementById('modal-submit-btn-text');
         const errorMsg = document.getElementById('modal-error-msg');
 
         if (errorMsg) errorMsg.classList.add('hidden');
-        if (subBtn) subBtn.disabled = true;
+        waitlistSubmitting = true;
+        updateTurnstileStatus();
         if (subText) subText.innerText = currentLang === 'en' ? 'Submitting...' : 'Odesílám...';
 
         let receivedPassNumber = null;
-        let alreadyRegistered = false;
+        let receivedTotalSignups = null;
         let returnedVariant = selectedVariant;
         let returnedDiscount = 'DROP20';
 
         try {
+          if (!turnstileToken) throw new Error(I18N[currentLang].turnstileRequired);
           const res = await fetch('/api/waitlist', {
             method: 'POST',
             headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
@@ -1200,21 +1342,28 @@
               email: email,
               phone: phone,
               variant: selectedVariant,
-              source: 'modal'
+              source: 'modal',
+              'cf-turnstile-response': turnstileToken
             })
           });
 
           const data = await res.json().catch(() => ({}));
 
           if (!res.ok) {
-            const serverError = data?.error || (res.status === 429
+            const verificationError = {
+              TURNSTILE_REQUIRED: 'turnstileRequired',
+              TURNSTILE_INVALID: 'turnstileInvalid',
+              TURNSTILE_EXPIRED: 'turnstileExpired',
+              TURNSTILE_UNAVAILABLE: 'turnstileUnavailable'
+            }[data?.code];
+            const serverError = (verificationError && I18N[currentLang][verificationError]) || data?.error || (res.status === 429
                 ? (currentLang === 'en' ? 'Too many attempts. Please try again in a minute.' : 'Příliš mnoho pokusů. Zkus to prosím za minutu.')
                 : null);
             throw new Error(serverError || 'API_ERROR');
           }
 
           receivedPassNumber = Number(data?.data?.vip_number || data?.vip_number || data?.pass_number || data?.data?.vipNumber);
-          alreadyRegistered = Boolean(data?.alreadyRegistered);
+          receivedTotalSignups = data?.stats?.totalSignups;
           if (data?.data?.variant && VARIANTS[data.data.variant]) {
             returnedVariant = data.data.variant;
           }
@@ -1222,7 +1371,8 @@
             returnedDiscount = data.discount_code;
           }
 
-          if (!receivedPassNumber || Number.isNaN(receivedPassNumber)) {
+          if (!receivedPassNumber || Number.isNaN(receivedPassNumber) ||
+              !Number.isSafeInteger(receivedTotalSignups) || receivedTotalSignups < 0) {
             throw new Error('API_ERROR');
           }
         } catch (err) {
@@ -1231,16 +1381,14 @@
             errorMsg.innerText = (err instanceof Error && err.message !== 'API_ERROR') ? err.message : defaultErr;
             errorMsg.classList.remove('hidden');
           }
-          if (subBtn) subBtn.disabled = false;
-          if (subText) subText.innerText = I18N[currentLang]?.modalSubmitBtn || (currentLang === 'en' ? 'Get Priority Drop Access (-20% OFF)' : 'Získat přednostní přístup k dropu (sleva -20 %)');
           return;
+        } finally {
+          waitlistSubmitting = false;
+          resetTurnstile();
+          if (subText) subText.innerText = I18N[currentLang].modalSubmitBtn;
         }
 
-        if (alreadyRegistered) {
-          numberOfSignups = Math.max(numberOfSignups || 0, receivedPassNumber);
-        } else {
-          numberOfSignups = Math.max((numberOfSignups || 0) + 1, receivedPassNumber);
-        }
+        numberOfSignups = receivedTotalSignups;
         setStoredItem(STORAGE_KEY_COUNT, numberOfSignups.toString());
 
         const passData = {
@@ -1255,8 +1403,6 @@
         applyUserVipPass(passData);
         updateRemainingUI();
 
-        if (subBtn) subBtn.disabled = false;
-        if (subText) subText.innerText = I18N[currentLang]?.modalSubmitBtn || (currentLang === 'en' ? 'Get Priority Drop Access (-20% OFF)' : 'Získat přednostní přístup k dropu (sleva -20 %)');
         if (activeDialog === waitlistModal && modalSuccessCloseBtn) {
           modalSuccessCloseBtn.focus({ preventScroll: true });
         }
@@ -1328,15 +1474,13 @@
       }
     });
 
-    // Footer Newsletter Submit (UI-only as intended)
+    // The footer uses the same protected signup flow as the hero.
     const footerForm = document.getElementById('footer-newsletter-form');
-    const footerMsg = document.getElementById('footer-subscribed-msg');
     if (footerForm) {
       footerForm.addEventListener('submit', function(e) {
         e.preventDefault();
-        sound.playClick();
-        footerForm.classList.add('hidden');
-        if (footerMsg) footerMsg.classList.remove('hidden');
+        const emailInput = document.getElementById('footer-email-input');
+        openModal(emailInput ? emailInput.value.trim() : '', e.submitter || emailInput);
       });
     }
 

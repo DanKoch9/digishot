@@ -1,6 +1,11 @@
 .wrangler/
 node_modules/
 .env*
+.dev.vars*
+__pycache__/
+*.pyc
 *.log
 .idea/
 GEMINI.md
+AGENTS.md
+.gitignore

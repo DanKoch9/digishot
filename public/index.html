@@ -569,7 +569,7 @@
         <!-- Right: Newsletter Signup -->
         <div class="lg:col-span-4 space-y-3">
           <span class="font-bold text-slate-900 dark:text-white uppercase tracking-wider block font-sans text-sm" id="footer-newsletter-title">Chceš vědět o tajných festivalových dropech?</span>
-          <p class="text-xs text-slate-600 dark:text-slate-400" id="footer-newsletter-desc">Zadej svůj e-mail a získej 10% slevu na další nákup a pozvánky na tajné akce.</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400" id="footer-newsletter-desc">Zadej svůj e-mail a přidej se na VIP waitlist s 20% slevou na Drop #1.</p>
           
           <form id="footer-newsletter-form" class="flex gap-2">
             <input type="email" id="footer-email-input" required placeholder="tvuj.email@gmail.com" class="flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-white/5 border border-black/15 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7B9370] dark:focus:border-[#A2B997]">
@@ -577,9 +577,6 @@
               <span id="footer-subscribe-btn-text">Odebírat</span>
             </button>
           </form>
-          <div id="footer-subscribed-msg" class="hidden p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-mono">
-            Jsi v klubu! Slevový kód jsme poslali na tvůj e-mail.
-          </div>
         </div>
       </div>
 
@@ -675,12 +672,19 @@
             <input type="text" id="modal-name-input" required placeholder="Tvoje jméno" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-black/15 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7B9370] dark:focus:border-[#A2B997]">
             <input type="email" id="modal-email-input" required placeholder="Tvůj e-mail (pro zaslání přednostního odkazu)" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-black/15 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7B9370] dark:focus:border-[#A2B997]">
             <input type="tel" id="modal-phone-input" required placeholder="Telefonní číslo (+420)" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-black/15 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7B9370] dark:focus:border-[#A2B997]">
-            <div id="modal-error-msg" class="hidden text-xs text-rose-400 font-mono pl-1">Chyba při odesílání. Zkuste to prosím znovu.</div>
+            <div id="modal-error-msg" role="alert" class="hidden text-xs text-rose-400 font-mono pl-1">Chyba při odesílání. Zkuste to prosím znovu.</div>
+          </div>
+
+          <div class="space-y-2">
+            <div id="modal-turnstile"></div>
+            <p id="modal-turnstile-status" role="status" aria-live="polite" class="text-xs text-slate-600 dark:text-slate-300">Načítám bezpečnostní ověření…</p>
+            <button type="button" id="modal-turnstile-retry" class="hidden text-xs font-bold underline text-[#5A734F] dark:text-[#A2B997] cursor-pointer disabled:opacity-70">Obnovit ověření</button>
+            <noscript><p class="text-xs text-rose-400">Pro bezpečnou registraci povol JavaScript. Enable JavaScript to join the waitlist securely.</p></noscript>
           </div>
 
           <!-- Submit Button -->
           <div class="pt-2 space-y-3">
-            <button type="submit" id="modal-submit-btn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-[#A2B997] via-[#8FA885] to-[#FF70A6] text-black font-black text-sm sm:text-base shadow-md dark:shadow-neon-sage hover:brightness-110 active:scale-95 transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-70">
+            <button type="submit" id="modal-submit-btn" disabled class="w-full py-4 rounded-2xl bg-gradient-to-r from-[#A2B997] via-[#8FA885] to-[#FF70A6] text-black font-black text-sm sm:text-base shadow-md dark:shadow-neon-sage hover:brightness-110 active:scale-95 transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-70">
               <span id="modal-submit-btn-text">Získat přednostní přístup k dropu (sleva -20 %)</span>
               <svg class="w-5 h-5 text-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
             </button>
@@ -734,7 +738,7 @@
           </div>
 
           <p class="text-xs font-mono text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed" id="modal-success-note">
-            Tajný přístupový link a 20% slevový kód DROP20 jsme ti právě odeslali na zadaný e-mail. Platí na cenu 1 490 Kč / 60 € po spuštění dropu.
+            Místo na waitlistu máš potvrzené. Před spuštěním dropu ti pošleme přednostní přístupový odkaz. Kód DROP20 platí na cenu 1 490 Kč / 60 € po spuštění dropu.
           </p>
 
           <button id="modal-success-close-btn" class="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-[#A2B997] to-[#FF70A6] text-black font-black text-sm shadow-md cursor-pointer hover:brightness-105">

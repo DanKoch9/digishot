@@ -2,7 +2,9 @@ import {
   onRequest as handleWaitlistRequest,
   type Env,
   type ExecutionContext,
-} from './functions/api/waitlist';
+} from './functions/api/waitlist.ts';
+import { processDueConfirmations } from './functions/lib/confirmations.ts';
+import { checkNativeRateLimit, corsHeaders, isProduction } from './functions/lib/security.ts';
 
 export type { Env };
 
@@ -11,16 +13,7 @@ export type { Env };
  * File: worker.ts
  */
 
-function getCorsHeaders(env?: Env): Record<string, string> {
-  return {
-    'Access-Control-Allow-Origin': env?.CORS_ALLOW_ORIGIN || '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, Accept',
-    'Access-Control-Max-Age': '86400',
-  };
-}
-
-function jsonResponse(data: unknown, status = 200, env?: Env): Response {
+function jsonResponse(data: unknown, status: number, env: Env, request: Request): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -28,7 +21,8 @@ function jsonResponse(data: unknown, status = 200, env?: Env): Response {
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
-      ...getCorsHeaders(env),
+      'Cache-Control': 'no-store',
+      ...corsHeaders(request, env),
     },
   });
 }
@@ -39,12 +33,23 @@ export default {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = request.method.toUpperCase();
 
-    // 1. Handle CORS Preflight
-    if (method === 'OPTIONS') {
-      return new Response(null, {
-        status: 204,
-        headers: getCorsHeaders(env),
-      });
+    if (path === '/api/waitlist') {
+      return handleWaitlistRequest({ request, env, ctx });
+    }
+
+    // Only the public widget key is exposed. Secrets never leave the Worker.
+    if (path === '/api/waitlist/config' && method === 'GET') {
+      try {
+        const allowed = await checkNativeRateLimit(env.WAITLIST_GET_LIMITER,
+            `config:${request.headers.get('cf-connecting-ip') || 'unknown'}`, env);
+        if (!allowed) return jsonResponse({ success: false, error: 'Too many requests' }, 429, env, request);
+      } catch {
+        return jsonResponse({ success: false, error: 'Verification is temporarily unavailable' }, 503, env, request);
+      }
+      if (!env.TURNSTILE_SITEKEY || (isProduction(env) && /^[123]x0+(?:AA|AB|BB|FF)$/.test(env.TURNSTILE_SITEKEY))) {
+        return jsonResponse({ success: false, error: 'Verification is temporarily unavailable' }, 503, env, request);
+      }
+      return jsonResponse({ sitekey: env.TURNSTILE_SITEKEY }, 200, env, request);
     }
 
     // 2. Health check endpoint
@@ -56,16 +61,14 @@ export default {
             timestamp: new Date().toISOString(),
           },
           200,
-          env
+          env,
+          request
       );
     }
 
     // 3. API Routes -> Routed exclusively through functions/api/waitlist.ts
     if (path.startsWith('/api/')) {
-      if (path === '/api/waitlist') {
-        return await handleWaitlistRequest({ request, env, ctx });
-      }
-      return jsonResponse({ success: false, error: `Route not found: ${path}` }, 404, env);
+      return jsonResponse({ success: false, error: `Route not found: ${path}` }, 404, env, request);
     }
 
     // 4. Static Asset Dispatcher (frontend site)
@@ -73,6 +76,12 @@ export default {
       return await env.ASSETS.fetch(request);
     }
 
-    return jsonResponse({ success: false, error: `Route not found: ${path}` }, 404, env);
+    return jsonResponse({ success: false, error: `Route not found: ${path}` }, 404, env, request);
+  },
+
+  scheduled(_controller: unknown, env: Env, ctx: ExecutionContext): void {
+    ctx.waitUntil(processDueConfirmations(env).catch(() => {
+      console.error(JSON.stringify({ event: 'confirmation_schedule_failed', code: 'PROCESSOR_ERROR' }));
+    }));
   },
 };
