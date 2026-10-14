@@ -1,4 +1,4 @@
-name = "digishot-app"
+name = "digishot"
 main = "worker.ts"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
@@ -43,4 +43,18 @@ vars = { ENVIRONMENT = "preview" }
   
 [[previews.d1_databases]]
   binding = "DB"
-  database_id = "122b92d4-9e9c-4489-aea0-f5473592bfa6"
+  database_id = "4f2f8a9b-d8ef-4dc6-9a54-1ca182e0dc2a"
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+persist = true
+
+[observability.issue_detection]
+enabled = true

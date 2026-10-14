@@ -41,7 +41,6 @@ export interface WaitlistRequestBody {
   name?: string;
   phone?: string;
   variant?: string;
-  discount_code?: string;
   source?: string;
 }
 
@@ -58,17 +57,27 @@ function getCorsHeaders(env?: Env): HeadersInit {
   };
 }
 
-function jsonResponse(data: unknown, status = 200, env?: Env): Response {
+function getSecurityHeaders(): HeadersInit {
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+  };
+}
+
+function jsonResponse(data: unknown, status = 200, env?: Env, extraHeaders?: HeadersInit): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       ...getCorsHeaders(env),
+      ...getSecurityHeaders(),
+      ...(extraHeaders || {}),
     },
   });
 }
 
-function errorResponse(message: string, status = 400, details?: unknown, env?: Env): Response {
+function errorResponse(message: string, status = 400, details?: unknown, env?: Env, extraHeaders?: HeadersInit): Response {
   return jsonResponse(
     {
       success: false,
@@ -76,7 +85,8 @@ function errorResponse(message: string, status = 400, details?: unknown, env?: E
       ...(details ? { details } : {}),
     },
     status,
-    env
+    env,
+    extraHeaders
   );
 }
 
@@ -137,7 +147,7 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
   const name = sanitizeText(body.name, 100);
   const phone = sanitizeText(body.phone, 30);
   const variant = sanitizeVariant(body.variant);
-  const discountCode = sanitizeText(body.discount_code, 20) || env.DEFAULT_DISCOUNT_CODE || 'DROP20';
+  const discountCode = env.DEFAULT_DISCOUNT_CODE || 'DROP20';
   const source = sanitizeText(body.source, 50) || 'hero';
 
   const ipCountry =
@@ -148,7 +158,7 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
   try {
     // 1. Check if email already registered
     const existing = await env.DB.prepare(
-      `SELECT id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at 
+      `SELECT variant, discount_code, vip_number 
        FROM waitlist_signups 
        WHERE email = ? COLLATE NOCASE`
     )
@@ -156,18 +166,6 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
       .first<WaitlistRecord>();
 
     if (existing) {
-      if ((!existing.name && name) || (!existing.phone && phone)) {
-        await env.DB.prepare(
-          `UPDATE waitlist_signups 
-           SET name = COALESCE(?, name), 
-               phone = COALESCE(?, phone),
-               variant = COALESCE(?, variant)
-           WHERE id = ?`
-        )
-          .bind(name, phone, variant, existing.id)
-          .run();
-      }
-
       return jsonResponse(
         {
           success: true,
@@ -175,14 +173,9 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
           message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
           alreadyRegistered: true,
           data: {
-            id: existing.id,
-            email: existing.email,
-            name: name || existing.name,
-            phone: phone || existing.phone,
-            variant: variant || existing.variant,
+            variant: existing.variant,
             vip_number: existing.vip_number || 1,
             discountCode: existing.discount_code,
-            createdAt: existing.created_at,
           },
         },
         200,
@@ -190,27 +183,22 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
       );
     }
 
-    // 2. Genuine sequential signup counter without artificial offsets
-    const countRow = await env.DB.prepare(
-      `SELECT COUNT(*) AS total FROM waitlist_signups`
-    ).first<{ total: number }>();
-
-    const totalCount = countRow?.total ?? 0;
-    const genuineOrderNumber = totalCount + 1;
-
-    // 3. Insert record using prepared statements
+    // 2. Insert record atomically with subquery for sequential vip_number
     const insertStmt = env.DB.prepare(
       `INSERT INTO waitlist_signups 
         (email, name, phone, variant, discount_code, vip_number, source, ip_country) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       RETURNING id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at`
+       VALUES (
+        ?, ?, ?, ?, ?, 
+        (SELECT COALESCE(MAX(vip_number), 0) + 1 FROM waitlist_signups), 
+        ?, ?
+       )
+       RETURNING id, variant, discount_code, vip_number, created_at`
     ).bind(
       email,
       name,
       phone,
       variant,
       discountCode,
-      genuineOrderNumber,
       source,
       ipCountry
     );
@@ -222,7 +210,7 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
       const dbErrMsg = dbErr instanceof Error ? dbErr.message : String(dbErr);
       if (dbErrMsg.includes('UNIQUE constraint failed')) {
         const raceExisting = await env.DB.prepare(
-          `SELECT id, email, name, variant, discount_code, vip_number, created_at 
+          `SELECT variant, discount_code, vip_number 
            FROM waitlist_signups 
            WHERE email = ? COLLATE NOCASE`
         )
@@ -237,13 +225,9 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
               message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
               alreadyRegistered: true,
               data: {
-                id: raceExisting.id,
-                email: raceExisting.email,
-                name: raceExisting.name,
                 variant: raceExisting.variant,
                 vip_number: raceExisting.vip_number || 1,
                 discountCode: raceExisting.discount_code,
-                createdAt: raceExisting.created_at,
               },
             },
             200,
@@ -255,7 +239,7 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
     }
 
     const finalCreatedAt = insertedRecord?.created_at ?? new Date().toISOString();
-    const finalVipNumber = insertedRecord?.vip_number ?? genuineOrderNumber;
+    const finalVipNumber = insertedRecord?.vip_number ?? 1;
 
     return jsonResponse(
       {
@@ -264,14 +248,9 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
         message: 'Úspěšně zařazeno na waitlist',
         alreadyRegistered: false,
         data: {
-          id: insertedRecord?.id,
-          email,
-          name,
           variant,
           vip_number: finalVipNumber,
           discountCode,
-          source,
-          ipCountry,
           createdAt: finalCreatedAt,
         },
       },
@@ -279,64 +258,15 @@ async function handleWaitlistSignup(request: Request, env: Env): Promise<Respons
       env
     );
   } catch (err: unknown) {
-    const errorDetails = err instanceof Error ? err.message : 'Database query failed';
-    return errorResponse('Failed to register for waitlist', 500, errorDetails, env);
+    console.error('[Worker Error]:', err);
+    return errorResponse('Internal server error. Please try again later.', 500, undefined, env);
   }
 }
 
 /**
  * Handle GET /api/waitlist
  */
-async function handleWaitlistGet(request: Request, env: Env): Promise<Response> {
-  const url = new URL(request.url);
-  const emailParam = url.searchParams.get('email');
-
-  if (emailParam) {
-    const sanitized = sanitizeEmail(emailParam);
-    if (!sanitized) {
-      return errorResponse('Invalid email address format', 400, null, env);
-    }
-
-    const user = await env.DB.prepare(
-      `SELECT id, email, name, variant, discount_code, vip_number, created_at 
-       FROM waitlist_signups 
-       WHERE email = ? COLLATE NOCASE`
-    )
-      .bind(sanitized)
-      .first<WaitlistRecord>();
-
-    if (!user) {
-      return jsonResponse(
-        {
-          success: true,
-          registered: false,
-          message: 'Email nebyl nalezen na waitlistu',
-        },
-        200,
-        env
-      );
-    }
-
-    return jsonResponse(
-      {
-        success: true,
-        registered: true,
-        discount_code: user.discount_code || 'DROP20',
-        message: 'Úspěšně zařazeno na waitlist',
-        data: {
-          email: user.email,
-          name: user.name,
-          variant: user.variant,
-          vip_number: user.vip_number,
-          discountCode: user.discount_code,
-          createdAt: user.created_at,
-        },
-      },
-      200,
-      env
-    );
-  }
-
+async function handleWaitlistGet(_request: Request, env: Env): Promise<Response> {
   const countResult = await env.DB.prepare(
     `SELECT COUNT(*) AS total FROM waitlist_signups`
   ).first<{ total: number }>();
@@ -349,13 +279,14 @@ async function handleWaitlistGet(request: Request, env: Env): Promise<Response> 
       stats: {
         totalSignups,
         remainingSignups: Math.max(0, 75 - totalSignups),
-        dropDate: '2025-04-15',
+        dropDate: '2026-11-15',
         discountCode: env.DEFAULT_DISCOUNT_CODE || 'DROP20',
         dropStatus: 'queue_active',
       },
     },
     200,
-    env
+    env,
+    { 'Cache-Control': 'public, max-age=10, s-maxage=15, stale-while-revalidate=30' }
   );
 }
 
@@ -377,7 +308,8 @@ async function handleWaitlistCount(env: Env): Promise<Response> {
       remaining: Math.max(0, 75 - total),
     },
     200,
-    env
+    env,
+    { 'Cache-Control': 'public, max-age=10, s-maxage=15, stale-while-revalidate=30' }
   );
 }
 
@@ -430,8 +362,8 @@ export default {
 
         return errorResponse(`Route not found: ${path}`, 404, null, env);
       } catch (err: unknown) {
-        const errorMsg = err instanceof Error ? err.message : 'Unhandled server error';
-        return errorResponse(errorMsg, 500, null, env);
+        console.error('[Worker Error]:', err);
+        return errorResponse('Internal server error. Please try again later.', 500, undefined, env);
       }
     }
 

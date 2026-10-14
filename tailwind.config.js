@@ -3,7 +3,7 @@ export default {
   content: [
     './public/**/*.{html,js}',
     './src/**/*.{html,js,css}',
-    './*.html'
+    './*.{html,js}'
   ],
   darkMode: 'class',
   theme: {

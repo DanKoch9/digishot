@@ -17,17 +17,13 @@ CREATE TABLE IF NOT EXISTS waitlist_signups (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
--- Unique index enforcing case-insensitive unique email registrations
-CREATE UNIQUE INDEX IF NOT EXISTS idx_waitlist_signups_email 
-ON waitlist_signups(email COLLATE NOCASE);
-
 -- Index for chronological queries, analytics, and admin dashboard exports
 CREATE INDEX IF NOT EXISTS idx_waitlist_signups_created_at 
 ON waitlist_signups(created_at DESC);
 
 -- Index for honest sequential numbering and queue verification
-CREATE INDEX IF NOT EXISTS idx_waitlist_signups_vip_number 
-ON waitlist_signups(vip_number DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_waitlist_signups_vip_number 
+ON waitlist_signups(vip_number);
 
 -- Composite index for camera variant and marketing source analytics
 CREATE INDEX IF NOT EXISTS idx_waitlist_signups_source_variant 

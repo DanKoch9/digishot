@@ -7,7 +7,10 @@
 
       // --- 1. Sound Synthesizer via Web Audio API ---
       class SoundSynth {
-        constructor() { this.ctx = null; }
+        constructor() {
+          this.ctx = null;
+          this.shutterBuffer = null;
+        }
         getContext() {
           if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
             const AC = window.AudioContext || window.webkitAudioContext;
@@ -21,12 +24,15 @@
             const ctx = this.getContext();
             if (!ctx) return;
             const now = ctx.currentTime;
-            const len = Math.floor(ctx.sampleRate * 0.05);
-            const b = ctx.createBuffer(1, len, ctx.sampleRate);
-            const d = b.getChannelData(0);
-            for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.2));
+            if (!this.shutterBuffer) {
+              const len = Math.floor(ctx.sampleRate * 0.05);
+              const b = ctx.createBuffer(1, len, ctx.sampleRate);
+              const d = b.getChannelData(0);
+              for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.2));
+              this.shutterBuffer = b;
+            }
             const n = ctx.createBufferSource();
-            n.buffer = b;
+            n.buffer = this.shutterBuffer;
             const f = ctx.createBiquadFilter();
             f.type = 'bandpass'; f.frequency.setValueAtTime(1400, now);
             const g = ctx.createGain();
@@ -73,7 +79,12 @@
       const sound = new SoundSynth();
 
       // --- 2. Confetti Particle Canvas Generator ---
+      let confettiRafId = null;
       function fireConfetti() {
+        if (confettiRafId) {
+          cancelAnimationFrame(confettiRafId);
+          confettiRafId = null;
+        }
         const c = document.getElementById('confetti-canvas');
         if (!c) return;
         const ctx = c.getContext('2d');
@@ -112,10 +123,14 @@
             ctx.restore();
           });
           frames++;
-          if (frames < 90) requestAnimationFrame(render);
-          else ctx.clearRect(0, 0, c.width, c.height);
+          if (frames < 90) {
+            confettiRafId = requestAnimationFrame(render);
+          } else {
+            ctx.clearRect(0, 0, c.width, c.height);
+            confettiRafId = null;
+          }
         }
-        requestAnimationFrame(render);
+        confettiRafId = requestAnimationFrame(render);
       }
 
       // --- 3. Variant Definitions ---
@@ -185,6 +200,23 @@
       let numberOfSignups = 0;
       const STORAGE_KEY_PASS = 'digishot_vip_pass';
       const STORAGE_KEY_COUNT = 'digishot_total_signups';
+      const STORAGE_KEY_THEME = 'digishot_theme';
+      const STORAGE_KEY_LANG = 'digishot_lang';
+      const STORAGE_KEY_CURRENCY = 'digishot_currency';
+
+      function getStoredItem(key) {
+        try {
+          return localStorage.getItem(key);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setStoredItem(key, val) {
+        try {
+          localStorage.setItem(key, val);
+        } catch (e) {}
+      }
 
       // --- VIP LocalStorage & Drop Count Helpers ---
       function getUserVipPass() {
@@ -370,7 +402,16 @@
           modalSubmitBtn: 'Získat přednostní přístup k dropu (sleva -20 %)',
           modalSuccessTitle: 'Místo na VIP Waitlistu je tvoje! 🎉',
           modalSuccessSubtitle: 'Skvělé! Úspěšně jsme tě zařadili na seznam přednostních nákupčích pro Drop #1.',
-          modalSuccessNote: 'Tajný přístupový link a 20% slevový kód DROP20 jsme ti právě odeslali na zadaný e-mail. Platí na cenu 1 490 Kč / 60 € po spuštění dropu.'
+          modalSuccessNote: 'Tajný přístupový link a 20% slevový kód DROP20 jsme ti právě odeslali na zadaný e-mail. Platí na cenu 1 490 Kč / 60 € po spuštění dropu.',
+          modalNamePlaceholder: 'Tvoje jméno',
+          modalEmailPlaceholder: 'Tvůj e-mail (pro zaslání přednostního odkazu)',
+          modalPhonePlaceholder: 'Telefonní číslo (+420)',
+          modalErrorMsg: 'Chyba při odesílání. Zkuste to prosím znovu.',
+          flashBtnLabel: '⚡ Vyzkoušet blesk',
+          copyBtnText: 'Kopírovat',
+          copyBtnSuccess: '✓ Zkopírováno',
+          footerPrivacy: 'Zásady ochrany osobních údajů',
+          footerTerms: 'Obchodní podmínky'
         },
         en: {
           announcement: '✦ DROP #1 IN PREPARATION — LIMITED RUN 75 PIECES ✦',
@@ -428,7 +469,16 @@
           modalSubmitBtn: 'Get Priority Drop Access (-20% OFF)',
           modalSuccessTitle: 'Your VIP Spot Is Locked! 🎉',
           modalSuccessSubtitle: 'Awesome! You have been placed on the priority buyer list for Drop #1.',
-          modalSuccessNote: 'Secret access link and 20% discount code DROP20 have been emailed to you. Valid on €60 price upon launch.'
+          modalSuccessNote: 'Secret access link and 20% discount code DROP20 have been emailed to you. Valid on €60 price upon launch.',
+          modalNamePlaceholder: 'Your name',
+          modalEmailPlaceholder: 'Your email (for priority access link)',
+          modalPhonePlaceholder: 'Phone number (+420)',
+          modalErrorMsg: 'Submission error. Please try again.',
+          flashBtnLabel: '⚡ Test Flash',
+          copyBtnText: 'Copy',
+          copyBtnSuccess: '✓ Copied',
+          footerPrivacy: 'Privacy Policy',
+          footerTerms: 'Terms & Conditions'
         }
       };
 
@@ -525,6 +575,8 @@
       function updateLanguage(lang) {
         if (!I18N[lang]) lang = 'cz';
         currentLang = lang;
+        setStoredItem(STORAGE_KEY_LANG, lang);
+        document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
         const t = I18N[lang];
 
         // Announcement & Header
@@ -563,6 +615,16 @@
           }
         });
 
+        // Mobile drawer nav links
+        document.querySelectorAll('.mobile-nav-link').forEach(link => {
+          const href = link.getAttribute('href') || '';
+          if (href.includes('variant')) {
+            link.innerText = t.navVariants;
+          } else if (href.includes('gallery')) {
+            link.innerText = t.navGallery;
+          }
+        });
+
         // Hero
         const hBadge = document.getElementById('hero-badge-pill');
         if (hBadge) hBadge.innerText = t.heroBadge;
@@ -589,6 +651,10 @@
         const vRes = document.getElementById('variant-reserve-btn-label');
         if (vRes) vRes.innerText = t.variantsReserveBtn;
 
+        // Flash Button
+        const flBtnLbl = document.getElementById('flash-btn-label');
+        if (flBtnLbl) flBtnLbl.innerText = t.flashBtnLabel;
+
         // Specs
         const sNoT = document.getElementById('spec-no-screen-title');
         if (sNoT) sNoT.innerText = t.specNoScreenTitle;
@@ -603,14 +669,24 @@
         const sUsD = document.getElementById('spec-usb-desc');
         if (sUsD) sUsD.innerText = t.specUsbDesc;
 
-        // Box
+        // Box (Safe DOM creation)
         const bTit = document.getElementById('box-included-title');
         if (bTit) bTit.innerText = t.boxTitle;
         const bList = document.getElementById('box-items-list');
         if (bList && t.boxItems) {
-          bList.innerHTML = t.boxItems.map(item => `
-            <li class="flex items-start space-x-2"><span class="text-emerald-500 flex-shrink-0 mt-0.5">✓</span><span>${item}</span></li>
-          `).join('');
+          bList.replaceChildren(
+            ...t.boxItems.map(item => {
+              const li = document.createElement('li');
+              li.className = 'flex items-start space-x-2';
+              const check = document.createElement('span');
+              check.className = 'text-emerald-500 flex-shrink-0 mt-0.5';
+              check.textContent = '✓';
+              const text = document.createElement('span');
+              text.textContent = item;
+              li.append(check, text);
+              return li;
+            })
+          );
         }
 
         // Gallery
@@ -632,8 +708,16 @@
         if (fSubB) fSubB.innerText = t.footerSubscribeBtn;
         const fCopy = document.getElementById('footer-copyright');
         if (fCopy) fCopy.innerText = t.footerCopyright;
+        const fLinkVar = document.getElementById('footer-link-variants');
+        if (fLinkVar) fLinkVar.innerText = t.navVariants;
+        const fLinkGal = document.getElementById('footer-link-gallery');
+        if (fLinkGal) fLinkGal.innerText = t.navGallery;
+        const fPriv = document.getElementById('footer-privacy');
+        if (fPriv) fPriv.innerText = t.footerPrivacy;
+        const fTerms = document.getElementById('footer-terms');
+        if (fTerms) fTerms.innerText = t.footerTerms;
 
-        // Modal
+        // Modal Form & Texts
         const mTit = document.getElementById('modal-title-text');
         if (mTit) mTit.innerText = t.modalTitle;
         const mSub = document.getElementById('modal-subtitle-text');
@@ -650,6 +734,31 @@
         if (mP3) mP3.innerText = t.modalPerk3;
         const mSubB = document.getElementById('modal-submit-btn-text');
         if (mSubB) mSubB.innerText = t.modalSubmitBtn;
+
+        // Modal Input Placeholders & Error Msg
+        const mNameInp = document.getElementById('modal-name-input');
+        if (mNameInp) mNameInp.placeholder = t.modalNamePlaceholder;
+        const mEmailInp = document.getElementById('modal-email-input');
+        if (mEmailInp) mEmailInp.placeholder = t.modalEmailPlaceholder;
+        const mPhoneInp = document.getElementById('modal-phone-input');
+        if (mPhoneInp) mPhoneInp.placeholder = t.modalPhonePlaceholder;
+        const mErrMsg = document.getElementById('modal-error-msg');
+        if (mErrMsg) mErrMsg.innerText = t.modalErrorMsg;
+
+        // Modal Success View
+        const mSuccTit = document.getElementById('modal-success-title');
+        if (mSuccTit) mSuccTit.innerText = t.modalSuccessTitle;
+        const mSuccSub = document.getElementById('modal-success-subtitle');
+        if (mSuccSub) mSuccSub.innerText = t.modalSuccessSubtitle;
+        const mNote = document.getElementById('modal-success-note');
+        if (mNote) mNote.innerText = t.modalSuccessNote;
+
+        // Copy button initial labels
+        document.querySelectorAll('.copy-drop20-btn').forEach(b => {
+          if (!b.classList.contains('bg-emerald-500')) {
+            b.innerText = t.copyBtnText;
+          }
+        });
 
         // Dynamic VIP Pass & Drop Status Labels
         const hPassLbl = document.getElementById('hero-pass-number-label');
@@ -677,8 +786,6 @@
 
         const hNote = document.getElementById('hero-success-note');
         if (hNote) hNote.innerText = t.heroSuccessNote;
-        const mNote = document.getElementById('modal-success-note');
-        if (mNote) mNote.innerText = t.modalSuccessNote;
 
         updateRemainingUI();
 
@@ -727,46 +834,70 @@
 
       // --- 7. Event Listeners & Wiring ---
       function init() {
-        // Theme Toggle
+        // Theme Toggle & Persistence
         const themeBtn = document.getElementById('theme-toggle');
         const themeMoon = document.getElementById('theme-moon');
         const themeSun = document.getElementById('theme-sun');
         function syncThemeIcons() {
           const isDark = document.documentElement.classList.contains('dark');
           if (isDark) {
-            themeMoon.classList.remove('hidden');
-            themeSun.classList.add('hidden');
+            if (themeMoon) themeMoon.classList.remove('hidden');
+            if (themeSun) themeSun.classList.add('hidden');
           } else {
-            themeMoon.classList.add('hidden');
-            themeSun.classList.remove('hidden');
+            if (themeMoon) themeMoon.classList.add('hidden');
+            if (themeSun) themeSun.classList.remove('hidden');
           }
         }
+        function applyTheme(theme) {
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+          syncThemeIcons();
+          setStoredItem(STORAGE_KEY_THEME, theme);
+        }
+
+        const savedTheme = getStoredItem(STORAGE_KEY_THEME);
+        if (savedTheme === 'dark' || savedTheme === 'light') {
+          applyTheme(savedTheme);
+        } else {
+          syncThemeIcons();
+        }
+
         if (themeBtn) {
           themeBtn.addEventListener('click', function() {
             sound.playClick();
-            document.documentElement.classList.toggle('dark');
-            syncThemeIcons();
+            const isDark = document.documentElement.classList.contains('dark');
+            applyTheme(isDark ? 'light' : 'dark');
           });
         }
-        syncThemeIcons();
 
-        // Currency Toggle
+        // Currency Toggle & Persistence
         const btnCzk = document.getElementById('currency-czk');
         const btnEur = document.getElementById('currency-eur');
+        function syncCurrencyUI(curr) {
+          currentCurrency = curr;
+          setStoredItem(STORAGE_KEY_CURRENCY, curr);
+          if (btnCzk && btnEur) {
+            if (curr === 'CZK') {
+              btnCzk.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer bg-[#A2B997] text-black shadow-sm';
+              btnEur.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+            } else {
+              btnEur.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer bg-[#A2B997] text-black shadow-sm';
+              btnCzk.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+            }
+          }
+          updatePricing();
+        }
         if (btnCzk && btnEur) {
           btnCzk.addEventListener('click', function() {
             sound.playClick();
-            currentCurrency = 'CZK';
-            btnCzk.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer bg-[#A2B997] text-black shadow-sm';
-            btnEur.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
-            updatePricing();
+            syncCurrencyUI('CZK');
           });
           btnEur.addEventListener('click', function() {
             sound.playClick();
-            currentCurrency = 'EUR';
-            btnEur.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer bg-[#A2B997] text-black shadow-sm';
-            btnCzk.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
-            updatePricing();
+            syncCurrencyUI('EUR');
           });
         }
 
@@ -794,16 +925,6 @@
             updateLanguage(l);
             if (langMenu) langMenu.classList.add('hidden');
             if (langArrow) langArrow.classList.remove('rotate-180');
-            document.querySelectorAll('.lang-option-btn').forEach(b => {
-              const chk = b.querySelector('.check-icon');
-              if (b === btn) {
-                b.className = 'lang-option-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer bg-[#A2B997]/25 text-[#5A734F] dark:text-[#A2B997] font-bold border border-[#A2B997]/30';
-                if (chk) chk.classList.remove('hidden');
-              } else {
-                b.className = 'lang-option-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5';
-                if (chk) chk.classList.add('hidden');
-              }
-            });
           });
         });
 
@@ -813,13 +934,6 @@
             sound.playClick();
             const l = this.getAttribute('data-lang');
             updateLanguage(l);
-            document.querySelectorAll('.mobile-lang-btn').forEach(b => {
-              if (b === btn) {
-                b.className = 'mobile-lang-btn py-2 px-2 rounded-xl text-xs flex items-center justify-center space-x-2 border cursor-pointer bg-[#A2B997]/25 border-[#7B9370] dark:border-[#A2B997] text-slate-900 dark:text-white font-bold';
-              } else {
-                b.className = 'mobile-lang-btn py-2 px-2 rounded-xl text-xs flex items-center justify-center space-x-2 border cursor-pointer bg-black/5 dark:bg-white/5 border-black/5 dark:border-white/5 text-slate-600 dark:text-slate-400';
-              }
-            });
           });
         });
 
@@ -859,12 +973,40 @@
         const cameraTarget = document.getElementById('camera-click-target');
         if (cameraTarget) cameraTarget.addEventListener('click', triggerFlash);
 
-        // Waitlist Modal Open / Close Handlers
+        // Logo and Image Error Fallback Handlers
+        document.querySelectorAll('img[data-fallback-target]').forEach(img => {
+          function handleFallback() {
+            img.style.display = 'none';
+            const targetId = img.getAttribute('data-fallback-target');
+            if (targetId) {
+              const fallback = document.getElementById(targetId);
+              if (fallback) fallback.classList.remove('hidden');
+            }
+          }
+          img.addEventListener('error', handleFallback);
+          if (img.complete && img.naturalWidth === 0 && img.src) {
+            handleFallback();
+          }
+        });
+
+        // Waitlist & Lightbox Modal Elements & Scroll Locking
         const waitlistModal = document.getElementById('waitlist-modal');
         const modalCloseBtn = document.getElementById('modal-close-btn');
         const modalForm = document.getElementById('modal-waitlist-form');
         const modalSuccess = document.getElementById('modal-success-view');
         const modalSuccessCloseBtn = document.getElementById('modal-success-close-btn');
+
+        const lightboxModal = document.getElementById('lightbox-modal');
+        const lightboxCloseBtn = document.getElementById('lightbox-close-btn');
+        const lightboxImg = document.getElementById('lightbox-img');
+        const lightboxTimestamp = document.getElementById('lightbox-timestamp');
+        const lightboxTitle = document.getElementById('lightbox-title');
+
+        function updateBodyScroll() {
+          const isWaitlistOpen = waitlistModal && !waitlistModal.classList.contains('hidden');
+          const isLightboxOpen = lightboxModal && !lightboxModal.classList.contains('hidden');
+          document.body.classList.toggle('overflow-hidden', Boolean(isWaitlistOpen || isLightboxOpen));
+        }
 
         function openModal(prefillEmail) {
           sound.playClick();
@@ -884,6 +1026,8 @@
               if (mEmail && emailToPrefill) {
                 mEmail.value = emailToPrefill;
               }
+              const errorMsg = document.getElementById('modal-error-msg');
+              if (errorMsg) errorMsg.classList.add('hidden');
               if (modalForm) modalForm.classList.remove('hidden');
               if (modalSuccess) modalSuccess.classList.add('hidden');
               updateVariant(selectedVariant);
@@ -898,11 +1042,22 @@
               }, 60);
             }
             waitlistModal.classList.remove('hidden');
+            updateBodyScroll();
           }
         }
         function closeModal() {
           sound.playClick();
-          if (waitlistModal) waitlistModal.classList.add('hidden');
+          if (waitlistModal) {
+            waitlistModal.classList.add('hidden');
+            updateBodyScroll();
+          }
+        }
+
+        function closeLightbox() {
+          if (lightboxModal) {
+            lightboxModal.classList.add('hidden');
+            updateBodyScroll();
+          }
         }
 
         // Hero Waitlist Form Submit & Button Click -> Opens waitlist modal with email prefilled
@@ -929,16 +1084,33 @@
 
         // Copy DROP20 Discount Code Button Handlers
         document.querySelectorAll('.copy-drop20-btn').forEach(btn => {
-          btn.addEventListener('click', function() {
+          btn.addEventListener('click', async function() {
             sound.playClick();
-            navigator.clipboard.writeText('DROP20');
-            const originalText = this.innerText;
-            this.innerText = '✓ Zkopírováno';
-            this.classList.add('bg-emerald-500', 'text-black', 'border-emerald-600');
-            setTimeout(() => {
-              this.innerText = originalText;
-              this.classList.remove('bg-emerald-500', 'text-black', 'border-emerald-600');
-            }, 2000);
+            const originalText = I18N[currentLang]?.copyBtnText || (currentLang === 'en' ? 'Copy' : 'Kopírovat');
+            const successText = I18N[currentLang]?.copyBtnSuccess || (currentLang === 'en' ? '✓ Copied' : '✓ Zkopírováno');
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText('DROP20');
+              } else {
+                const ta = document.createElement('textarea');
+                ta.value = 'DROP20';
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+              }
+              this.innerText = successText;
+              this.classList.add('bg-emerald-500', 'text-black', 'border-emerald-600');
+              setTimeout(() => {
+                this.innerText = I18N[currentLang]?.copyBtnText || originalText;
+                this.classList.remove('bg-emerald-500', 'text-black', 'border-emerald-600');
+              }, 2000);
+            } catch (err) {
+              console.warn('Clipboard write failed:', err);
+            }
           });
         });
 
@@ -962,7 +1134,9 @@
             const phone = document.getElementById('modal-phone-input').value.trim();
             const subBtn = document.getElementById('modal-submit-btn');
             const subText = document.getElementById('modal-submit-btn-text');
+            const errorMsg = document.getElementById('modal-error-msg');
 
+            if (errorMsg) errorMsg.classList.add('hidden');
             if (subBtn) subBtn.disabled = true;
             if (subText) subText.innerText = currentLang === 'en' ? 'Submitting...' : 'Odesílám...';
 
@@ -975,21 +1149,27 @@
                   name: name,
                   email: email,
                   phone: phone,
-                  selectedVariant: VARIANTS[selectedVariant].name,
+                  selectedVariant: VARIANTS[selectedVariant]?.name || 'DigiShot Blush',
                   variant: selectedVariant,
-                  discount_code: 'DROP20',
                   source: 'modal'
                 })
               });
-              if (res.ok) {
-                const data = await res.json();
-                receivedPassNumber = data.data?.vip_number || data.pass_number || data.data?.vipNumber;
+              if (!res.ok) {
+                throw new Error('API request failed');
               }
-            } catch(err) {}
-
-            // Fallback sequential pass number (e.g. if 400 people signed up, user gets 401)
-            if (!receivedPassNumber) {
-              receivedPassNumber = (numberOfSignups || 0) + 1;
+              const data = await res.json();
+              receivedPassNumber = data?.data?.vip_number || data?.vip_number || data?.pass_number || data?.data?.vipNumber;
+              if (!receivedPassNumber) {
+                throw new Error('Missing pass number in response');
+              }
+            } catch(err) {
+              if (errorMsg) {
+                errorMsg.innerText = I18N[currentLang]?.modalErrorMsg || (currentLang === 'en' ? 'Submission error. Please try again.' : 'Chyba při odesílání. Zkuste to prosím znovu.');
+                errorMsg.classList.remove('hidden');
+              }
+              if (subBtn) subBtn.disabled = false;
+              if (subText) subText.innerText = I18N[currentLang]?.modalSubmitBtn || (currentLang === 'en' ? 'Get Priority Drop Access (-20% OFF)' : 'Získat přednostní přístup k dropu (sleva -20 %)');
+              return;
             }
 
             numberOfSignups = Math.max((numberOfSignups || 0) + 1, receivedPassNumber);
@@ -999,9 +1179,6 @@
 
             const passData = {
               passNumber: receivedPassNumber,
-              name: name,
-              email: email,
-              phone: phone,
               variant: selectedVariant,
               variantName: VARIANTS[selectedVariant]?.name || 'DigiShot Blush',
               discountCode: 'DROP20',
@@ -1013,19 +1190,13 @@
             updateRemainingUI();
 
             if (subBtn) subBtn.disabled = false;
-            if (subText) subText.innerText = currentLang === 'en' ? 'Get Priority Drop Access (-20% OFF)' : 'Získat přednostní přístup k dropu (sleva -20 %)';
+            if (subText) subText.innerText = I18N[currentLang]?.modalSubmitBtn || (currentLang === 'en' ? 'Get Priority Drop Access (-20% OFF)' : 'Získat přednostní přístup k dropu (sleva -20 %)');
             sound.playShutter();
             fireConfetti();
           });
         }
 
         // Gallery Lightbox Modal
-        const lightboxModal = document.getElementById('lightbox-modal');
-        const lightboxCloseBtn = document.getElementById('lightbox-close-btn');
-        const lightboxImg = document.getElementById('lightbox-img');
-        const lightboxTimestamp = document.getElementById('lightbox-timestamp');
-        const lightboxTitle = document.getElementById('lightbox-title');
-
         document.querySelectorAll('.gallery-card').forEach(card => {
           card.addEventListener('click', function() {
             sound.playClick();
@@ -1037,20 +1208,39 @@
             if (lightboxTimestamp) lightboxTimestamp.innerText = time;
             if (lightboxTitle) lightboxTitle.innerText = title;
 
-            if (lightboxModal) lightboxModal.classList.remove('hidden');
+            if (lightboxModal) {
+              lightboxModal.classList.remove('hidden');
+              updateBodyScroll();
+            }
           });
         });
 
         if (lightboxCloseBtn) {
           lightboxCloseBtn.addEventListener('click', function() {
-            if (lightboxModal) lightboxModal.classList.add('hidden');
+            closeLightbox();
           });
         }
         if (lightboxModal) {
           lightboxModal.addEventListener('click', function(e) {
-            if (e.target === lightboxModal) lightboxModal.classList.add('hidden');
+            if (e.target === lightboxModal) closeLightbox();
           });
         }
+
+        // Escape Key Listener (closes modals and language dropdown)
+        document.addEventListener('keydown', function(e) {
+          if (e.key === 'Escape') {
+            if (waitlistModal && !waitlistModal.classList.contains('hidden')) {
+              closeModal();
+            }
+            if (lightboxModal && !lightboxModal.classList.contains('hidden')) {
+              closeLightbox();
+            }
+            if (langMenu && !langMenu.classList.contains('hidden')) {
+              langMenu.classList.add('hidden');
+              if (langArrow) langArrow.classList.remove('rotate-180');
+            }
+          }
+        });
 
         // Footer Newsletter Submit
         const footerForm = document.getElementById('footer-newsletter-form');
@@ -1073,16 +1263,31 @@
           });
         }
 
-        // Check existing VIP pass in localStorage
+        // Check existing VIP pass & restore preferences
         const existingPass = getUserVipPass();
+        if (existingPass?.variant && VARIANTS[existingPass.variant]) {
+          selectedVariant = existingPass.variant;
+        } else {
+          selectedVariant = 'blush';
+        }
+
+        const savedLang = getStoredItem(STORAGE_KEY_LANG);
+        if (savedLang === 'en' || savedLang === 'cz') {
+          currentLang = savedLang;
+        }
+
+        const savedCurrency = getStoredItem(STORAGE_KEY_CURRENCY);
+        if (savedCurrency === 'EUR' || savedCurrency === 'CZK') {
+          syncCurrencyUI(savedCurrency);
+        } else {
+          updatePricing();
+        }
+
+        updateLanguage(currentLang);
+
         if (existingPass) {
           applyUserVipPass(existingPass);
         }
-
-        // Initialize state
-        updateVariant('blush');
-        updatePricing();
-        updateLanguage('cz');
 
         // Fetch genuine signups count & update remaining spots
         loadInitialCount();

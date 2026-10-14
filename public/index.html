@@ -42,7 +42,7 @@
   </div>
 
   <!-- Confetti Canvas for Celebrations -->
-  <canvas id="confetti-canvas"></canvas>
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-[110]" aria-hidden="true"></canvas>
 
   <!-- ========================================================================
        Announcement Bar & Header (Kw)
@@ -59,8 +59,8 @@
     <div class="py-2.5 px-6 max-w-7xl mx-auto flex items-center justify-between overflow-visible">
       <!-- Retro Logo -->
       <a href="/" class="flex items-center no-underline select-none flex-shrink-0 relative overflow-visible" aria-label="DigiShot Domů">
-        <img src="logo.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" onerror="this.style.display='none'; document.getElementById('logo-svg-light').classList.remove('hidden');">
-        <img src="logo-dark.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" onerror="this.style.display='none'; document.getElementById('logo-svg-dark').classList.remove('hidden');">
+        <img src="logo.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" data-fallback-target="logo-svg-light">
+        <img src="logo-dark.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" data-fallback-target="logo-svg-dark">
         
         <!-- Inline Vector Logo Fallback if PNG is missing -->
         <span id="logo-svg-light" class="hidden dark:hidden items-center gap-1.5 font-black text-2xl tracking-tighter text-zinc-900">
@@ -171,8 +171,8 @@
       <!-- Badge Pill -->
       <div class="inline-flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold uppercase tracking-wider mb-6">
         <span class="text-emerald-700 dark:text-emerald-400 font-bold" id="hero-badge-pill">⚡ DROP #1: SLEVA 20 % PRO WAITLIST</span>
-        <span class="line-through text-zinc-500 mx-1" id="hero-regular-price">1 890 Kč (75 €)</span>
-        <span class="font-bold text-emerald-600 dark:text-emerald-400" id="hero-discount-price">1 490 Kč (60 €)</span>
+        <span class="line-through text-zinc-500 mx-1" id="hero-regular-price">1 890 Kč</span>
+        <span class="font-bold text-emerald-600 dark:text-emerald-400" id="hero-discount-price">1 490 Kč</span>
       </div>
 
       <!-- Main Headline -->
@@ -542,8 +542,8 @@
         <!-- Left: Logo & Badges -->
         <div class="lg:col-span-5 space-y-4">
           <a href="/" class="flex items-center no-underline select-none">
-            <img src="logo.png" alt="DigiShot" class="h-10 w-auto object-contain block dark:hidden" onerror="this.style.display='none'; document.getElementById('footer-logo-svg').classList.remove('hidden');">
-            <img src="logo-dark.png" alt="DigiShot" class="h-10 w-auto object-contain hidden dark:block" onerror="this.style.display='none'; document.getElementById('footer-logo-svg').classList.remove('hidden');">
+            <img src="logo.png" alt="DigiShot" class="h-10 w-auto object-contain block dark:hidden" data-fallback-target="footer-logo-svg">
+            <img src="logo-dark.png" alt="DigiShot" class="h-10 w-auto object-contain hidden dark:block" data-fallback-target="footer-logo-svg">
             <span id="footer-logo-svg" class="hidden items-center gap-1 font-black text-2xl tracking-tighter">
               DigiShot<span class="text-pink-500">.</span>
             </span>
@@ -602,7 +602,7 @@
        6. Waitlist Modal (Xw)
        ======================================================================== -->
   <div id="waitlist-modal" class="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 hidden">
-    <div class="relative w-full max-w-xl rounded-3xl bg-white dark:bg-[#12141D] border border-black/10 dark:border-[#A2B997]/30 shadow-2xl overflow-hidden my-8 transition-colors" onclick="event.stopPropagation()">
+    <div class="relative w-full max-w-xl rounded-3xl bg-white dark:bg-[#12141D] border border-black/10 dark:border-[#A2B997]/30 shadow-2xl overflow-hidden my-8 transition-colors">
       <!-- Modal Header -->
       <div class="p-6 border-b border-black/10 dark:border-white/10 flex items-center justify-between bg-gradient-to-r from-[#A2B997]/25 via-cyan-500/10 to-[#FF70A6]/10">
         <div class="flex items-center space-x-2.5">
@@ -749,7 +749,7 @@
        7. Lightbox Modal for Gallery Photos
        ======================================================================== -->
   <div id="lightbox-modal" class="fixed inset-0 z-50 bg-black/90 backdrop-blur-md p-4 sm:p-8 flex items-center justify-center hidden">
-    <div class="relative max-w-4xl w-full rounded-3xl bg-[#12141C] border border-white/20 p-4 sm:p-6 shadow-2xl overflow-hidden" onclick="event.stopPropagation()">
+    <div class="relative max-w-4xl w-full rounded-3xl bg-[#12141C] border border-white/20 p-4 sm:p-6 shadow-2xl overflow-hidden">
       <button id="lightbox-close-btn" class="absolute top-4 right-4 p-2.5 rounded-full bg-black/70 text-white hover:bg-black border border-white/20 z-10 cursor-pointer" aria-label="Zavřít">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
