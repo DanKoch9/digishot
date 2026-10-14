@@ -1,66 +1,173 @@
 /**
- * DigiShot Drop Waitlist - Cloudflare Pages Functions API
- * Route: /api/waitlist
+ * DigiShot Drop Waitlist - Cloudflare Worker / Pages Functions API
+ * File: functions/api/waitlist.ts
  *
- * Compliant Implementation:
- * - Zero artificial queue inflation or fake offsets (BASE_VIP_NUMBER eliminated)
- * - Genuine subscriber tracking based on verified database records
- * - Truthful and transparent discount code disclosure (DROP20)
- * - Fully aligned with EU Directive 2005/29/EC and EU DSA Article 25
- * - Protected by Cloudflare Native Edge Rate Limiting (D1 Shield)
- *
- * Supported Methods:
- * - OPTIONS: CORS preflight
- * - GET: Fetch public waitlist stats or check status by ?email=
- * - POST: Submit waitlist registration with D1 persistence
+ * Production O(1) D1 Architecture:
+ * - Self-bootstraps table & B-Tree indexes on empty local/prod DBs
+ * - Single-query atomic Upsert (1 D1 roundtrip per POST, 1 index row read)
+ * - O(1) DESC index tip lookup for total count (1 row read instead of full table scan)
+ * - Isolate Memory Cache (5s) + Cloudflare Edge Cache (15s)
+ * - Dual-layer Rate Limiting (Isolate Memory + Cloudflare Native Binding)
+ * - Zero PII leaks
  */
 
+export interface D1PreparedStatement {
+    bind(...values: unknown[]): D1PreparedStatement;
+    first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+    run<T = Record<string, unknown>>(): Promise<{ success: boolean; meta: T }>;
+    all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+}
+
+export interface D1Database {
+    prepare(query: string): D1PreparedStatement;
+    batch<T = unknown>(statements: D1PreparedStatement[]): Promise<T[]>;
+}
+
+export interface ExecutionContext {
+    waitUntil(promise: Promise<unknown>): void;
+    passThroughOnException(): void;
+}
+
+export interface Fetcher {
+    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
+}
+
 export interface RateLimitBinding {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
+    limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 export interface Env {
-  DB: D1Database;
-  DEFAULT_DISCOUNT_CODE?: string;
-  CORS_ALLOW_ORIGIN?: string;
-  // Cloudflare Native Rate Limiting Bindings
-  WAITLIST_POST_LIMITER?: RateLimitBinding;
-  WAITLIST_GET_LIMITER?: RateLimitBinding;
-}
-
-export interface WaitlistRecord {
-  id: number;
-  email: string;
-  name: string | null;
-  phone: string | null;
-  variant: string;
-  discount_code: string;
-  vip_number: number;
-  source: string;
-  ip_country: string | null;
-  created_at: string;
+    DB: D1Database;
+    ASSETS?: Fetcher;
+    DEFAULT_DISCOUNT_CODE?: string;
+    CORS_ALLOW_ORIGIN?: string;
+    WAITLIST_POST_LIMITER?: RateLimitBinding;
+    WAITLIST_GET_LIMITER?: RateLimitBinding;
 }
 
 export interface WaitlistRequestBody {
-  email?: string;
-  name?: string;
-  phone?: string;
-  variant?: string;
-  discount_code?: string;
-  source?: string;
+    email?: string;
+    name?: string;
+    phone?: string;
+    variant?: string;
+    source?: string;
+}
+
+interface UpsertRow {
+    id: number;
+    vip_number: number;
+    variant: string;
+    discount_code: string;
+    created_at: string;
+    max_vip: number;
+}
+
+const DROP_CAPACITY = 75;
+const EDGE_CACHE_KEY = 'https://cache.digishot.internal/api/waitlist/total-count-v3';
+
+// =============================================================================
+// 1. Auto-Bootstrap Schema & B-Tree Indexes (Runs once per Worker Isolate)
+// =============================================================================
+
+let schemaInitialized = false;
+
+async function ensureSchema(db: D1Database): Promise<void> {
+    if (schemaInitialized) return;
+    try {
+        await db.batch([
+            db.prepare(`
+        CREATE TABLE IF NOT EXISTS waitlist_signups (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          email TEXT NOT NULL UNIQUE,
+          name TEXT,
+          phone TEXT,
+          variant TEXT NOT NULL DEFAULT 'blush',
+          discount_code TEXT NOT NULL DEFAULT 'DROP20',
+          vip_number INTEGER NOT NULL,
+          source TEXT NOT NULL DEFAULT 'modal',
+          ip_country TEXT,
+          created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        )
+      `),
+            db.prepare(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_waitlist_email
+        ON waitlist_signups(email)
+      `),
+            db.prepare(`
+        CREATE INDEX IF NOT EXISTS idx_waitlist_vip_number_desc
+        ON waitlist_signups(vip_number DESC)
+      `),
+        ]);
+        schemaInitialized = true;
+    } catch (err) {
+        console.warn('[D1 Schema Auto-Init Notice]:', err);
+        schemaInitialized = true;
+    }
 }
 
 // =============================================================================
-// Helper Functions: CORS, Rate Limiting & JSON Responses
+// 2. Dual-Layer Rate Limiter (Isolate Memory + Cloudflare Native Binding)
 // =============================================================================
 
-function getCorsHeaders(env?: Env): HeadersInit {
-  return {
-    'Access-Control-Allow-Origin': env?.CORS_ALLOW_ORIGIN || '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, Accept',
-    'Access-Control-Max-Age': '86400',
-  };
+const memoryRateMap = new Map<string, { count: number; resetAt: number }>();
+
+async function checkRateLimit(
+    binding: RateLimitBinding | undefined,
+    key: string,
+    maxRequests: number,
+    windowSeconds: number
+): Promise<boolean> {
+    const now = Date.now();
+
+    if (memoryRateMap.size > 4000) {
+        for (const [k, v] of memoryRateMap) {
+            if (v.resetAt <= now) memoryRateMap.delete(k);
+        }
+    }
+
+    // Layer 1: In-memory isolate guard (instant, works in local dev, preview & prod)
+    const entry = memoryRateMap.get(key);
+    if (!entry || entry.resetAt <= now) {
+        memoryRateMap.set(key, { count: 1, resetAt: now + windowSeconds * 1000 });
+    } else {
+        entry.count += 1;
+        if (entry.count > maxRequests) {
+            return false;
+        }
+    }
+
+    // Layer 2: Cloudflare Native Rate Limiting binding
+    if (binding && typeof binding.limit === 'function') {
+        try {
+            const { success } = await binding.limit({ key });
+            if (!success) return false;
+        } catch (err) {
+            console.warn('[RateLimit Binding Error]:', err);
+        }
+    }
+
+    return true;
+}
+
+// =============================================================================
+// 3. Headers, IP & Response Helpers
+// =============================================================================
+
+function getCorsHeaders(env?: Env): Record<string, string> {
+    return {
+        'Access-Control-Allow-Origin': env?.CORS_ALLOW_ORIGIN || '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, Accept',
+        'Access-Control-Max-Age': '86400',
+    };
+}
+
+function getSecurityHeaders(): Record<string, string> {
+    return {
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+    };
 }
 
 function jsonResponse(
@@ -69,14 +176,15 @@ function jsonResponse(
     env?: Env,
     extraHeaders?: Record<string, string>
 ): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      ...getCorsHeaders(env),
-      ...(extraHeaders || {}),
-    },
-  });
+    return new Response(JSON.stringify(data), {
+        status,
+        headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            ...getCorsHeaders(env),
+            ...getSecurityHeaders(),
+            ...(extraHeaders || {}),
+        },
+    });
 }
 
 function errorResponse(
@@ -86,192 +194,184 @@ function errorResponse(
     env?: Env,
     extraHeaders?: Record<string, string>
 ): Response {
-  return jsonResponse(
-      {
-        success: false,
-        error: message,
-        ...(details ? { details } : {}),
-      },
-      status,
-      env,
-      extraHeaders
-  );
+    return jsonResponse(
+        {
+            success: false,
+            error: message,
+            ...(details ? { details } : {}),
+        },
+        status,
+        env,
+        extraHeaders
+    );
 }
 
-/**
- * Extracts the true client IP from Cloudflare headers (with local dev fallback)
- */
 function getClientIp(request: Request): string {
-  return (
-      request.headers.get('cf-connecting-ip') ||
-      request.headers.get('CF-Connecting-IP') ||
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      '127.0.0.1'
-  );
+    return (
+        request.headers.get('cf-connecting-ip') ||
+        request.headers.get('x-real-ip') ||
+        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        '127.0.0.1'
+    );
 }
 
 // =============================================================================
-// Sanitization & Validation Helpers
+// 4. Validation & Sanitization
 // =============================================================================
 
 const EMAIL_REGEX =
     /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 
+const ALLOWED_VARIANTS = new Set([
+    'blush',
+    'sage',
+    'slate',
+    'classic',
+    'brown',
+    'noir',
+    'black',
+    'white',
+    'purple',
+]);
+
 function sanitizeEmail(email: unknown): string | null {
-  if (typeof email !== 'string') return null;
-  const trimmed = email.trim().toLowerCase();
-  if (trimmed.length === 0 || trimmed.length > 254) return null;
-  if (!EMAIL_REGEX.test(trimmed)) return null;
-  return trimmed;
+    if (typeof email !== 'string') return null;
+    const trimmed = email.trim().toLowerCase();
+    if (trimmed.length === 0 || trimmed.length > 254) return null;
+    if (!EMAIL_REGEX.test(trimmed)) return null;
+    return trimmed;
 }
 
 function sanitizeText(value: unknown, maxLength = 100): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed.slice(0, maxLength) : null;
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed.slice(0, maxLength) : null;
 }
 
 function sanitizeVariant(variant: unknown): string {
-  const allowed = ['blush', 'sage', 'slate', 'classic', 'brown', 'noir', 'black', 'white', 'purple'];
-  if (typeof variant === 'string') {
-    const clean = variant.trim().toLowerCase();
-    if (allowed.includes(clean)) return clean;
-  }
-  return 'blush';
+    if (typeof variant === 'string') {
+        const clean = variant.trim().toLowerCase();
+        if (ALLOWED_VARIANTS.has(clean)) return clean;
+    }
+    return 'blush';
 }
 
 // =============================================================================
-// Handlers
+// 5. O(1) Edge-Cached Counter (1 Row Read via DESC Index Tip + Edge Cache)
 // =============================================================================
 
-/**
- * Handle OPTIONS Preflight Requests
- */
+let memoryCountCache: { total: number; expiresAt: number } | null = null;
+
+function getEdgeCache(): Cache | null {
+    try {
+        if (typeof caches !== 'undefined' && 'default' in caches) {
+            return (caches as unknown as { default: Cache }).default;
+        }
+    } catch {
+        // Ignore in environments without Cache API
+    }
+    return null;
+}
+
+async function getTotalSignupsCached(env: Env, ctx?: ExecutionContext): Promise<number> {
+    const now = Date.now();
+
+    // 1. Isolate memory cache (5s TTL, 0 D1 reads)
+    if (memoryCountCache && memoryCountCache.expiresAt > now) {
+        return memoryCountCache.total;
+    }
+
+    // 2. Cloudflare Edge Cache API (15s TTL, 0 D1 reads across the PoP)
+    const edgeCache = getEdgeCache();
+    if (edgeCache) {
+        try {
+            const cachedRes = await edgeCache.match(EDGE_CACHE_KEY);
+            if (cachedRes) {
+                const data = (await cachedRes.json()) as { total?: number };
+                if (typeof data.total === 'number') {
+                    memoryCountCache = { total: data.total, expiresAt: now + 5000 };
+                    return data.total;
+                }
+            }
+        } catch {
+            // Fall through to D1
+        }
+    }
+
+    // 3. O(1) B-tree tip read on `idx_waitlist_vip_number_desc` (strictly 1 row read!)
+    await ensureSchema(env.DB);
+    const row = await env.DB.prepare(
+        `SELECT COALESCE(MAX(vip_number), 0) AS total FROM waitlist_signups`
+    ).first<{ total: number }>();
+
+    const total = row?.total ?? 0;
+    memoryCountCache = { total, expiresAt: now + 5000 };
+
+    if (edgeCache) {
+        const cacheRes = new Response(JSON.stringify({ total }), {
+            headers: {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'public, max-age=15, s-maxage=15',
+            },
+        });
+        const putPromise = edgeCache.put(EDGE_CACHE_KEY, cacheRes).catch(() => {});
+        if (ctx?.waitUntil) {
+            ctx.waitUntil(putPromise);
+        } else {
+            await putPromise;
+        }
+    }
+
+    return total;
+}
+
+async function setEdgeCountCache(newTotal: number, ctx?: ExecutionContext): Promise<void> {
+    const currentMax = memoryCountCache?.total ?? 0;
+    const latestTotal = Math.max(currentMax, newTotal);
+    memoryCountCache = { total: latestTotal, expiresAt: Date.now() + 5000 };
+
+    const edgeCache = getEdgeCache();
+    if (!edgeCache) return;
+
+    const cacheRes = new Response(JSON.stringify({ total: latestTotal }), {
+        headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'public, max-age=15, s-maxage=15',
+        },
+    });
+    const putPromise = edgeCache.put(EDGE_CACHE_KEY, cacheRes).catch(() => {});
+    if (ctx?.waitUntil) {
+        ctx.waitUntil(putPromise);
+    } else {
+        await putPromise;
+    }
+}
+
+// =============================================================================
+// 6. Request Handlers
+// =============================================================================
+
 export async function onRequestOptions(context: { env: Env }): Promise<Response> {
-  return new Response(null, {
-    status: 204,
-    headers: getCorsHeaders(context.env),
-  });
+    return new Response(null, {
+        status: 204,
+        headers: getCorsHeaders(context.env),
+    });
 }
 
-/**
- * Handle GET Requests
- * 1. GET /api/waitlist?email=user@example.com -> Check single user VIP status
- * 2. GET /api/waitlist -> Return genuine waitlist stats without artificial offsets
- */
-export async function onRequestGet(context: { request: Request; env: Env }): Promise<Response> {
-  const { request, env } = context;
+export async function onRequestGet(context: {
+    request: Request;
+    env: Env;
+    ctx?: ExecutionContext;
+}): Promise<Response> {
+    const { request, env, ctx } = context;
 
-  if (!env.DB) {
-    return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
-  }
+    if (!env.DB) {
+        return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
+    }
 
-  try {
-    const url = new URL(request.url);
-    const emailParam = url.searchParams.get('email');
     const clientIp = getClientIp(request);
-
-    // Scenario 1: Lookup specific email (Protected by strict rate limiter to prevent email enumeration)
-    if (emailParam) {
-      if (env.WAITLIST_POST_LIMITER) {
-        const { success } = await env.WAITLIST_POST_LIMITER.limit({
-          key: `get-email:${clientIp}`,
-        });
-        if (!success) {
-          return errorResponse(
-              'Příliš mnoho požadavků. Zkuste to prosím znovu za minutu.',
-              429,
-              null,
-              env,
-              { 'Retry-After': '60' }
-          );
-        }
-      }
-
-      const sanitized = sanitizeEmail(emailParam);
-      if (!sanitized) {
-        return errorResponse('Invalid email address format', 400, null, env);
-      }
-
-      const user = await env.DB.prepare(
-          `SELECT id, email, name, variant, discount_code, vip_number, created_at
-           FROM waitlist_signups
-           WHERE email = ? COLLATE NOCASE`
-      )
-          .bind(sanitized)
-          .first<WaitlistRecord>();
-
-      if (!user) {
-        return jsonResponse(
-            {
-              success: true,
-              registered: false,
-              message: 'Email nebyl nalezen na waitlistu',
-            },
-            200,
-            env
-        );
-      }
-
-      return jsonResponse(
-          {
-            success: true,
-            registered: true,
-            discount_code: user.discount_code || 'DROP20',
-            message: 'Úspěšně zařazeno na waitlist',
-            data: {
-              email: user.email,
-              name: user.name,
-              variant: user.variant,
-              discountCode: user.discount_code,
-              createdAt: user.created_at,
-            },
-          },
-          200,
-          env
-      );
-    }
-
-    // Scenario 2: Public counter endpoint
-    if (url.pathname.replace(/\/+$/, '') === '/api/waitlist/count') {
-      if (env.WAITLIST_GET_LIMITER) {
-        const { success } = await env.WAITLIST_GET_LIMITER.limit({
-          key: `get-count:${clientIp}`,
-        });
-        if (!success) {
-          return errorResponse(
-              'Příliš mnoho požadavků. Zkuste to prosím znovu za chvíli.',
-              429,
-              null,
-              env,
-              { 'Retry-After': '60' }
-          );
-        }
-      }
-
-      const countResult = await env.DB.prepare(
-          `SELECT COUNT(*) AS total FROM waitlist_signups`
-      ).first<{ total: number }>();
-      const total = countResult?.total ?? 0;
-
-      return jsonResponse(
-          {
-            success: true,
-            count: total,
-            remaining: Math.max(0, 75 - total),
-          },
-          200,
-          env,
-          { 'Cache-Control': 'public, max-age=10, s-maxage=15, stale-while-revalidate=30' }
-      );
-    }
-
-    // Scenario 3: Public queue & countdown statistics
-    if (env.WAITLIST_GET_LIMITER) {
-      const { success } = await env.WAITLIST_GET_LIMITER.limit({
-        key: `get-stats:${clientIp}`,
-      });
-      if (!success) {
+    const allowed = await checkRateLimit(env.WAITLIST_GET_LIMITER, `get:${clientIp}`, 30, 60);
+    if (!allowed) {
         return errorResponse(
             'Příliš mnoho požadavků. Zkuste to prosím znovu za chvíli.',
             429,
@@ -279,240 +379,180 @@ export async function onRequestGet(context: { request: Request; env: Env }): Pro
             env,
             { 'Retry-After': '60' }
         );
-      }
     }
 
-    const countResult = await env.DB.prepare(
-        `SELECT COUNT(*) AS total FROM waitlist_signups`
-    ).first<{ total: number }>();
-
-    const totalSignups = countResult?.total ?? 0;
-
-    return jsonResponse(
-        {
-          success: true,
-          stats: {
-            totalSignups,
-            dropDate: '2025-04-15',
-            discountCode: env.DEFAULT_DISCOUNT_CODE || 'DROP20',
-            dropStatus: 'queue_active',
-          },
-        },
-        200,
-        env,
-        // Cache public stats at Cloudflare Edge for 15s to prevent D1 COUNT(*) floods on traffic spikes
-        { 'Cache-Control': 'public, max-age=15, s-maxage=15' }
-    );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Internal server error';
-    return errorResponse(message, 500, null, env);
-  }
-}
-
-/**
- * Handle POST Requests
- * Creates a new waitlist signup with genuine sequential storage, transparent discount code,
- * and zero deceptive queue inflation.
- */
-export async function onRequestPost(context: { request: Request; env: Env }): Promise<Response> {
-  const { request, env } = context;
-
-  if (!env.DB) {
-    return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
-  }
-
-  // 0. Edge Rate Limit Check (Executes in-memory BEFORE parsing body or touching D1)
-  const clientIp = getClientIp(request);
-  if (env.WAITLIST_POST_LIMITER) {
-    const { success } = await env.WAITLIST_POST_LIMITER.limit({
-      key: `post-waitlist:${clientIp}`,
-    });
-    if (!success) {
-      return errorResponse(
-          'Příliš mnoho pokusů o registraci. Zkuste to prosím znovu za minutu.',
-          429,
-          null,
-          env,
-          { 'Retry-After': '60' }
-      );
-    }
-  }
-
-  // 1. Parse JSON Request Body
-  let body: WaitlistRequestBody;
-  try {
-    const rawBody = await request.text();
-    if (!rawBody || rawBody.trim() === '') {
-      return errorResponse('Request body is empty. Expected JSON payload.', 400, null, env);
-    }
-    body = JSON.parse(rawBody);
-  } catch {
-    return errorResponse('Invalid JSON payload in request body', 400, null, env);
-  }
-
-  // 2. Validate & Sanitize Input
-  const email = sanitizeEmail(body.email);
-  if (!email) {
-    return errorResponse('A valid email address is required', 400, { field: 'email' }, env);
-  }
-
-  const name = sanitizeText(body.name, 100);
-  const phone = sanitizeText(body.phone, 30);
-  const variant = sanitizeVariant(body.variant);
-  const discountCode = sanitizeText(body.discount_code, 20) || env.DEFAULT_DISCOUNT_CODE || 'DROP20';
-  const source = sanitizeText(body.source, 50) || 'hero';
-
-  // Extract Geographic metadata from Cloudflare Headers
-  const ipCountry =
-      request.headers.get('cf-ipcountry') ||
-      request.headers.get('CF-IPCountry') ||
-      null;
-
-  try {
-    // 3. Graceful Duplicate Handling: Check if email already registered
-    const existing = await env.DB.prepare(
-        `SELECT id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at
-         FROM waitlist_signups
-         WHERE email = ? COLLATE NOCASE`
-    )
-        .bind(email)
-        .first<WaitlistRecord>();
-
-    if (existing) {
-      if ((!existing.name && name) || (!existing.phone && phone)) {
-        await env.DB.prepare(
-            `UPDATE waitlist_signups
-             SET name = COALESCE(?, name),
-                 phone = COALESCE(?, phone),
-                 variant = COALESCE(?, variant)
-             WHERE id = ?`
-        )
-            .bind(name, phone, variant, existing.id)
-            .run();
-      }
-
-      return jsonResponse(
-          {
-            success: true,
-            discount_code: existing.discount_code || 'DROP20',
-            message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
-            alreadyRegistered: true,
-            data: {
-              id: existing.id,
-              email: existing.email,
-              name: name || existing.name,
-              phone: phone || existing.phone,
-              variant: variant || existing.variant,
-              discountCode: existing.discount_code,
-              createdAt: existing.created_at,
-            },
-          },
-          200,
-          env
-      );
-    }
-
-    // 4. Atomic Insert + Genuine Sequential Signup Order in a SINGLE D1 query
-    // Eliminates the separate SELECT COUNT(*) round-trip and prevents duplicate vip_numbers on concurrent requests
-    const insertStmt = env.DB.prepare(
-        `INSERT INTO waitlist_signups
-         (email, name, phone, variant, discount_code, vip_number, source, ip_country)
-         VALUES (
-                  ?, ?, ?, ?, ?,
-                  (SELECT COUNT(*) + 1 FROM waitlist_signups),
-                  ?, ?
-                )
-           RETURNING id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at`
-    ).bind(
-        email,
-        name,
-        phone,
-        variant,
-        discountCode,
-        source,
-        ipCountry
-    );
-
-    let insertedRecord: WaitlistRecord | null = null;
     try {
-      insertedRecord = await insertStmt.first<WaitlistRecord>();
-    } catch (dbErr: unknown) {
-      // Race condition check: If another concurrent request inserted the same email
-      const dbErrMsg = dbErr instanceof Error ? dbErr.message : String(dbErr);
-      if (dbErrMsg.includes('UNIQUE constraint failed')) {
-        const raceExisting = await env.DB.prepare(
-            `SELECT id, email, name, variant, discount_code, vip_number, created_at
-             FROM waitlist_signups
-             WHERE email = ? COLLATE NOCASE`
-        )
-            .bind(email)
-            .first<WaitlistRecord>();
+        const url = new URL(request.url);
+        const cleanPath = url.pathname.replace(/\/+$/, '');
+        const total = await getTotalSignupsCached(env, ctx);
+        const remaining = Math.max(0, DROP_CAPACITY - total);
 
-        if (raceExisting) {
-          return jsonResponse(
-              {
-                success: true,
-                discount_code: raceExisting.discount_code || 'DROP20',
-                message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
-                alreadyRegistered: true,
-                data: {
-                  id: raceExisting.id,
-                  email: raceExisting.email,
-                  name: raceExisting.name,
-                  variant: raceExisting.variant,
-                  discountCode: raceExisting.discount_code,
-                  createdAt: raceExisting.created_at,
+        if (cleanPath === '/api/waitlist/count') {
+            return jsonResponse(
+                {
+                    success: true,
+                    count: total,
+                    remaining,
                 },
-              },
-              200,
-              env
-          );
+                200,
+                env,
+                { 'Cache-Control': 'public, max-age=10, s-maxage=15, stale-while-revalidate=30' }
+            );
         }
-      }
-      throw dbErr;
+
+        return jsonResponse(
+            {
+                success: true,
+                stats: {
+                    totalSignups: total,
+                    remainingSignups: remaining,
+                    dropDate: '2026-11-15',
+                    discountCode: env.DEFAULT_DISCOUNT_CODE || 'DROP20',
+                    dropStatus: remaining > 0 ? 'queue_active' : 'drop_full',
+                },
+            },
+            200,
+            env,
+            { 'Cache-Control': 'public, max-age=10, s-maxage=15, stale-while-revalidate=30' }
+        );
+    } catch (err: unknown) {
+        console.error('[Waitlist GET Error]:', err);
+        return errorResponse('Internal server error', 500, null, env);
     }
-
-    const finalCreatedAt = insertedRecord?.created_at ?? new Date().toISOString();
-
-    return jsonResponse(
-        {
-          success: true,
-          discount_code: discountCode,
-          message: 'Úspěšně zařazeno na waitlist',
-          alreadyRegistered: false,
-          data: {
-            id: insertedRecord?.id,
-            email,
-            name,
-            variant,
-            vip_number: insertedRecord?.vip_number ?? 1,
-            discountCode,
-            source,
-            ipCountry,
-            createdAt: finalCreatedAt,
-          },
-        },
-        201,
-        env
-    );
-  } catch (err: unknown) {
-    const errorDetails = err instanceof Error ? err.message : 'Database error occurred';
-    return errorResponse('Failed to register for waitlist', 500, errorDetails, env);
-  }
 }
 
-/**
- * Universal router for environments where `onRequest` is invoked directly
- */
-export async function onRequest(context: { request: Request; env: Env }): Promise<Response> {
-  const method = context.request.method.toUpperCase();
-  if (method === 'OPTIONS') return onRequestOptions(context);
-  if (method === 'GET') return onRequestGet(context);
-  if (method === 'POST') return onRequestPost(context);
+export async function onRequestPost(context: {
+    request: Request;
+    env: Env;
+    ctx?: ExecutionContext;
+}): Promise<Response> {
+    const { request, env, ctx } = context;
 
-  return errorResponse(`Method ${method} Not Allowed`, 405, null, context.env);
+    if (!env.DB) {
+        return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
+    }
+
+    // 1. Rate Limit Check BEFORE parsing JSON or touching D1
+    const clientIp = getClientIp(request);
+    const allowed = await checkRateLimit(env.WAITLIST_POST_LIMITER, `post:${clientIp}`, 5, 60);
+    if (!allowed) {
+        return errorResponse(
+            'Příliš mnoho pokusů o registraci. Zkuste to prosím znovu za minutu.',
+            429,
+            null,
+            env,
+            { 'Retry-After': '60' }
+        );
+    }
+
+    // 2. Parse & Validate Body
+    let body: WaitlistRequestBody;
+    try {
+        const rawBody = await request.text();
+        if (!rawBody || rawBody.trim() === '') {
+            return errorResponse('Request body is empty. Expected JSON payload.', 400, null, env);
+        }
+        if (rawBody.length > 4096) {
+            return errorResponse('Payload too large.', 413, null, env);
+        }
+        body = JSON.parse(rawBody);
+    } catch {
+        return errorResponse('Invalid JSON payload in request body', 400, null, env);
+    }
+
+    const email = sanitizeEmail(body.email);
+    if (!email) {
+        return errorResponse('A valid email address is required', 400, { field: 'email' }, env);
+    }
+
+    const name = sanitizeText(body.name, 100);
+    const phone = sanitizeText(body.phone, 30);
+    const variant = sanitizeVariant(body.variant);
+    const discountCode = env.DEFAULT_DISCOUNT_CODE || 'DROP20';
+    const source = sanitizeText(body.source, 50) || 'modal';
+    const ipCountry =
+        request.headers.get('cf-ipcountry') || request.headers.get('CF-IPCountry') || null;
+    const nowIso = new Date().toISOString();
+
+    try {
+        await ensureSchema(env.DB);
+
+        // 3. Single-Query Atomic Upsert (1 D1 roundtrip total!)
+        // - Uses `idx_waitlist_email` for O(1) conflict detection
+        // - Uses `idx_waitlist_vip_number_desc` for O(1) next vip_number assignment
+        // - Never overwrites an existing user's name or phone once set (`COALESCE(waitlist_signups.name, excluded.name)`)
+        // - Compares `created_at` against `nowIso` to know if this row was just inserted or already existed
+        const record = await env.DB.prepare(
+            `INSERT INTO waitlist_signups (
+                email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at
+            )
+             VALUES (
+                        ?1, ?2, ?3, ?4, ?5,
+                        (SELECT COALESCE(MAX(vip_number), 0) + 1 FROM waitlist_signups),
+                        ?6, ?7, ?8
+                    )
+                 ON CONFLICT(email) DO UPDATE SET
+                name = COALESCE(waitlist_signups.name, excluded.name),
+                                           phone = COALESCE(waitlist_signups.phone, excluded.phone),
+                                           variant = COALESCE(excluded.variant, waitlist_signups.variant)
+                                           RETURNING
+                                           id,
+                                           vip_number,
+                                           variant,
+                                           discount_code,
+                                           created_at,
+                                           (SELECT COALESCE(MAX(vip_number), 0) FROM waitlist_signups) AS max_vip`
+        )
+            .bind(email, name, phone, variant, discountCode, source, ipCountry, nowIso)
+            .first<UpsertRow>();
+
+        if (!record) {
+            throw new Error('D1 Upsert returned empty result');
+        }
+
+        const isNewSignup = record.created_at === nowIso;
+
+        // Update Edge & Isolate Cache with the exact current max vip_number
+        await setEdgeCountCache(record.max_vip || record.vip_number, ctx);
+
+        return jsonResponse(
+            {
+                success: true,
+                discount_code: record.discount_code || discountCode,
+                message: isNewSignup
+                    ? 'Úspěšně zařazeno na waitlist'
+                    : 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
+                alreadyRegistered: !isNewSignup,
+                data: {
+                    vip_number: record.vip_number,
+                    variant: record.variant,
+                    discountCode: record.discount_code || discountCode,
+                    createdAt: record.created_at,
+                },
+            },
+            isNewSignup ? 201 : 200,
+            env
+        );
+    } catch (err: unknown) {
+        console.error('[Waitlist POST Error]:', err);
+        return errorResponse('Internal server error. Please try again later.', 500, null, env);
+    }
+}
+
+export async function onRequest(context: {
+    request: Request;
+    env: Env;
+    ctx?: ExecutionContext;
+}): Promise<Response> {
+    const method = context.request.method.toUpperCase();
+    if (method === 'OPTIONS') return onRequestOptions(context);
+    if (method === 'GET') return onRequestGet(context);
+    if (method === 'POST') return onRequestPost(context);
+
+    return errorResponse(`Method ${method} Not Allowed`, 405, null, context.env);
 }
 
 export default {
-  fetch: (request: Request, env: Env) => onRequest({ request, env }),
+    fetch: (request: Request, env: Env, ctx?: ExecutionContext) =>
+        onRequest({ request, env, ctx }),
 };
