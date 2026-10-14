@@ -45,8 +45,19 @@ JSON POSTs require an approved `Origin`, a valid email, and
 `cf-turnstile-response`. Siteverify must return success, `waitlist_signup` action,
 and an approved hostname before database writes. Oversized bodies are rejected.
 Expired/replayed tokens require fresh verification; the modal resets after every
-submission attempt. Production missing/failing rate-limit or Turnstile bindings
-fail closed. There is no public send or resend route.
+submission attempt. Production and Preview missing/failing rate-limit bindings
+fail closed. Production missing/failing Turnstile bindings fail closed. There is
+no public send or resend route.
+
+Rate limits use one SQLite-backed Durable Object per IP and operation: GET stats
+and widget configuration share 30 requests per 60 seconds; POST allows five.
+Counters survive Worker isolate changes and runtime restarts. A storage
+transaction prevents concurrent requests from exceeding the budget, and alarms
+clear expired windows. Remote keys use only Cloudflare's `CF-Connecting-IP`.
+Native rate-limit bindings remain an additional guard. API responses use
+`Cache-Control: no-store`; internal count caching still saves D1 reads.
+`runtime.js` exports the Worker and limiter; `exports.WaitlistRateLimiter` declares
+the SQLite namespace without D1 migrations. Preview namespaces are isolated.
 
 | Setting | Production |
 | --- | --- |
@@ -55,6 +66,7 @@ fail closed. There is no public send or resend route.
 | `TURNSTILE_SITEKEY` | Managed widget's public sitekey; exposed by `/api/waitlist/config` |
 | `TURNSTILE_SECRET` | Worker secret; never in config, frontend, commands or logs |
 | `WAITLIST_POST_LIMITER` / `WAITLIST_GET_LIMITER` | Existing native production bindings |
+| `WAITLIST_RATE_LIMITER` | Shared Durable Object budget, required in production and Preview |
 | `ALLOWED_ORIGINS` | Comma-separated exact HTTPS origins; no wildcard |
 | `TURNSTILE_HOSTNAMES` | Comma-separated exact hostname allowlist |
 | `CONFIRMATION_SENDING_ENABLED` | Shipped `false`; set `true` after delivery gates pass |

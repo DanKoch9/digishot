@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:css": "vite build",
     "preview": "npm run dev",
-    "test": "node --test --test-isolation=none tests/frontend.test.mjs tests/confirmations.test.mjs tests/waitlist.test.mjs && python3 -m unittest discover -s tests -p 'test_confirmation_schema.py'"
+    "test": "node --test --test-isolation=none tests/frontend.test.mjs tests/confirmations.test.mjs tests/waitlist.test.mjs && node --test tests/rate-limiter.test.mjs && python3 -m unittest discover -s tests -p 'test_confirmation_schema.py'"
   },
   "private": true,
   "devDependencies": {

@@ -6,6 +6,7 @@ import test from 'node:test';
 import worker from '../worker.ts';
 import { onRequest } from '../functions/api/waitlist.ts';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
+import { getClientIp } from '../functions/lib/security.ts';
 
 let nextIp = 0;
 function request(body = {}, options = {}) {
@@ -24,11 +25,13 @@ function request(body = {}, options = {}) {
 }
 
 const limiter = { limit: async () => ({ success: true }) };
+const sharedLimiter = { getByName: () => ({ limit: async () => ({ success: true }) }) };
 function environment(DB, overrides = {}) {
     return {
         DB, ENVIRONMENT: 'production', TURNSTILE_SECRET: 'test-fixture-production-secret',
         TURNSTILE_SITEKEY: 'test-fixture-public-sitekey', WAITLIST_POST_LIMITER: limiter,
-        WAITLIST_GET_LIMITER: limiter, CONFIRMATION_SENDING_ENABLED: 'false', ...overrides,
+        WAITLIST_GET_LIMITER: limiter, WAITLIST_RATE_LIMITER: sharedLimiter,
+        CONFIRMATION_SENDING_ENABLED: 'false', ...overrides,
     };
 }
 
@@ -52,6 +55,34 @@ function counts(sqlite) {
         sqlite.prepare('SELECT COUNT(*) AS total FROM waitlist_confirmation_outbox').get().total,
     ];
 }
+
+test('GET and config share an uncached budget; missing or broken remote counters fail closed before D1', async t => {
+    const DB = { prepare: () => assert.fail('Rejected requests must not read D1'), batch: () => assert.fail('Rejected requests must not bootstrap D1') };
+    const keys = [];
+    const env = environment(DB, {
+        WAITLIST_RATE_LIMITER: { getByName: key => { keys.push(key); return { limit: async max => { assert.equal(max, 30); return { success: false }; } }; } },
+    });
+    for (const path of ['/api/waitlist', '/api/waitlist/config']) {
+        const response = await worker.fetch(request({}, { method: 'GET', url: 'https://dev.trydigishot.com' + path, headers: { 'cf-connecting-ip': '192.0.2.240' } }), env, {});
+        assert.equal(response.status, 429);
+        assert.equal(response.headers.get('Retry-After'), '60');
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    }
+    assert.deepEqual(keys, ['get:192.0.2.240', 'get:192.0.2.240']);
+    for (const ENVIRONMENT of ['production', 'preview', undefined]) {
+        for (const WAITLIST_RATE_LIMITER of [undefined, { getByName: () => { throw new Error('offline'); } }, { getByName: () => ({ limit: async () => ({}) }) }]) {
+            const response = await worker.fetch(request({}, { method: 'GET' }), environment(DB, { ENVIRONMENT, WAITLIST_RATE_LIMITER }), {});
+            assert.equal(response.status, 503);
+            assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        }
+    }
+});
+
+test('preview clients cannot rotate their budget with spoofed proxy headers', () => {
+    const req = new Request('https://dev.trydigishot.com/api/waitlist', { headers: { 'x-real-ip': 'attacker-chosen', 'x-forwarded-for': 'another-key' } });
+    assert.equal(getClientIp(req, { ENVIRONMENT: 'preview' }), 'unknown');
+    assert.equal(getClientIp(req, { ENVIRONMENT: 'production' }), 'unknown');
+});
 
 test('simultaneous same-email signups with identical timestamps insert one signup/job and return new/duplicate', async t => {
     const file = join(mkdtempSync(join(tmpdir(), 'digishot-signups-')), 'db.sqlite');

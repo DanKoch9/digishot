@@ -4,7 +4,7 @@ import {
   type ExecutionContext,
 } from './functions/api/waitlist.ts';
 import { processDueConfirmations } from './functions/lib/confirmations.ts';
-import { checkNativeRateLimit, corsHeaders, isProduction } from './functions/lib/security.ts';
+import { checkNativeRateLimit, corsHeaders, getClientIp, isProduction } from './functions/lib/security.ts';
 
 export type { Env };
 
@@ -41,8 +41,12 @@ export default {
     if (path === '/api/waitlist/config' && method === 'GET') {
       try {
         const allowed = await checkNativeRateLimit(env.WAITLIST_GET_LIMITER,
-            `config:${request.headers.get('cf-connecting-ip') || 'unknown'}`, env);
-        if (!allowed) return jsonResponse({ success: false, error: 'Too many requests' }, 429, env, request);
+            `get:${getClientIp(request, env)}`, env);
+        if (!allowed) {
+          const response = jsonResponse({ success: false, error: 'Too many requests' }, 429, env, request);
+          response.headers.set('Retry-After', '60');
+          return response;
+        }
       } catch {
         return jsonResponse({ success: false, error: 'Verification is temporarily unavailable' }, 503, env, request);
       }

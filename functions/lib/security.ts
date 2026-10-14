@@ -6,6 +6,11 @@ export interface SecurityEnv {
     TURNSTILE_HOSTNAMES?: string;
     TURNSTILE_SECRET?: string;
     TURNSTILE_SITEKEY?: string;
+    WAITLIST_RATE_LIMITER?: {
+        getByName(name: string): {
+            limit(maxRequests: number): Promise<{ success: boolean }>;
+        };
+    };
 }
 
 const PRODUCTION_ORIGINS = ['https://trydigishot.com', 'https://www.trydigishot.com'];
@@ -54,8 +59,20 @@ export function corsHeaders(request: Request, env: SecurityEnv): Record<string, 
 export class SecurityUnavailableError extends Error {}
 
 export async function checkNativeRateLimit(binding: RateLimitBinding | undefined, key: string, env: SecurityEnv): Promise<boolean> {
+    // Native counters are permissive; a Durable Object enforces the shared budget.
+    if (env.WAITLIST_RATE_LIMITER) {
+        try {
+            const result = await env.WAITLIST_RATE_LIMITER.getByName(key).limit(key.startsWith('post:') ? 5 : 30);
+            if (typeof result?.success !== 'boolean') throw new SecurityUnavailableError('RATE_LIMIT_UNAVAILABLE');
+            if (!result.success) return false;
+        } catch {
+            throw new SecurityUnavailableError('RATE_LIMIT_UNAVAILABLE');
+        }
+    } else if (env.ENVIRONMENT !== 'local') {
+        throw new SecurityUnavailableError('RATE_LIMIT_UNAVAILABLE');
+    }
     if (!binding || typeof binding.limit !== 'function') {
-        if (isProduction(env)) throw new SecurityUnavailableError('RATE_LIMIT_UNAVAILABLE');
+        if (env.ENVIRONMENT !== 'local') throw new SecurityUnavailableError('RATE_LIMIT_UNAVAILABLE');
         return true;
     }
     try {
@@ -66,6 +83,12 @@ export async function checkNativeRateLimit(binding: RateLimitBinding | undefined
         // A configured but broken limiter fails closed in every environment.
         throw new SecurityUnavailableError('RATE_LIMIT_UNAVAILABLE');
     }
+}
+
+export function getClientIp(request: Request, env: SecurityEnv): string {
+    if (env.ENVIRONMENT !== 'local') return request.headers.get('cf-connecting-ip') || 'unknown';
+    return request.headers.get('cf-connecting-ip') || request.headers.get('x-real-ip')
+        || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
 }
 
 export type TurnstileResult =
