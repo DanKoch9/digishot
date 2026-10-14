@@ -1,0 +1,9 @@
+# Remote dev D1 migration commands only. The dev branch deploys with wrangler.toml.
+name = "digishot-dev-migrations"
+compatibility_date = "2025-02-04"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "digishot-dev"
+database_id = "4f2f8a9b-d8ef-4dc6-9a54-1ca182e0dc2a"
+migrations_dir = "migrations"
