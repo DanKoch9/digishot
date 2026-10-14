@@ -232,7 +232,41 @@ export async function onRequestGet(context: { request: Request; env: Env }): Pro
       );
     }
 
-    // Scenario 2: Public queue & countdown statistics
+    // Scenario 2: Public counter endpoint
+    if (url.pathname.replace(/\/+$/, '') === '/api/waitlist/count') {
+      if (env.WAITLIST_GET_LIMITER) {
+        const { success } = await env.WAITLIST_GET_LIMITER.limit({
+          key: `get-count:${clientIp}`,
+        });
+        if (!success) {
+          return errorResponse(
+              'Příliš mnoho požadavků. Zkuste to prosím znovu za chvíli.',
+              429,
+              null,
+              env,
+              { 'Retry-After': '60' }
+          );
+        }
+      }
+
+      const countResult = await env.DB.prepare(
+          `SELECT COUNT(*) AS total FROM waitlist_signups`
+      ).first<{ total: number }>();
+      const total = countResult?.total ?? 0;
+
+      return jsonResponse(
+          {
+            success: true,
+            count: total,
+            remaining: Math.max(0, 75 - total),
+          },
+          200,
+          env,
+          { 'Cache-Control': 'public, max-age=10, s-maxage=15, stale-while-revalidate=30' }
+      );
+    }
+
+    // Scenario 3: Public queue & countdown statistics
     if (env.WAITLIST_GET_LIMITER) {
       const { success } = await env.WAITLIST_GET_LIMITER.limit({
         key: `get-stats:${clientIp}`,

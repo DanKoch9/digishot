@@ -1,3 +1,5 @@
+import { onRequest as handleWaitlistRequest } from './functions/api/waitlist';
+
 /**
  * DigiShot Standalone Cloudflare Worker
  * File: worker.ts
@@ -21,6 +23,8 @@ export interface Env {
   ASSETS: Fetcher;
   DEFAULT_DISCOUNT_CODE?: string;
   CORS_ALLOW_ORIGIN?: string;
+  WAITLIST_POST_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  WAITLIST_GET_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
 export interface WaitlistRecord {
@@ -343,21 +347,8 @@ export default {
       }
 
       try {
-        if (path === '/api/waitlist') {
-          if (method === 'POST') {
-            return await handleWaitlistSignup(request, env);
-          }
-          if (method === 'GET') {
-            return await handleWaitlistGet(request, env);
-          }
-          return errorResponse(`Method ${method} Not Allowed`, 405, null, env);
-        }
-
-        if (path === '/api/waitlist/count') {
-          if (method === 'GET') {
-            return await handleWaitlistCount(env);
-          }
-          return errorResponse(`Method ${method} Not Allowed`, 405, null, env);
+        if (path === '/api/waitlist' || path === '/api/waitlist/count') {
+          return await handleWaitlistRequest({ request, env });
         }
 
         return errorResponse(`Route not found: ${path}`, 404, null, env);
