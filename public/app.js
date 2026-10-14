@@ -327,11 +327,11 @@
 
   async function loadInitialCount() {
     try {
-      const res = await fetch('/api/waitlist/count');
+      const res = await fetch('/api/waitlist');
       if (res.ok) {
         const data = await res.json();
-        if (typeof data.count === 'number') {
-          numberOfSignups = data.count;
+        if (typeof data.stats?.totalSignups === 'number') {
+          numberOfSignups = data.stats.totalSignups;
           setStoredItem(STORAGE_KEY_COUNT, numberOfSignups.toString());
         }
       }
@@ -555,12 +555,6 @@
         dot.className = 'mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-transparent opacity-60';
       }
     });
-
-    // 7. Update confirmed name displays
-    const heroConf = document.getElementById('hero-success-edition-name');
-    if (heroConf) heroConf.innerText = v.name;
-    const modalConf = document.getElementById('modal-confirmed-variant');
-    if (modalConf) modalConf.innerText = v.name;
   }
 
   function updatePricing() {
@@ -702,6 +696,10 @@
     if (gHead) gHead.innerText = t.galleryHeading;
     const gSub = document.getElementById('gallery-subheading');
     if (gSub) gSub.innerText = t.gallerySubheading;
+    document.querySelectorAll('.gallery-card').forEach(card => {
+      const title = card.getAttribute('data-title');
+      card.setAttribute('aria-label', lang === 'en' ? `Open photo ${title}` : `Otevřít fotku ${title}`);
+    });
 
     // Footer
     const fTag = document.getElementById('footer-tagline');
@@ -1007,16 +1005,69 @@
     const lightboxTimestamp = document.getElementById('lightbox-timestamp');
     const lightboxTitle = document.getElementById('lightbox-title');
 
+    let activeDialog = null;
+    let dialogOpener = null;
+    let inertBackground = [];
+    const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    function getDialogFocusables(dialog) {
+      return Array.from(dialog.querySelectorAll(focusableSelector)).filter(el =>
+        el.tabIndex >= 0 && el.getClientRects().length > 0 && !el.closest('[inert]')
+      );
+    }
+
     function updateBodyScroll() {
       const isWaitlistOpen = waitlistModal && !waitlistModal.classList.contains('hidden');
       const isLightboxOpen = lightboxModal && !lightboxModal.classList.contains('hidden');
       document.body.classList.toggle('overflow-hidden', Boolean(isWaitlistOpen || isLightboxOpen));
     }
 
-    function openModal(prefillEmail) {
+    function showDialog(dialog, initialFocus, opener) {
+      if (activeDialog === dialog) return;
+      if (activeDialog) hideDialog(activeDialog, false);
+
+      dialogOpener = opener || document.activeElement;
+      activeDialog = dialog;
+      dialog.classList.remove('hidden');
+      inertBackground = Array.from(document.body.children)
+        .filter(el => el !== dialog)
+        .map(el => {
+          const wasInert = el.inert;
+          el.inert = true;
+          return { el, wasInert };
+        });
+      updateBodyScroll();
+
+      const target = initialFocus && initialFocus.getClientRects().length > 0
+        ? initialFocus
+        : (getDialogFocusables(dialog)[0] || dialog);
+      target.focus({ preventScroll: true });
+    }
+
+    function hideDialog(dialog, restoreFocus = true) {
+      if (activeDialog !== dialog) return;
+
+      dialog.classList.add('hidden');
+      inertBackground.forEach(({ el, wasInert }) => { el.inert = wasInert; });
+      inertBackground = [];
+      activeDialog = null;
+      updateBodyScroll();
+
+      const opener = dialogOpener;
+      dialogOpener = null;
+      if (restoreFocus) {
+        const target = opener && opener.isConnected && opener.getClientRects().length > 0
+          ? opener
+          : document.querySelector('.open-waitlist-modal-btn');
+        if (target) target.focus({ preventScroll: true });
+      }
+    }
+
+    function openModal(prefillEmail, opener) {
       sound.playClick();
       if (waitlistModal) {
         const pass = getUserVipPass();
+        let initialFocus = modalSuccessCloseBtn;
         if (pass) {
           applyUserVipPass(pass);
           if (modalForm) modalForm.classList.add('hidden');
@@ -1036,33 +1087,23 @@
           if (modalForm) modalForm.classList.remove('hidden');
           if (modalSuccess) modalSuccess.classList.add('hidden');
           updateVariant(selectedVariant);
-
-          setTimeout(() => {
-            const mName = document.getElementById('modal-name-input');
-            if (mName && !mName.value) {
-              mName.focus();
-            } else if (mEmail && !mEmail.value) {
-              mEmail.focus();
-            }
-          }, 60);
+          const mName = document.getElementById('modal-name-input');
+          initialFocus = mName && !mName.value ? mName : mEmail;
         }
-        waitlistModal.classList.remove('hidden');
-        updateBodyScroll();
+        showDialog(waitlistModal, initialFocus, opener);
       }
     }
 
     function closeModal() {
       sound.playClick();
       if (waitlistModal) {
-        waitlistModal.classList.add('hidden');
-        updateBodyScroll();
+        hideDialog(waitlistModal);
       }
     }
 
     function closeLightbox() {
       if (lightboxModal) {
-        lightboxModal.classList.add('hidden');
-        updateBodyScroll();
+        hideDialog(lightboxModal);
       }
     }
 
@@ -1075,7 +1116,7 @@
         e.preventDefault();
         const hEmail = document.getElementById('hero-email-input');
         const emailVal = hEmail ? hEmail.value.trim() : '';
-        openModal(emailVal);
+        openModal(emailVal, e.submitter || hEmail || heroSubmitBtn);
       });
     }
     if (heroSubmitBtn) {
@@ -1083,7 +1124,7 @@
         e.preventDefault();
         const hEmail = document.getElementById('hero-email-input');
         const emailVal = hEmail ? hEmail.value.trim() : '';
-        openModal(emailVal);
+        openModal(emailVal, this);
       });
     }
 
@@ -1120,7 +1161,7 @@
     });
 
     document.querySelectorAll('.open-waitlist-modal-btn').forEach(btn => {
-      btn.addEventListener('click', () => openModal());
+      btn.addEventListener('click', () => openModal(undefined, btn));
     });
     if (modalCloseBtn) modalCloseBtn.addEventListener('click', closeModal);
     if (modalSuccessCloseBtn) modalSuccessCloseBtn.addEventListener('click', closeModal);
@@ -1216,6 +1257,9 @@
 
         if (subBtn) subBtn.disabled = false;
         if (subText) subText.innerText = I18N[currentLang]?.modalSubmitBtn || (currentLang === 'en' ? 'Get Priority Drop Access (-20% OFF)' : 'Získat přednostní přístup k dropu (sleva -20 %)');
+        if (activeDialog === waitlistModal && modalSuccessCloseBtn) {
+          modalSuccessCloseBtn.focus({ preventScroll: true });
+        }
         sound.playShutter();
         fireConfetti();
       });
@@ -1234,8 +1278,7 @@
         if (lightboxTitle) lightboxTitle.innerText = title;
 
         if (lightboxModal) {
-          lightboxModal.classList.remove('hidden');
-          updateBodyScroll();
+          showDialog(lightboxModal, lightboxCloseBtn, this);
         }
       });
     });
@@ -1251,14 +1294,32 @@
       });
     }
 
-    // Escape Key Listener (closes modals and language dropdown)
+    // Keep keyboard focus inside an open dialog and restore it when closing.
+    document.addEventListener('focusin', function(e) {
+      if (activeDialog && !activeDialog.contains(e.target)) {
+        const target = getDialogFocusables(activeDialog)[0] || activeDialog;
+        target.focus({ preventScroll: true });
+      }
+    });
+
     document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') {
-        if (waitlistModal && !waitlistModal.classList.contains('hidden')) {
-          closeModal();
+      if (activeDialog && e.key === 'Tab') {
+        const focusables = getDialogFocusables(activeDialog);
+        const first = focusables[0] || activeDialog;
+        const last = focusables[focusables.length - 1] || activeDialog;
+        const focused = document.activeElement;
+        if (!focusables.includes(focused) || (e.shiftKey ? focused === first : focused === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus({ preventScroll: true });
         }
-        if (lightboxModal && !lightboxModal.classList.contains('hidden')) {
-          closeLightbox();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (activeDialog) {
+          e.preventDefault();
+          if (activeDialog === waitlistModal) closeModal();
+          else closeLightbox();
         }
         if (langMenu && !langMenu.classList.contains('hidden')) {
           langMenu.classList.add('hidden');

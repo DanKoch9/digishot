@@ -62,7 +62,7 @@ export default {
 
     // 3. API Routes -> Routed exclusively through functions/api/waitlist.ts
     if (path.startsWith('/api/')) {
-      if (path === '/api/waitlist' || path === '/api/waitlist/count') {
+      if (path === '/api/waitlist') {
         return await handleWaitlistRequest({ request, env, ctx });
       }
       return jsonResponse({ success: false, error: `Route not found: ${path}` }, 404, env);

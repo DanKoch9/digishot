@@ -63,6 +63,7 @@ interface UpsertRow {
 }
 
 const DROP_CAPACITY = 75;
+const MAX_REQUEST_BODY_BYTES = 4096;
 const EDGE_CACHE_KEY = 'https://cache.digishot.internal/api/waitlist/total-count-v3';
 
 // =============================================================================
@@ -101,7 +102,7 @@ async function ensureSchema(db: D1Database): Promise<void> {
         schemaInitialized = true;
     } catch (err) {
         console.warn('[D1 Schema Auto-Init Notice]:', err);
-        schemaInitialized = true;
+        throw err;
     }
 }
 
@@ -213,6 +214,40 @@ function getClientIp(request: Request): string {
         request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
         '127.0.0.1'
     );
+}
+
+class PayloadTooLargeError extends Error {}
+
+async function readLimitedRequestBody(request: Request): Promise<string> {
+    const contentLength = request.headers.get('Content-Length');
+    if (contentLength && Number(contentLength) > MAX_REQUEST_BODY_BYTES) {
+        await request.body?.cancel().catch(() => {});
+        throw new PayloadTooLargeError('Payload too large.');
+    }
+
+    if (!request.body) return '';
+
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let bytesRead = 0;
+    let body = '';
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) return body + decoder.decode();
+
+            bytesRead += value.byteLength;
+            if (bytesRead > MAX_REQUEST_BODY_BYTES) {
+                await reader.cancel().catch(() => {});
+                throw new PayloadTooLargeError('Payload too large.');
+            }
+
+            body += decoder.decode(value, { stream: true });
+        }
+    } finally {
+        reader.releaseLock();
+    }
 }
 
 // =============================================================================
@@ -382,23 +417,8 @@ export async function onRequestGet(context: {
     }
 
     try {
-        const url = new URL(request.url);
-        const cleanPath = url.pathname.replace(/\/+$/, '');
         const total = await getTotalSignupsCached(env, ctx);
         const remaining = Math.max(0, DROP_CAPACITY - total);
-
-        if (cleanPath === '/api/waitlist/count') {
-            return jsonResponse(
-                {
-                    success: true,
-                    count: total,
-                    remaining,
-                },
-                200,
-                env,
-                { 'Cache-Control': 'public, max-age=10, s-maxage=15, stale-while-revalidate=30' }
-            );
-        }
 
         return jsonResponse(
             {
@@ -406,9 +426,6 @@ export async function onRequestGet(context: {
                 stats: {
                     totalSignups: total,
                     remainingSignups: remaining,
-                    dropDate: '2026-11-15',
-                    discountCode: env.DEFAULT_DISCOUNT_CODE || 'DROP20',
-                    dropStatus: remaining > 0 ? 'queue_active' : 'drop_full',
                 },
             },
             200,
@@ -448,16 +465,20 @@ export async function onRequestPost(context: {
     // 2. Parse & Validate Body
     let body: WaitlistRequestBody;
     try {
-        const rawBody = await request.text();
+        const rawBody = await readLimitedRequestBody(request);
         if (!rawBody || rawBody.trim() === '') {
             return errorResponse('Request body is empty. Expected JSON payload.', 400, null, env);
         }
-        if (rawBody.length > 4096) {
+        body = JSON.parse(rawBody);
+    } catch (err: unknown) {
+        if (err instanceof PayloadTooLargeError) {
             return errorResponse('Payload too large.', 413, null, env);
         }
-        body = JSON.parse(rawBody);
-    } catch {
         return errorResponse('Invalid JSON payload in request body', 400, null, env);
+    }
+
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+        return errorResponse('Request body must be a JSON object', 400, null, env);
     }
 
     const email = sanitizeEmail(body.email);
@@ -481,6 +502,7 @@ export async function onRequestPost(context: {
         // - Uses `idx_waitlist_email` for O(1) conflict detection
         // - Uses `idx_waitlist_vip_number_desc` for O(1) next vip_number assignment
         // - Never overwrites an existing user's name or phone once set (`COALESCE(waitlist_signups.name, excluded.name)`)
+        // - Keeps the originally registered variant on duplicate signups
         // - Compares `created_at` against `nowIso` to know if this row was just inserted or already existed
         const record = await env.DB.prepare(
             `INSERT INTO waitlist_signups (
@@ -493,8 +515,7 @@ export async function onRequestPost(context: {
                     )
                  ON CONFLICT(email) DO UPDATE SET
                 name = COALESCE(waitlist_signups.name, excluded.name),
-                                           phone = COALESCE(waitlist_signups.phone, excluded.phone),
-                                           variant = COALESCE(excluded.variant, waitlist_signups.variant)
+                                           phone = COALESCE(waitlist_signups.phone, excluded.phone)
                                            RETURNING
                                            id,
                                            vip_number,
