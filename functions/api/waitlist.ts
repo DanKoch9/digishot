@@ -7,6 +7,7 @@
  * - Genuine subscriber tracking based on verified database records
  * - Truthful and transparent discount code disclosure (DROP20)
  * - Fully aligned with EU Directive 2005/29/EC and EU DSA Article 25
+ * - Protected by Cloudflare Native Edge Rate Limiting (D1 Shield)
  *
  * Supported Methods:
  * - OPTIONS: CORS preflight
@@ -14,10 +15,17 @@
  * - POST: Submit waitlist registration with D1 persistence
  */
 
+export interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 export interface Env {
   DB: D1Database;
   DEFAULT_DISCOUNT_CODE?: string;
   CORS_ALLOW_ORIGIN?: string;
+  // Cloudflare Native Rate Limiting Bindings
+  WAITLIST_POST_LIMITER?: RateLimitBinding;
+  WAITLIST_GET_LIMITER?: RateLimitBinding;
 }
 
 export interface WaitlistRecord {
@@ -43,7 +51,7 @@ export interface WaitlistRequestBody {
 }
 
 // =============================================================================
-// Helper Functions: CORS & JSON Responses
+// Helper Functions: CORS, Rate Limiting & JSON Responses
 // =============================================================================
 
 function getCorsHeaders(env?: Env): HeadersInit {
@@ -55,25 +63,50 @@ function getCorsHeaders(env?: Env): HeadersInit {
   };
 }
 
-function jsonResponse(data: unknown, status = 200, env?: Env): Response {
+function jsonResponse(
+    data: unknown,
+    status = 200,
+    env?: Env,
+    extraHeaders?: Record<string, string>
+): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       ...getCorsHeaders(env),
+      ...(extraHeaders || {}),
     },
   });
 }
 
-function errorResponse(message: string, status = 400, details?: unknown, env?: Env): Response {
+function errorResponse(
+    message: string,
+    status = 400,
+    details?: unknown,
+    env?: Env,
+    extraHeaders?: Record<string, string>
+): Response {
   return jsonResponse(
-    {
-      success: false,
-      error: message,
-      ...(details ? { details } : {}),
-    },
-    status,
-    env
+      {
+        success: false,
+        error: message,
+        ...(details ? { details } : {}),
+      },
+      status,
+      env,
+      extraHeaders
+  );
+}
+
+/**
+ * Extracts the true client IP from Cloudflare headers (with local dev fallback)
+ */
+function getClientIp(request: Request): string {
+  return (
+      request.headers.get('cf-connecting-ip') ||
+      request.headers.get('CF-Connecting-IP') ||
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      '127.0.0.1'
   );
 }
 
@@ -82,7 +115,7 @@ function errorResponse(message: string, status = 400, details?: unknown, env?: E
 // =============================================================================
 
 const EMAIL_REGEX =
-  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+    /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 
 function sanitizeEmail(email: unknown): string | null {
   if (typeof email !== 'string') return null;
@@ -136,72 +169,105 @@ export async function onRequestGet(context: { request: Request; env: Env }): Pro
   try {
     const url = new URL(request.url);
     const emailParam = url.searchParams.get('email');
+    const clientIp = getClientIp(request);
 
-    // Scenario 1: Lookup specific email
+    // Scenario 1: Lookup specific email (Protected by strict rate limiter to prevent email enumeration)
     if (emailParam) {
+      if (env.WAITLIST_POST_LIMITER) {
+        const { success } = await env.WAITLIST_POST_LIMITER.limit({
+          key: `get-email:${clientIp}`,
+        });
+        if (!success) {
+          return errorResponse(
+              'Příliš mnoho požadavků. Zkuste to prosím znovu za minutu.',
+              429,
+              null,
+              env,
+              { 'Retry-After': '60' }
+          );
+        }
+      }
+
       const sanitized = sanitizeEmail(emailParam);
       if (!sanitized) {
         return errorResponse('Invalid email address format', 400, null, env);
       }
 
       const user = await env.DB.prepare(
-        `SELECT id, email, name, variant, discount_code, vip_number, created_at 
-         FROM waitlist_signups 
-         WHERE email = ? COLLATE NOCASE`
+          `SELECT id, email, name, variant, discount_code, vip_number, created_at
+           FROM waitlist_signups
+           WHERE email = ? COLLATE NOCASE`
       )
-        .bind(sanitized)
-        .first<WaitlistRecord>();
+          .bind(sanitized)
+          .first<WaitlistRecord>();
 
       if (!user) {
         return jsonResponse(
-          {
-            success: true,
-            registered: false,
-            message: 'Email nebyl nalezen na waitlistu',
-          },
-          200,
-          env
+            {
+              success: true,
+              registered: false,
+              message: 'Email nebyl nalezen na waitlistu',
+            },
+            200,
+            env
         );
       }
 
       return jsonResponse(
-        {
-          success: true,
-          registered: true,
-          discount_code: user.discount_code || 'DROP20',
-          message: 'Úspěšně zařazeno na waitlist',
-          data: {
-            email: user.email,
-            name: user.name,
-            variant: user.variant,
-            discountCode: user.discount_code,
-            createdAt: user.created_at,
+          {
+            success: true,
+            registered: true,
+            discount_code: user.discount_code || 'DROP20',
+            message: 'Úspěšně zařazeno na waitlist',
+            data: {
+              email: user.email,
+              name: user.name,
+              variant: user.variant,
+              discountCode: user.discount_code,
+              createdAt: user.created_at,
+            },
           },
-        },
-        200,
-        env
+          200,
+          env
       );
     }
 
-    // Scenario 2: Public queue & countdown statistics (honest, genuine counts)
+    // Scenario 2: Public queue & countdown statistics
+    if (env.WAITLIST_GET_LIMITER) {
+      const { success } = await env.WAITLIST_GET_LIMITER.limit({
+        key: `get-stats:${clientIp}`,
+      });
+      if (!success) {
+        return errorResponse(
+            'Příliš mnoho požadavků. Zkuste to prosím znovu za chvíli.',
+            429,
+            null,
+            env,
+            { 'Retry-After': '60' }
+        );
+      }
+    }
+
     const countResult = await env.DB.prepare(
-      `SELECT COUNT(*) AS total FROM waitlist_signups`
+        `SELECT COUNT(*) AS total FROM waitlist_signups`
     ).first<{ total: number }>();
 
     const totalSignups = countResult?.total ?? 0;
 
     return jsonResponse(
-      {
-        success: true,
-        stats: {
-          totalSignups,
-          dropDate: '2025-04-15',
-          discountCode: env.DEFAULT_DISCOUNT_CODE || 'DROP20',
-          dropStatus: 'queue_active',
+        {
+          success: true,
+          stats: {
+            totalSignups,
+            dropDate: '2025-04-15',
+            discountCode: env.DEFAULT_DISCOUNT_CODE || 'DROP20',
+            dropStatus: 'queue_active',
+          },
         },
-      },
-      200,
-      env
+        200,
+        env,
+        // Cache public stats at Cloudflare Edge for 15s to prevent D1 COUNT(*) floods on traffic spikes
+        { 'Cache-Control': 'public, max-age=15, s-maxage=15' }
     );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal server error';
@@ -219,6 +285,23 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
 
   if (!env.DB) {
     return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
+  }
+
+  // 0. Edge Rate Limit Check (Executes in-memory BEFORE parsing body or touching D1)
+  const clientIp = getClientIp(request);
+  if (env.WAITLIST_POST_LIMITER) {
+    const { success } = await env.WAITLIST_POST_LIMITER.limit({
+      key: `post-waitlist:${clientIp}`,
+    });
+    if (!success) {
+      return errorResponse(
+          'Příliš mnoho pokusů o registraci. Zkuste to prosím znovu za minutu.',
+          429,
+          null,
+          env,
+          { 'Retry-After': '60' }
+      );
+    }
   }
 
   // 1. Parse JSON Request Body
@@ -247,77 +330,73 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
 
   // Extract Geographic metadata from Cloudflare Headers
   const ipCountry =
-    request.headers.get('cf-ipcountry') ||
-    request.headers.get('CF-IPCountry') ||
-    null;
+      request.headers.get('cf-ipcountry') ||
+      request.headers.get('CF-IPCountry') ||
+      null;
 
   try {
     // 3. Graceful Duplicate Handling: Check if email already registered
     const existing = await env.DB.prepare(
-      `SELECT id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at 
-       FROM waitlist_signups 
-       WHERE email = ? COLLATE NOCASE`
+        `SELECT id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at
+         FROM waitlist_signups
+         WHERE email = ? COLLATE NOCASE`
     )
-      .bind(email)
-      .first<WaitlistRecord>();
+        .bind(email)
+        .first<WaitlistRecord>();
 
     if (existing) {
       if ((!existing.name && name) || (!existing.phone && phone)) {
         await env.DB.prepare(
-          `UPDATE waitlist_signups 
-           SET name = COALESCE(?, name), 
-               phone = COALESCE(?, phone),
-               variant = COALESCE(?, variant)
-           WHERE id = ?`
+            `UPDATE waitlist_signups
+             SET name = COALESCE(?, name),
+                 phone = COALESCE(?, phone),
+                 variant = COALESCE(?, variant)
+             WHERE id = ?`
         )
-          .bind(name, phone, variant, existing.id)
-          .run();
+            .bind(name, phone, variant, existing.id)
+            .run();
       }
 
       return jsonResponse(
-        {
-          success: true,
-          discount_code: existing.discount_code || 'DROP20',
-          message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
-          alreadyRegistered: true,
-          data: {
-            id: existing.id,
-            email: existing.email,
-            name: name || existing.name,
-            phone: phone || existing.phone,
-            variant: variant || existing.variant,
-            discountCode: existing.discount_code,
-            createdAt: existing.created_at,
+          {
+            success: true,
+            discount_code: existing.discount_code || 'DROP20',
+            message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
+            alreadyRegistered: true,
+            data: {
+              id: existing.id,
+              email: existing.email,
+              name: name || existing.name,
+              phone: phone || existing.phone,
+              variant: variant || existing.variant,
+              discountCode: existing.discount_code,
+              createdAt: existing.created_at,
+            },
           },
-        },
-        200,
-        env
+          200,
+          env
       );
     }
 
-    // 4. Calculate Genuine Sequential Signup Order (honest row count, no fake offset)
-    const countRow = await env.DB.prepare(
-      `SELECT COUNT(*) AS total FROM waitlist_signups`
-    ).first<{ total: number }>();
-
-    const totalCount = countRow?.total ?? 0;
-    const genuineOrderNumber = totalCount + 1;
-
-    // 5. Insert Record into D1 using Prepared Statement
+    // 4. Atomic Insert + Genuine Sequential Signup Order in a SINGLE D1 query
+    // Eliminates the separate SELECT COUNT(*) round-trip and prevents duplicate vip_numbers on concurrent requests
     const insertStmt = env.DB.prepare(
-      `INSERT INTO waitlist_signups 
-        (email, name, phone, variant, discount_code, vip_number, source, ip_country) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       RETURNING id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at`
+        `INSERT INTO waitlist_signups
+         (email, name, phone, variant, discount_code, vip_number, source, ip_country)
+         VALUES (
+                  ?, ?, ?, ?, ?,
+                  (SELECT COUNT(*) + 1 FROM waitlist_signups),
+                  ?, ?
+                )
+           RETURNING id, email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at`
     ).bind(
-      email,
-      name,
-      phone,
-      variant,
-      discountCode,
-      genuineOrderNumber,
-      source,
-      ipCountry
+        email,
+        name,
+        phone,
+        variant,
+        discountCode,
+        source,
+        ipCountry
     );
 
     let insertedRecord: WaitlistRecord | null = null;
@@ -328,31 +407,31 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
       const dbErrMsg = dbErr instanceof Error ? dbErr.message : String(dbErr);
       if (dbErrMsg.includes('UNIQUE constraint failed')) {
         const raceExisting = await env.DB.prepare(
-          `SELECT id, email, name, variant, discount_code, vip_number, created_at 
-           FROM waitlist_signups 
-           WHERE email = ? COLLATE NOCASE`
+            `SELECT id, email, name, variant, discount_code, vip_number, created_at
+             FROM waitlist_signups
+             WHERE email = ? COLLATE NOCASE`
         )
-          .bind(email)
-          .first<WaitlistRecord>();
+            .bind(email)
+            .first<WaitlistRecord>();
 
         if (raceExisting) {
           return jsonResponse(
-            {
-              success: true,
-              discount_code: raceExisting.discount_code || 'DROP20',
-              message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
-              alreadyRegistered: true,
-              data: {
-                id: raceExisting.id,
-                email: raceExisting.email,
-                name: raceExisting.name,
-                variant: raceExisting.variant,
-                discountCode: raceExisting.discount_code,
-                createdAt: raceExisting.created_at,
+              {
+                success: true,
+                discount_code: raceExisting.discount_code || 'DROP20',
+                message: 'Už jsi na waitlistu! Potvrzení a kód jsme ti odeslali na e-mail.',
+                alreadyRegistered: true,
+                data: {
+                  id: raceExisting.id,
+                  email: raceExisting.email,
+                  name: raceExisting.name,
+                  variant: raceExisting.variant,
+                  discountCode: raceExisting.discount_code,
+                  createdAt: raceExisting.created_at,
+                },
               },
-            },
-            200,
-            env
+              200,
+              env
           );
         }
       }
@@ -362,24 +441,24 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
     const finalCreatedAt = insertedRecord?.created_at ?? new Date().toISOString();
 
     return jsonResponse(
-      {
-        success: true,
-        discount_code: discountCode,
-        message: 'Úspěšně zařazeno na waitlist',
-        alreadyRegistered: false,
-        data: {
-          id: insertedRecord?.id,
-          email,
-          name,
-          variant,
-          discountCode,
-          source,
-          ipCountry,
-          createdAt: finalCreatedAt,
+        {
+          success: true,
+          discount_code: discountCode,
+          message: 'Úspěšně zařazeno na waitlist',
+          alreadyRegistered: false,
+          data: {
+            id: insertedRecord?.id,
+            email,
+            name,
+            variant,
+            discountCode,
+            source,
+            ipCountry,
+            createdAt: finalCreatedAt,
+          },
         },
-      },
-      201,
-      env
+        201,
+        env
     );
   } catch (err: unknown) {
     const errorDetails = err instanceof Error ? err.message : 'Database error occurred';
