@@ -485,6 +485,7 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
             email,
             name,
             variant,
+            vip_number: insertedRecord?.vip_number ?? 1,
             discountCode,
             source,
             ipCountry,
