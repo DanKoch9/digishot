@@ -42,7 +42,7 @@
   </div>
 
   <!-- Confetti Canvas for Celebrations -->
-  <canvas id="confetti-canvas"></canvas>
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-[110]" aria-hidden="true"></canvas>
 
   <!-- ========================================================================
        Announcement Bar & Header (Kw)
@@ -59,8 +59,8 @@
     <div class="py-2.5 px-6 max-w-7xl mx-auto flex items-center justify-between overflow-visible">
       <!-- Retro Logo -->
       <a href="/" class="flex items-center no-underline select-none flex-shrink-0 relative overflow-visible" aria-label="DigiShot Domů">
-        <img src="logo.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" onerror="this.style.display='none'; document.getElementById('logo-svg-light').classList.remove('hidden');">
-        <img src="logo-dark.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" onerror="this.style.display='none'; document.getElementById('logo-svg-dark').classList.remove('hidden');">
+        <img src="logo.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" data-fallback-target="logo-svg-light">
+        <img src="logo-dark.png" alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:left center;margin-left:4px" data-fallback-target="logo-svg-dark">
         
         <!-- Inline Vector Logo Fallback if PNG is missing -->
         <span id="logo-svg-light" class="hidden dark:hidden items-center gap-1.5 font-black text-2xl tracking-tighter text-zinc-900">
@@ -171,8 +171,8 @@
       <!-- Badge Pill -->
       <div class="inline-flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold uppercase tracking-wider mb-6">
         <span class="text-emerald-700 dark:text-emerald-400 font-bold" id="hero-badge-pill">⚡ DROP #1: SLEVA 20 % PRO WAITLIST</span>
-        <span class="line-through text-zinc-500 mx-1" id="hero-regular-price">1 890 Kč (75 €)</span>
-        <span class="font-bold text-emerald-600 dark:text-emerald-400" id="hero-discount-price">1 490 Kč (60 €)</span>
+        <span class="line-through text-zinc-500 mx-1" id="hero-regular-price">1 890 Kč</span>
+        <span class="font-bold text-emerald-600 dark:text-emerald-400" id="hero-discount-price">1 490 Kč</span>
       </div>
 
       <!-- Main Headline -->
@@ -181,9 +181,15 @@
       </h1>
 
       <!-- Subtitle -->
-      <p class="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto mb-8 leading-relaxed" id="hero-subtitle">
+      <p class="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto mb-6 leading-relaxed" id="hero-subtitle">
         Zapiš se na waitlist a získej VIP kód na 20% slevu pro nadcházející Drop #1.
       </p>
+
+      <!-- Drop Countdown / Spots Remaining Badge -->
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 dark:bg-amber-400/10 border border-amber-500/30 dark:border-amber-400/30 text-xs font-mono font-bold text-amber-800 dark:text-amber-300 mb-6 shadow-sm">
+        <span class="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse"></span>
+        <span id="hero-remaining-drop-spots">zbývá 75 lidí do dropu</span>
+      </div>
 
       <!-- Waitlist Form Container -->
       <div class="max-w-md mx-auto">
@@ -230,22 +236,45 @@
           </div>
         </form>
 
-        <!-- Success View Card (hidden initially) -->
-        <div id="hero-success-card" class="hidden p-6 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-emerald-500/40 text-center animate-fade-in shadow-xl">
-          <p class="text-emerald-600 dark:text-emerald-400 font-bold mb-1">
-            ✓ Místo v Dropu #1 rezervováno pro edici: <span id="hero-success-edition-name" class="font-extrabold">DigiShot Blush</span>
-          </p>
-          <p class="text-xs text-zinc-600 dark:text-zinc-400 mb-4" id="hero-success-subtitle">
-            Tvůj kód na 20% slevu: <strong class="text-zinc-900 dark:text-white">DROP20</strong> (zasláno také na e-mail)
-          </p>
-          <div class="flex items-center justify-between bg-white dark:bg-black/60 border border-zinc-200 dark:border-zinc-700 rounded-xl p-3 px-4 shadow-sm">
+        <!-- Success View Card / VIP Access Card (hidden initially) -->
+        <div id="hero-success-card" class="hidden p-6 rounded-3xl bg-gradient-to-br from-slate-50 to-slate-100 dark:from-[#1A1E1C] dark:to-[#12141C] border border-black/10 dark:border-[#A2B997]/40 text-center animate-fade-in shadow-xl max-w-md mx-auto">
+          <div class="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3 mb-4">
+            <span class="text-xs font-mono text-[#5A734F] dark:text-[#A2B997] font-bold uppercase tracking-wider flex items-center gap-1.5">
+              ★ TVŮJ VIP DROP PASS #1
+            </span>
+            <span class="text-xs font-mono font-black text-pink-600 dark:text-[#FF70A6] px-2.5 py-0.5 rounded-full bg-pink-500/10 border border-pink-500/30">
+              PASS #<span id="hero-vip-badge-num">--</span>
+            </span>
+          </div>
+
+          <div class="space-y-2.5 text-left mb-4 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-zinc-600 dark:text-zinc-400" id="hero-pass-number-label">Číslo passu:</span>
+              <span class="font-mono font-black text-zinc-900 dark:text-white text-sm">#<span id="hero-vip-pass-num">--</span></span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-zinc-600 dark:text-zinc-400" id="hero-success-edition-label">Rezervovaná edice:</span>
+              <span id="hero-success-edition-name" class="font-bold text-zinc-900 dark:text-white">DigiShot Blush</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-zinc-600 dark:text-zinc-400" id="hero-success-discount-label">VIP Sleva:</span>
+              <span class="font-bold text-[#e11d48] dark:text-[#FF70A6]">20% OFF (Kód DROP20)</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-zinc-600 dark:text-zinc-400" id="hero-success-status-label">Stav dropu:</span>
+              <span id="hero-success-remaining-spots" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">zbývá 75 lidí do dropu</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between bg-white dark:bg-black/60 border border-zinc-200 dark:border-zinc-700 rounded-xl p-3 px-4 shadow-sm mb-3">
             <span class="font-mono text-xl font-bold tracking-widest text-emerald-600 dark:text-emerald-400">DROP20</span>
             <button type="button" class="copy-drop20-btn text-xs bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-600 transition cursor-pointer font-medium">
               Kopírovat
             </button>
           </div>
-          <p class="text-[11px] text-zinc-500 dark:text-zinc-400 mt-3" id="hero-success-note">
-            Platí na cenu 1 490 Kč / 60 € po spuštění dropu.
+
+          <p class="text-[11px] text-zinc-500 dark:text-zinc-400" id="hero-success-note">
+            Místo v Dropu #1 máš bezpečně rezervované. Kód DROP20 platí po spuštění dropu.
           </p>
         </div>
 
@@ -513,8 +542,8 @@
         <!-- Left: Logo & Badges -->
         <div class="lg:col-span-5 space-y-4">
           <a href="/" class="flex items-center no-underline select-none">
-            <img src="logo.png" alt="DigiShot" class="h-10 w-auto object-contain block dark:hidden" onerror="this.style.display='none'; document.getElementById('footer-logo-svg').classList.remove('hidden');">
-            <img src="logo-dark.png" alt="DigiShot" class="h-10 w-auto object-contain hidden dark:block" onerror="this.style.display='none'; document.getElementById('footer-logo-svg').classList.remove('hidden');">
+            <img src="logo.png" alt="DigiShot" class="h-10 w-auto object-contain block dark:hidden" data-fallback-target="footer-logo-svg">
+            <img src="logo-dark.png" alt="DigiShot" class="h-10 w-auto object-contain hidden dark:block" data-fallback-target="footer-logo-svg">
             <span id="footer-logo-svg" class="hidden items-center gap-1 font-black text-2xl tracking-tighter">
               DigiShot<span class="text-pink-500">.</span>
             </span>
@@ -573,7 +602,7 @@
        6. Waitlist Modal (Xw)
        ======================================================================== -->
   <div id="waitlist-modal" class="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 hidden">
-    <div class="relative w-full max-w-xl rounded-3xl bg-white dark:bg-[#12141D] border border-black/10 dark:border-[#A2B997]/30 shadow-2xl overflow-hidden my-8 transition-colors" onclick="event.stopPropagation()">
+    <div class="relative w-full max-w-xl rounded-3xl bg-white dark:bg-[#12141D] border border-black/10 dark:border-[#A2B997]/30 shadow-2xl overflow-hidden my-8 transition-colors">
       <!-- Modal Header -->
       <div class="p-6 border-b border-black/10 dark:border-white/10 flex items-center justify-between bg-gradient-to-r from-[#A2B997]/25 via-cyan-500/10 to-[#FF70A6]/10">
         <div class="flex items-center space-x-2.5">
@@ -678,15 +707,23 @@
           <div class="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 dark:from-[#1A1E1C] dark:to-[#12141C] border border-black/10 dark:border-[#A2B997]/40 max-w-sm mx-auto text-left space-y-3 shadow-md">
             <div class="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-2">
               <span class="text-[10px] font-mono text-[#5A734F] dark:text-[#A2B997] font-bold uppercase tracking-wider">★ VIP DROP PASS #1</span>
-              <span class="text-[10px] font-mono text-slate-500 dark:text-slate-400">DROP IN 30 DAYS</span>
+              <span class="text-[11px] font-mono font-black text-pink-600 dark:text-[#FF70A6] px-2 py-0.5 rounded-full bg-pink-500/10 border border-pink-500/30">PASS #<span id="modal-vip-badge-num">--</span></span>
             </div>
             <div class="flex items-center justify-between text-xs">
-              <span class="text-slate-600 dark:text-slate-400">Rezervovaná edice:</span>
+              <span class="text-slate-600 dark:text-slate-400" id="modal-pass-number-label">Číslo passu:</span>
+              <span class="text-slate-900 dark:text-white font-mono font-black text-sm">#<span id="modal-vip-number">--</span></span>
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-600 dark:text-slate-400" id="modal-confirmed-variant-label">Rezervovaná edice:</span>
               <span id="modal-confirmed-variant" class="text-slate-900 dark:text-white font-bold">DigiShot Blush</span>
             </div>
             <div class="flex items-center justify-between text-xs">
-              <span class="text-slate-600 dark:text-slate-400">VIP Sleva:</span>
+              <span class="text-slate-600 dark:text-slate-400" id="modal-vip-discount-label">VIP Sleva:</span>
               <span class="text-[#e11d48] dark:text-[#FF70A6] font-bold">20% OFF (Kód DROP20)</span>
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-600 dark:text-slate-400" id="modal-remaining-label">Stav dropu:</span>
+              <span id="modal-remaining-spots" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">zbývá 75 lidí do dropu</span>
             </div>
             <div class="pt-2 flex items-center justify-between bg-white dark:bg-black/60 border border-zinc-200 dark:border-zinc-700 rounded-xl p-2.5 px-3">
               <span class="font-mono text-base font-bold tracking-widest text-emerald-600 dark:text-emerald-400">DROP20</span>
@@ -712,7 +749,7 @@
        7. Lightbox Modal for Gallery Photos
        ======================================================================== -->
   <div id="lightbox-modal" class="fixed inset-0 z-50 bg-black/90 backdrop-blur-md p-4 sm:p-8 flex items-center justify-center hidden">
-    <div class="relative max-w-4xl w-full rounded-3xl bg-[#12141C] border border-white/20 p-4 sm:p-6 shadow-2xl overflow-hidden" onclick="event.stopPropagation()">
+    <div class="relative max-w-4xl w-full rounded-3xl bg-[#12141C] border border-white/20 p-4 sm:p-6 shadow-2xl overflow-hidden">
       <button id="lightbox-close-btn" class="absolute top-4 right-4 p-2.5 rounded-full bg-black/70 text-white hover:bg-black border border-white/20 z-10 cursor-pointer" aria-label="Zavřít">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
@@ -748,8 +785,8 @@
       <!-- Urgency Notice & CTA Button -->
       <div class="flex items-center space-x-3">
         <div class="text-right">
-          <span class="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 font-bold block uppercase">LIMITOVANÁ SÉRIE</span>
-          <span class="text-[11px] font-bold font-mono text-pink-600 dark:text-pink-400">75 KUSŮ</span>
+          <span class="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 font-bold block uppercase" id="mobile-remaining-label">LIMITOVANÁ SÉRIE</span>
+          <span class="text-[11px] font-bold font-mono text-pink-600 dark:text-pink-400" id="mobile-remaining-spots">zbývá 75 lidí</span>
         </div>
         <button class="open-waitlist-modal-btn px-4 py-2.5 rounded-xl bg-gradient-to-r from-pink-400 to-amber-300 text-black font-black text-xs font-sans shadow-md flex items-center space-x-1.5 active:scale-95 transition-transform cursor-pointer">
           <svg class="w-3.5 h-3.5 fill-black" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3.8 6l1.5-2h13.4l1.5 2z"/></svg>
