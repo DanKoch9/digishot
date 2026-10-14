@@ -25,7 +25,7 @@ DEFAULT_DISCOUNT_CODE = "DROP20"
 ALLOWED_ORIGINS = "https://trydigishot.com,https://www.trydigishot.com"
 TURNSTILE_HOSTNAMES = "trydigishot.com,www.trydigishot.com"
 # Set to the managed widget's PUBLIC key before deploying. TURNSTILE_SECRET is a secret.
-TURNSTILE_SITEKEY = ""
+TURNSTILE_SITEKEY = "0x4AAAAAAFW_3XQvVBM5dyW1"
 # Enable only after the native-binding recipient and support reply gates pass.
 CONFIRMATION_SENDING_ENABLED = "false"
 
