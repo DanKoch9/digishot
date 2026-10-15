@@ -1,0 +1,8 @@
+.git/
+.ai/
+.idea/
+AGENTS.md
+node_modules/
+tests/
+.wrangler/
+.workfiles/
