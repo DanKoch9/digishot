@@ -1,7 +1,7 @@
 /** Canonical wording: .workfiles/digishot-waitlist-email.md. */
 export const CONFIRMATION_SUBJECT = 'Díky za zápis na DigiShot waitlist! 📸';
-export const CONFIRMATION_SENDER = { email: 'welcome@trydigishot.com', name: 'DigiShot' };
-export const CONFIRMATION_REPLY_TO = 'support@trydigishot.com';
+export const CONFIRMATION_SENDER = { email: 'jan.michalek@trydigishot.com', name: 'DigiShot' };
+export const CONFIRMATION_REPLY_TO = 'jan.michalek@trydigishot.com';
 
 // Fixed server-side content. No names, codes, payment links or user HTML.
 const HTML_PARAGRAPHS = [
