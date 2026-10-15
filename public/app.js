@@ -682,10 +682,9 @@
       script.onerror = fail;
       script.onload = () => {
         if (!window.turnstile) return fail();
-        window.turnstile.ready(() => {
-          clearTimeout(timeout);
-          resolve();
-        });
+        // The load event signals readiness; ready() rejects async/defer scripts.
+        clearTimeout(timeout);
+        resolve();
       };
       document.head.appendChild(script);
     }).catch(error => {

@@ -55,7 +55,9 @@ function browser({ lang = 'cz', scriptError = false, configError = false } = {})
   const state = { widget: null, post: success, scriptError, configError };
   const window = {};
   const turnstile = {
-    ready: callback => callback(),
+    ready: () => {
+      throw new Error('Remove async/defer from the Turnstile api.js script tag before using turnstile.ready().');
+    },
     render: (container, options) => {
       assert.equal(container.id, 'modal-turnstile');
       state.widget = options;
@@ -122,6 +124,21 @@ test('loads managed verification only on modal open and blocks a signup without 
   assert.equal(app.posts().length, 0);
   assert.equal(app.resets.length, 1);
   assert.match(app.elements.get('modal-error-msg').innerText, /Nejdřív.*ověření/);
+});
+
+test('a cold async Turnstile load allows registration on the first attempt without refreshing', async () => {
+  const app = browser();
+  await app.open();
+  assert.equal(app.scripts.length, 1);
+  assert.equal(app.scripts[0].async, true);
+  assert.ok(app.state.widget, 'The first script load must render verification');
+  assert.equal(app.elements.get('modal-turnstile-retry').classList.contains('hidden'), true);
+  app.state.widget.callback('first-token');
+  assert.equal(app.elements.get('modal-submit-btn').disabled, false);
+  await app.elements.get('modal-waitlist-form').emit('submit');
+  assert.equal(app.posts().length, 1);
+  assert.equal(JSON.parse(app.posts()[0].options.body)['cf-turnstile-response'], 'first-token');
+  assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
 });
 
 test('expired and replayed verification clears tokens; a fresh token permits a successful retry', async () => {
