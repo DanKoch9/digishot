@@ -315,7 +315,7 @@
 
             <!-- Camera Render Container -->
             <div class="relative w-full max-w-[400px] sm:max-w-[440px] aspect-square flex items-center justify-center cursor-pointer group" id="camera-click-target" title="Klikni pro simulaci autentického blesku!">
-              <img id="camera-render-img" src="assets/cameras/camera-blush.svg" alt="DigiShot Camera Render" class="w-full h-full object-contain filter drop-shadow-[0_20px_35px_rgba(0,0,0,0.25)] dark:drop-shadow-[0_25px_45px_rgba(0,0,0,0.7)] pointer-events-none select-none transition-transform duration-300 group-hover:scale-105" loading="eager">
+              <img id="camera-render-img" src="assets/cameras/camera-pink.png" alt="DigiShot Camera Render" class="w-full h-full object-contain filter drop-shadow-[0_20px_35px_rgba(0,0,0,0.25)] dark:drop-shadow-[0_25px_45px_rgba(0,0,0,0.7)] pointer-events-none select-none transition-transform duration-300 group-hover:scale-105" loading="lazy">
               <div id="camera-burst-circle" class="absolute inset-0 rounded-full bg-gradient-to-r from-white via-amber-200 to-transparent filter blur-md z-40 pointer-events-none opacity-0 transition-opacity"></div>
             </div>
 
@@ -542,8 +542,8 @@
         <!-- Left: Logo & Badges -->
         <div class="lg:col-span-5 space-y-4">
           <a href="/" class="flex items-center no-underline select-none">
-            <img src="logo.png" alt="DigiShot" class="h-10 w-auto object-contain block dark:hidden" data-fallback-target="footer-logo-svg">
-            <img src="logo-dark.png" alt="DigiShot" class="h-10 w-auto object-contain hidden dark:block" data-fallback-target="footer-logo-svg">
+            <img loading="lazy" src="logo.png" alt="DigiShot" class="h-10 w-auto object-contain block dark:hidden" data-fallback-target="footer-logo-svg">
+            <img loading="lazy" src="logo-dark.png" alt="DigiShot" class="h-10 w-auto object-contain hidden dark:block" data-fallback-target="footer-logo-svg">
             <span id="footer-logo-svg" class="hidden items-center gap-1 font-black text-2xl tracking-tighter">
               DigiShot<span class="text-pink-500">.</span>
             </span>
@@ -759,7 +759,7 @@
       </button>
 
       <div class="relative rounded-2xl overflow-hidden max-h-[75vh] flex items-center justify-center bg-black mb-4">
-        <img id="lightbox-img" src="" alt="DigiShot Party Shot" class="w-auto h-auto max-h-[70vh] max-w-full object-contain">
+        <img loading="lazy" id="lightbox-img" src="" alt="DigiShot Party Shot" class="w-auto h-auto max-h-[70vh] max-w-full object-contain">
         <div class="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-black/80 border border-white/20 text-xs font-mono font-bold text-amber-300">
           <span id="lightbox-timestamp">02:18 AM</span> • FLASH ACTIVE ⚡
         </div>

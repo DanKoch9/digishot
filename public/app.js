@@ -149,7 +149,7 @@
       glowClass: 'glow-blush',
       glowColor: 'rgba(255, 112, 166, 0.45)',
       badgeText: 'BLUSH PINK EDITION',
-      svgImage: 'assets/cameras/camera-blush.svg',
+      image: 'assets/cameras/camera-pink.png',
       czDesc: 'Pastelově růžová & vanilkový krém. Vlajková loď a hit TikToku, perfektní k party outfitu a festivalovému třpytkovému líčení.',
       enDesc: 'Pastel Pink & Cream White. Flagship drop and TikTok favorite matching your party outfits and glitter makeup.'
     },
@@ -160,7 +160,7 @@
       glowClass: 'glow-white',
       glowColor: 'rgba(255, 255, 255, 0.4)',
       badgeText: 'RETRO WHITE EDITION',
-      svgImage: 'assets/cameras/camera-white.svg',
+      image: 'assets/cameras/camera-white.png',
       czDesc: 'Čistá křídově bílá evokující ikonické foťáky počátku milénia. Minimalismus v ryzí retro podobě.',
       enDesc: 'Clean chalk white celebrating the iconic digital cameras of the early 2000s. Pure lo-fi minimalism.'
     },
@@ -171,7 +171,7 @@
       glowClass: 'glow-classic',
       glowColor: 'rgba(141, 79, 40, 0.45)',
       badgeText: 'VINTAGE CLASSIC EDITION',
-      svgImage: 'assets/cameras/camera-classic.svg',
+      image: 'assets/cameras/camera-brown.png',
       czDesc: 'Koňaková kůže & terakota. Nadčasová vintage estetika pro elegantní noční akce a stylové večírky.',
       enDesc: 'Cognac Leather & Terracotta. Timeless vintage vibe built for aesthetic night raves and stylish party nights.'
     },
@@ -182,7 +182,7 @@
       glowClass: 'glow-purple',
       glowColor: 'rgba(147, 51, 234, 0.45)',
       badgeText: 'DEEP PURPLE EDITION',
-      svgImage: 'assets/cameras/camera-purple.svg',
+      image: 'assets/cameras/camera-purple.png',
       czDesc: 'Sytě fialový odstín s noční klubovou aurou. Navrženo pro noční ravy, neonová světla a festivalový vibe.',
       enDesc: 'Deep electric purple with neon night vibes. Engineered for underground raves and festival lighting.'
     },
@@ -193,7 +193,7 @@
       glowClass: 'glow-noir',
       glowColor: 'rgba(39, 39, 42, 0.5)',
       badgeText: 'CLASSIC NOIR EDITION',
-      svgImage: 'assets/cameras/camera-noir.svg',
+      image: 'assets/cameras/camera-black.png',
       czDesc: 'Matná černá & minimalistický industriální styl. Diskrétní společník na divoké klubové afterparty.',
       enDesc: 'Matte noir black & industrial stealth finish. Sleek, minimal, and party-proof companion for late-night afters.'
     }
@@ -625,7 +625,7 @@
 
     // 1. Update Camera Render Image & Glow
     const cameraImg = document.getElementById('camera-render-img');
-    if (cameraImg) cameraImg.src = v.svgImage;
+    if (cameraImg) cameraImg.src = v.image;
     const ambientGlow = document.getElementById('camera-ambient-glow');
     if (ambientGlow) {
       ambientGlow.className = `absolute w-[300px] h-[300px] sm:w-[420px] sm:h-[420px] rounded-full filter blur-3xl -z-10 pointer-events-none transition-colors duration-700 animate-pulse-glow ${v.glowClass}`;
