@@ -5,6 +5,12 @@
 /logo-dark.png
   Cache-Control: public, max-age=0, must-revalidate
 
+/favicon.png
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/logos/*
+  Cache-Control: public, max-age=0, must-revalidate
+
 /assets/cameras/*
   Cache-Control: public, max-age=0, must-revalidate
 

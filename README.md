@@ -54,6 +54,12 @@ digishot/
 └── WAITLIST_CONFIRMATIONS.md   # Delivery gates, environments and outbox behavior
 ```
 
+`npm run build:images` regenerates AVIF/WebP camera variants and gallery thumbnails,
+lossless WebP logos, the small PNG favicon, and their HTML/JavaScript references.
+Edit `scripts/optimize_images.py` to change candidate widths or encoding settings;
+the original PNG/JPG artwork remains the source. Lazy camera/gallery pictures use
+`sizes="auto, …"` with layout-based fallbacks, while lightbox photos load on demand.
+
 ---
 
 ## 🛡️ Privacy & Regulatory Compliance (Zero Dark Patterns)
