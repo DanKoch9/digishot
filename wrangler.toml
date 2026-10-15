@@ -40,7 +40,7 @@ CONFIRMATION_SENDING_ENABLED = "true"
 
 [[send_email]]
 name = "EMAIL"
-allowed_sender_addresses = ["welcome@trydigishot.com"]
+allowed_sender_addresses = ["jan.michalek@trydigishot.com"]
 
 [triggers]
 crons = ["* * * * *"]
