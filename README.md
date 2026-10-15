@@ -24,6 +24,8 @@ Rebuilt modern version of DigiShot, engineered from scratch to replace the bloat
 digishot/
 ├── public/
 │   ├── index.html             # Single HTML document; loads app.js as a native ES module
+│   ├── assets/                # Camera/gallery artwork, generated variants, logos and fonts
+│   ├── _headers               # Cache rules for static asset responses
 │   ├── app.js                 # Startup, preferences, navigation and feature wiring
 │   ├── i18n.js                # Czech/English dictionaries and static text rendering
 │   ├── product.js             # Camera variants, synchronized selectors and pricing
@@ -34,31 +36,29 @@ digishot/
 │   └── waitlist/
 │       ├── verification.js    # Lazy Turnstile loading, widget and single-use token
 │       └── vip.js             # Saved passes, signup counts, VIP cards and discount copying
-├── src/styles.css             # Tailwind source; builds public/styles.min.css
-├── schema.sql                 # Cloudflare D1 SQLite database schema (waitlist_signups)
-├── wrangler.toml              # Cloudflare Pages / Workers configuration with D1 binding
-├── worker.ts                  # Standalone Cloudflare Worker API (GET/POST /api/waitlist)
-├── functions/
-│   └── api/
-│       └── waitlist.ts        # Cloudflare Pages Functions endpoint
+├── src/
+│   ├── styles.css             # Tailwind source; builds public/styles.min.css
+│   └── server/
+│       ├── request-handler.ts # Framework-free backend routing
+│       ├── routes/waitlist.ts # GET/POST/OPTIONS waitlist handlers
+│       ├── env.ts             # Generated binding types plus internal email contract
+│       ├── confirmation-email.ts # Native EmailMessage/MIME adapter
+│       └── lib/               # D1 schema, security, confirmations, MIME and rate limiter
+├── schema.sql                 # Fresh D1 schema, counters, triggers and confirmation outbox
+├── wrangler.toml              # Workers, Static Assets, bindings, cron and environments
+├── worker.ts                  # Single deployment entrypoint: fetch, scheduled and Durable Object export
 ├── migrations/
-│   └── 0001_waitlist.sql      # D1 database migration file
-├── assets/
-│   ├── cameras/               # PNG camera renders
-│   │   ├── camera-pink.png   # Blush Pink edition
-│   │   ├── camera-white.png   # Retro White edition
-│   │   ├── camera-brown.png # Classic Vintage Leather edition
-│   │   ├── camera-purple.png  # Deep Purple edition
-│   │   └── camera-black.png    # Stealth Matte Noir edition
-│   └── gallery/               # Retro Y2K aesthetic photo scenes with CCD grain & flash
-│       ├── shot1.JPG          # Festival stage & lasers (2004 timestamp)
-│       ├── shot2.JPG          # House party portrait
-│       ├── shot3.JPG          # Dancefloor flash freeze
-│       └── shot4.JPG          # Afterparty neon glow
-├── PRIVACY_AUDIT.md           # GDPR, ePrivacy, UCPD 2005/29/EC & DSA Art. 25 compliance proof
-├── D1_SETUP.md                # Cloudflare D1 deployment, migration & API documentation
-└── PERFORMANCE_REPORT.md      # Core Web Vitals benchmark & performance audit report
+│   ├── 0001_waitlist.sql      # Original waitlist schema
+│   └── 0002_waitlist_confirmations.sql # Counter and confirmation outbox migration
+├── tests/                     # Frontend, API, SQLite, native Worker and asset routing tests
+└── WAITLIST_CONFIRMATIONS.md   # Delivery gates, environments and outbox behavior
 ```
+
+`npm run build:images` regenerates AVIF/WebP camera variants and gallery thumbnails,
+lossless WebP logos, the small PNG favicon, and their HTML/JavaScript references.
+Edit `scripts/optimize_images.py` to change candidate widths or encoding settings;
+the original PNG/JPG artwork remains the source. Lazy camera/gallery pictures use
+`sizes="auto, …"` with layout-based fallbacks, while lightbox photos load on demand.
 
 ---
 
@@ -75,6 +75,51 @@ digishot/
 - Waitlist leads route directly to Cloudflare D1 SQLite via `/api/waitlist`.
 - Includes input validation, honest sequential order, graceful duplicate handling, and transparent 20% discount code attribution (`DROP20`).
 - Waitlist confirmations, local verification, production migration, Turnstile, delivery gates, and private reconciliation are documented in [WAITLIST_CONFIRMATIONS.md](WAITLIST_CONFIRMATIONS.md).
+
+`worker.ts` exports native `fetch` and `scheduled` handlers and the existing
+`WaitlistRateLimiter` Durable Object. Ordinary functions in `src/server/` handle
+routing and services; the backend uses no routing framework or Pages contexts.
+The runtime boundary adapts structured confirmation messages to native
+`EmailMessage` objects, and both handlers retain `ctx.waitUntil()` background work.
+
+Cloudflare serves existing `public/` files directly with asset-first routing.
+`/api`, `/api/*`, `/health` and `/health/` run the Worker first, including browser
+navigations and requests that match a static file. Unknown API paths return JSON
+404s; other missing paths return plain-text 404s. SPA fallback is disabled and
+there is no `ASSETS` binding. Static cache rules live in `public/_headers`; backend
+responses attach their own security, CORS and `Cache-Control: no-store` headers.
+
+## Development and verification
+
+Use Node.js with built-in TypeScript stripping and `node:sqlite`; the suite is
+verified with Node 25. Install dependencies with `npm install`.
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npx wrangler deploy --dry-run --env=""
+npm run dev
+```
+
+`npm run typecheck` regenerates binding/runtime declarations from
+`wrangler.toml` before running TypeScript. Source-owned secret declarations live
+in `src/server/env.ts`; do not hand-edit generated types. Runtime and asset tests
+start localhost servers. Tests use isolated temporary databases and assets.
+`test:unit`, `test:runtime` and `test:schema` can also run independently.
+
+`npm run dev` (also `npm run preview`) uses `--env local`, simulated D1, public
+dummy Turnstile keys, no email binding and no cron. The backend bootstraps an empty
+database; existing databases must apply their versioned migrations.
+
+The `dev` branch uses Workers Previews configured in `[previews]`, with
+`dev.trydigishot.com` and the separate `digishot-dev` database, widget and Durable
+Object namespace. A manual deployment uses `npx wrangler preview --name dev`;
+`npm run preview` only starts local development. Before production rollout,
+smoke-test the dev Preview's static files, health endpoints, waitlist stats/config,
+browser navigation to API URLs, and rejection of an invalid signup. Check the
+managed Turnstile signup flow in a browser. This refactor needs no schema
+migration or resource replacement and keeps the existing compatibility settings.
 
 ---
 

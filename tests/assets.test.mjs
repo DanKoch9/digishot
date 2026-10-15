@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { createTestHarness } from 'wrangler';
+
+test('Wrangler serves static assets directly and gives API/health paths precedence over matching assets', async t => {
+    const root = fileURLToPath(new URL('../', import.meta.url));
+    const temp = mkdtempSync(join(tmpdir(), 'digishot-assets-'));
+    t.after(() => rmSync(temp, { recursive: true, force: true }));
+    const assets = join(temp, 'public');
+    const write = (path, content) => {
+        const file = join(assets, path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, content);
+    };
+    mkdirSync(assets);
+    for (const file of ['index.html', 'app.js', 'analytics.js', 'styles.js', '_headers']) copyFileSync(join(root, 'public', file), join(assets, file));
+    const font = readdirSync(join(root, 'public/assets/fonts')).find(file => file.endsWith('.woff2'));
+    mkdirSync(join(assets, 'assets/fonts'), { recursive: true });
+    copyFileSync(join(root, 'public/assets/fonts', font), join(assets, 'assets/fonts', font));
+    mkdirSync(join(assets, 'assets/cameras'), { recursive: true });
+    copyFileSync(join(root, 'public/assets/cameras/camera-black.png'), join(assets, 'assets/cameras/camera-black.png'));
+    // Colliding files prove that Worker-first routing wins before HTML redirects.
+    for (const path of ['api', 'api/waitlist', 'api/waitlist/config', 'api/health', 'api/unknown', 'health']) {
+        write(`${path}/index.html`, '<h1>Must not serve this asset</h1>');
+    }
+    // Load the actual configuration; change only local test filesystem paths.
+    const config = readFileSync(join(root, 'wrangler.toml'), 'utf8')
+        .replace('main = "worker.ts"', `main = ${JSON.stringify(join(root, 'worker.ts'))}`)
+        .replace('directory = "./public"', `directory = ${JSON.stringify(assets)}`);
+    const configPath = join(temp, 'wrangler.toml');
+    writeFileSync(configPath, config);
+    const server = createTestHarness({ workers: [{ configPath, env: 'local' }] });
+    t.after(() => server.close());
+    await server.listen();
+
+    await t.test('GET and HEAD preserve file content, types, ETags and asset cache rules', async () => {
+        for (const [path, type, cache] of [
+            ['/', /^text\/html/, null],
+            ['/app.js', /javascript/, null],
+            ['/analytics.js', /javascript/, null],
+            ['/styles.js', /javascript/, null],
+            ['/assets/cameras/camera-black.png', /^image\/png/, 'public, max-age=0, must-revalidate'],
+            [`/assets/fonts/${font}`, /font\/woff2/, 'public, max-age=31536000, immutable'],
+        ]) {
+            const get = await server.fetch(path);
+            assert.equal(get.status, 200, path);
+            assert.match(get.headers.get('Content-Type'), type);
+            assert.ok(get.headers.get('ETag'), path);
+            if (cache) assert.equal(get.headers.get('Cache-Control'), cache);
+            const head = await server.fetch(path, { method: 'HEAD' });
+            assert.equal(head.status, 200);
+            assert.equal(await head.text(), '');
+            for (const header of ['Content-Type', 'ETag', 'Cache-Control']) assert.equal(head.headers.get(header), get.headers.get(header));
+            const file = path === '/' ? 'index.html' : path.slice(1);
+            assert.deepEqual(Buffer.from(await get.arrayBuffer()), readFileSync(join(assets, file)));
+        }
+        const first = await server.fetch('/app.js');
+        const cached = await server.fetch('/app.js', { headers: { 'If-None-Match': first.headers.get('ETag') } });
+        assert.equal(cached.status, 304);
+        assert.equal(await cached.text(), '');
+    });
+
+    await t.test('static documents enforce the consent providers allowlist and block inline scripts', async () => {
+        const response = await server.fetch('/');
+        const csp = response.headers.get('Content-Security-Policy');
+        assert.ok(csp);
+        const scriptPolicy = csp.split(';').find(directive => directive.trim().startsWith('script-src '));
+        assert.match(scriptPolicy, /https:\/\/consent\.cookiebot\.com/);
+        assert.match(scriptPolicy, /https:\/\/www\.googletagmanager\.com\/gtag\/js/);
+        assert.match(scriptPolicy, /https:\/\/challenges\.cloudflare\.com/);
+        assert.doesNotMatch(scriptPolicy, /unsafe-inline|unsafe-eval/);
+        assert.match(csp, /script-src-attr 'none'/);
+        assert.match(csp, /frame-ancestors 'none'/);
+        assert.doesNotMatch(csp, /doubleclick|googleadservices|googlesyndication/);
+        assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+        assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+        assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
+    });
+
+    await t.test('API requests and browser navigations reach the backend despite matching files', async () => {
+        for (const headers of [{}, { Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' }]) {
+            for (const path of ['/api/waitlist', '/api/waitlist/', '/api/waitlist/config', '/api/waitlist/config/']) {
+                const response = await server.fetch(path, { headers: { Origin: 'http://localhost:8787', ...headers }, redirect: 'manual' });
+                assert.equal(response.status, 200, path);
+                assert.match(response.headers.get('Content-Type'), /^application\/json/);
+                assert.equal(response.headers.get('Cache-Control'), 'no-store');
+                assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8787');
+                assert.equal(response.headers.get('Location'), null);
+                const body = await response.json();
+                if (path.includes('/config')) assert.ok(body.sitekey);
+                else assert.deepEqual(body.stats, { totalSignups: 0, remainingSignups: 75 });
+            }
+            for (const path of ['/api', '/api/', '/api/unknown', '/api/unknown/']) {
+                const response = await server.fetch(path, { headers, redirect: 'manual' });
+                assert.equal(response.status, 404, path);
+                assert.equal(response.headers.get('Cache-Control'), 'no-store');
+                assert.deepEqual(await response.json(), { success: false, error: `Route not found: ${path.replace(/\/+$/, '')}` });
+            }
+        }
+        const head = await server.fetch('/api/waitlist', { method: 'HEAD' });
+        assert.equal(head.status, 405);
+        assert.equal(head.headers.get('Cache-Control'), 'no-store');
+        assert.equal(await head.text(), '');
+        const options = await server.fetch('/api/waitlist/', { method: 'OPTIONS', headers: { Origin: 'http://localhost:8787' } });
+        assert.equal(options.status, 204);
+        assert.equal(options.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8787');
+    });
+
+    await t.test('health endpoints win over assets for GET, HEAD and POST', async () => {
+        for (const path of ['/health', '/health/', '/api/health', '/api/health/']) {
+            for (const method of ['GET', 'HEAD', 'POST']) {
+                const response = await server.fetch(path, { method, redirect: 'manual' });
+                assert.equal(response.status, 200, path);
+                assert.equal(response.headers.get('Cache-Control'), 'no-store');
+                if (method === 'HEAD') assert.equal(await response.text(), '');
+                else assert.equal((await response.json()).service, 'digishot-waitlist-api');
+            }
+        }
+    });
+
+    await t.test('missing files and browser navigations return ordinary 404s without SPA fallback', async () => {
+        for (const path of ['/missing', '/missing.js', '/apiary', '/healthcheck', '/_headers']) {
+            for (const method of ['GET', 'HEAD']) {
+                const response = await server.fetch(path, { method, headers: { Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' } });
+                assert.equal(response.status, 404, path);
+                assert.match(response.headers.get('Content-Type'), /^text\/plain/);
+                assert.equal(await response.text(), method === 'HEAD' ? '' : 'Not Found');
+            }
+        }
+    });
+});

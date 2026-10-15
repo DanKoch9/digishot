@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate responsive product/gallery images and update their static references.
 
-Install scripts/requirements-images.txt first. Originals and logos are untouched.
+Install scripts/requirements-images.txt first. Original images are untouched.
 Generated files are committed so ordinary CSS builds need no Python dependencies.
 """
 
@@ -18,15 +18,18 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / 'public'
 OUTPUT = PUBLIC / 'assets'
 CAMERA_SIZES = (
-    '(min-width: 1120px) 440px, '
-    '(min-width: 1024px) calc(50vw - 120px), '
-    '(min-width: 640px) 440px, (min-width: 480px) 400px, calc(100vw - 80px)'
+    'auto, (min-width: 1124px) 440px, '
+    '(min-width: 1024px) calc(50vw - 122px), '
+    '(min-width: 640px) 440px, (min-width: 482px) 400px, calc(100vw - 82px)'
 )
 GALLERY_SIZES = (
-    '(min-width: 1280px) 286px, (min-width: 1024px) calc(25vw - 34px), '
-    '(min-width: 768px) calc(25vw - 27px), '
-    '(min-width: 640px) calc(50vw - 34px), calc(50vw - 22px)'
+    'auto, (min-width: 1280px) 284px, (min-width: 1024px) calc(25vw - 36px), '
+    '(min-width: 768px) calc(25vw - 29px), '
+    '(min-width: 640px) calc(50vw - 36px), calc(50vw - 24px)'
 )
+CAMERA_WIDTHS = [320, 384, 480, 640, 768, 928]
+GALLERY_WIDTHS = [192, 256, 320, 384, 480, 640, 960]
+LOGO_WIDTHS = [144, 288, 432]
 LIGHTBOX_SIZES = (
     '(min-width: 640px) min(848px, calc(100vw - 112px), 93.333vh), '
     'min(calc(100vw - 64px), 93.333vh)'
@@ -67,7 +70,7 @@ def encode(image, key, width, fmt, quality):
     return path.relative_to(PUBLIC).as_posix(), len(data)
 
 
-def variants(image, key, widths, sizes, webp_quality, avif_quality, crop=False):
+def variants(image, key, widths, sizes, webp_quality, avif_quality, crop=False, fallback_width=None):
     sources = {'avif': [], 'webp': []}
     fallbacks = {}
     for width in widths:
@@ -86,7 +89,8 @@ def variants(image, key, widths, sizes, webp_quality, avif_quality, crop=False):
             if fmt == 'webp':
                 fallbacks[width] = url
             print(f'{key:16} {width:4}px {fmt:4} {byte_count:7,} bytes', flush=True)
-    fallback_width = widths[1] if len(widths) > 2 else widths[0]
+    if fallback_width is None:
+        fallback_width = widths[1] if len(widths) > 2 else widths[0]
     return {
         'src': fallbacks[fallback_width],
         'avif': ', '.join(sources['avif']),
@@ -108,7 +112,36 @@ def update_img(tag, asset):
     return tag
 
 
-def update_frontend(assets):
+def generate_logos():
+    logos = {}
+    for name in ['logo', 'logo-dark']:
+        with Image.open(PUBLIC / f'{name}.png') as source:
+            image = ImageOps.exif_transpose(source).convert('RGBA')
+        candidates = []
+        for width in LOGO_WIDTHS:
+            resized = image.resize(
+                (width, round(image.height * width / image.width)),
+                Image.Resampling.LANCZOS,
+            )
+            resized.info.clear()
+            path = OUTPUT / 'logos' / str(width) / f'{name}.webp'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            resized.save(path, format='WEBP', lossless=True, method=6)
+            url = path.relative_to(PUBLIC).as_posix()
+            candidates.append(f'{url} {width}w')
+            print(f'{name:16} {width:4}px webp {path.stat().st_size:7,} bytes', flush=True)
+        logos[name] = {
+            'src': candidates[0].split()[0], 'webp': ', '.join(candidates),
+            'width': image.width, 'height': image.height,
+        }
+        if name == 'logo':
+            favicon = ImageOps.contain(image, (64, 64), Image.Resampling.LANCZOS)
+            favicon.info.clear()
+            favicon.save(PUBLIC / 'favicon.png', optimize=True)
+    return logos
+
+
+def update_frontend(assets, logos):
     images_path = PUBLIC / 'images.js'
     images = images_path.read_text()
     manifest = json.dumps(assets, indent=2)
@@ -126,6 +159,22 @@ def update_frontend(assets):
 
     html_path = PUBLIC / 'index.html'
     html = html_path.read_text()
+
+    def logo(match):
+        tag = match.group()
+        src = re.search(r'\bsrc="([^"]+)"', tag)
+        if not src or Path(src[1]).stem not in logos:
+            return tag
+        asset = dict(logos[Path(src[1]).stem])
+        # Include the header's 1.35 scale transform in its visual width.
+        asset['sizes'] = '72px' if 'loading="lazy"' in tag else '135px'
+        return update_img(tag, asset)
+
+    html = re.sub(r'<img\b[^>]+>', logo, html)
+    html = re.sub(
+        r'(<link rel="icon" type="image/png" href=")[^"]+(">)',
+        r'\g<1>favicon.png\2', html,
+    )
 
     def picture(match):
         opening, key, contents, indent = match.groups()
@@ -161,15 +210,15 @@ def main():
         with Image.open(PUBLIC / f'assets/cameras/camera-{color}.png') as source:
             image = ImageOps.exif_transpose(source).convert('RGBA')
         key = f'camera-{color}'
-        assets[key] = variants(image, key, [320, 640, 928], CAMERA_SIZES, 85, 60)
+        assets[key] = variants(image, key, CAMERA_WIDTHS, CAMERA_SIZES, 85, 60, fallback_width=384)
     for number in range(1, 5):
         with Image.open(PUBLIC / f'assets/gallery/shot{number}.JPG') as source:
             image = ImageOps.exif_transpose(source).convert('RGB')
         key = f'shot{number}-card'
-        assets[key] = variants(image, key, [320, 640, 960], GALLERY_SIZES, 82, 58, crop=True)
+        assets[key] = variants(image, key, GALLERY_WIDTHS, GALLERY_SIZES, 78, 48, crop=True, fallback_width=256)
         key = f'shot{number}-lightbox'
         assets[key] = variants(image, key, [800, 1600], LIGHTBOX_SIZES, 85, 63)
-    update_frontend(assets)
+    update_frontend(assets, generate_logos())
 
 
 if __name__ == '__main__':

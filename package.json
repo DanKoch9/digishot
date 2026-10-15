@@ -9,13 +9,21 @@
     "build:css": "vite build",
     "build:images": "python3 scripts/optimize_images.py",
     "preview": "npm run dev",
-    "test": "node --experimental-vm-modules --test --test-isolation=none tests/frontend.test.mjs tests/confirmations.test.mjs tests/waitlist.test.mjs && node --test tests/rate-limiter.test.mjs && python3 -m unittest discover -s tests -p 'test_confirmation_schema.py'"
+    "types:generate": "wrangler types --strict-vars=false",
+    "typecheck": "npm run types:generate && tsc --noEmit",
+    "test": "npm run test:unit && npm run test:runtime && npm run test:schema",
+    "test:unit": "node --experimental-vm-modules --test --test-isolation=none tests/analytics.test.mjs tests/frontend.test.mjs tests/confirmations.test.mjs tests/waitlist.test.mjs tests/request-handler.test.mjs",
+    "test:runtime": "node --test tests/rate-limiter.test.mjs tests/worker-runtime.test.mjs tests/assets.test.mjs",
+    "test:schema": "python3 -m unittest discover -s tests -p 'test_confirmation_schema.py'"
   },
   "private": true,
   "devDependencies": {
+    "@types/node": "^25.9.9",
     "autoprefixer": "^10.6.1",
+    "miniflare": "5.20261012.0-beta",
     "postcss": "^8.5.30",
     "tailwindcss": "^3.4.17",
+    "typescript": "^5.9.3",
     "vite": "^8.3.4",
     "wrangler": "^4.151.0"
   }

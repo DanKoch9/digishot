@@ -1,0 +1,359 @@
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { handleRequest } from '../src/server/request-handler.ts';
+import { handleWaitlistRequest } from '../src/server/routes/waitlist.ts';
+import { createDatabase } from './helpers/sqlite-d1.mjs';
+import { getClientIp } from '../src/server/lib/security.ts';
+
+let nextIp = 0;
+function request(body = {}, options = {}) {
+    const headers = new Headers({
+        'Content-Type': 'application/json', Origin: 'https://trydigishot.com',
+        'cf-connecting-ip': `192.0.2.${++nextIp}`,
+        ...options.headers,
+    });
+    if (options.noOrigin) headers.delete('Origin');
+    return new Request(options.url || 'https://trydigishot.com/api/waitlist', {
+        method: options.method || 'POST', headers,
+        ...((options.method || 'POST') === 'POST' ? { body: options.raw ?? JSON.stringify({
+            email: 'owned@example.com', 'cf-turnstile-response': 'valid', ...body,
+        }) } : {}),
+    });
+}
+
+const limiter = { limit: async () => ({ success: true }) };
+const sharedLimiter = { getByName: () => ({ limit: async () => ({ success: true }) }) };
+function environment(DB, overrides = {}) {
+    return {
+        DB, ENVIRONMENT: 'production', TURNSTILE_SECRET: 'test-fixture-production-secret',
+        TURNSTILE_SITEKEY: 'test-fixture-public-sitekey', WAITLIST_POST_LIMITER: limiter,
+        WAITLIST_GET_LIMITER: limiter, WAITLIST_RATE_LIMITER: sharedLimiter,
+        CONFIRMATION_SENDING_ENABLED: 'false', ...overrides,
+    };
+}
+
+function siteverify(t, responder = () => ({ success: true, action: 'waitlist_signup', hostname: 'trydigishot.com' })) {
+    let calls = 0;
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+        assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+        assert.equal(init.method, 'POST');
+        assert.ok(init.signal);
+        calls++;
+        return new Response(JSON.stringify(await responder(init.body.get('response'), init)), {
+            headers: { 'Content-Type': 'application/json' },
+        });
+    });
+    return () => calls;
+}
+
+function counts(sqlite) {
+    return [
+        sqlite.prepare('SELECT COUNT(*) AS total FROM waitlist_signups').get().total,
+        sqlite.prepare('SELECT COUNT(*) AS total FROM waitlist_confirmation_outbox').get().total,
+    ];
+}
+
+test('GET and config share an uncached budget; missing or broken remote counters fail closed before D1', async t => {
+    const DB = { prepare: () => assert.fail('Rejected requests must not read D1'), batch: () => assert.fail('Rejected requests must not bootstrap D1') };
+    const keys = [];
+    const env = environment(DB, {
+        WAITLIST_RATE_LIMITER: { getByName: key => { keys.push(key); return { limit: async max => { assert.equal(max, 30); return { success: false }; } }; } },
+    });
+    for (const path of ['/api/waitlist', '/api/waitlist/config']) {
+        const response = await handleRequest(request({}, { method: 'GET', url: 'https://dev.trydigishot.com' + path, headers: { 'cf-connecting-ip': '192.0.2.240' } }), env, {});
+        assert.equal(response.status, 429);
+        assert.equal(response.headers.get('Retry-After'), '60');
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    }
+    assert.deepEqual(keys, ['get:192.0.2.240', 'get:192.0.2.240']);
+    for (const ENVIRONMENT of ['production', 'preview', undefined]) {
+        for (const WAITLIST_RATE_LIMITER of [undefined, { getByName: () => { throw new Error('offline'); } }, { getByName: () => ({ limit: async () => ({}) }) }]) {
+            const response = await handleRequest(request({}, { method: 'GET' }), environment(DB, { ENVIRONMENT, WAITLIST_RATE_LIMITER }), {});
+            assert.equal(response.status, 503);
+            assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        }
+    }
+});
+
+test('preview clients cannot rotate their budget with spoofed proxy headers', () => {
+    const req = new Request('https://dev.trydigishot.com/api/waitlist', { headers: { 'x-real-ip': 'attacker-chosen', 'x-forwarded-for': 'another-key' } });
+    assert.equal(getClientIp(req, { ENVIRONMENT: 'preview' }), 'unknown');
+    assert.equal(getClientIp(req, { ENVIRONMENT: 'production' }), 'unknown');
+});
+
+test('simultaneous same-email signups with identical timestamps insert one signup/job and return new/duplicate', async t => {
+    const file = join(mkdtempSync(join(tmpdir(), 'digishot-signups-')), 'db.sqlite');
+    const one = createDatabase({ path: file });
+    const two = createDatabase({ path: file, bootstrap: false });
+    t.after(() => { one.close(); two.close(); });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    siteverify(t);
+    const responses = await Promise.all([
+        handleWaitlistRequest(request({ email: ' SAME@Example.com ' }), environment(one.DB)),
+        handleWaitlistRequest(request({ email: 'same@example.com', name: 'Honza', phone: '+420123456789' }), environment(two.DB)),
+    ]);
+    assert.deepEqual(responses.map(response => response.status).sort(), [200, 201]);
+    const data = await Promise.all(responses.map(response => response.json()));
+    assert.deepEqual(data.map(item => item.alreadyRegistered).sort(), [false, true]);
+    assert.ok(data.every(item => item.data.vip_number === 1 && item.stats.totalSignups === 1 && item.stats.remainingSignups === 74));
+    assert.ok(data.every(item => item.discount_code === 'DROP20' && item.data.discountCode === 'DROP20'));
+    assert.equal(data[0].data.createdAt, data[1].data.createdAt);
+    assert.deepEqual(counts(one.sqlite), [1, 1]);
+    assert.equal(one.sqlite.prepare('SELECT rows_added FROM waitlist_stats').get().rows_added, 1);
+    const signup = one.sqlite.prepare('SELECT email, name, phone FROM waitlist_signups').get();
+    assert.equal(signup.email, 'same@example.com');
+    assert.equal(signup.name, 'Honza');
+    assert.equal(signup.phone, '+420123456789');
+});
+
+test('new registration sends through waitUntil after commit; duplicate never starts another processor', async t => {
+    const db = createDatabase();
+    t.after(db.close);
+    siteverify(t);
+    const background = [];
+    const ctx = { waitUntil: promise => background.push(promise) };
+    let calls = 0;
+    const env = environment(db.DB, {
+        CONFIRMATION_SENDING_ENABLED: 'true',
+        EMAIL: { send: async message => {
+            assert.deepEqual(counts(db.sqlite), [1, 1]);
+            assert.equal(message.to, 'owned@example.com');
+            calls++;
+            return { messageId: 'accepted-new-signup' };
+        } },
+    });
+    assert.equal((await handleRequest(request(), env, ctx)).status, 201);
+    await Promise.all(background);
+    assert.equal(calls, 1);
+    const totalBackground = background.length;
+    const duplicate = await handleRequest(request(), env, ctx);
+    assert.equal(duplicate.status, 200);
+    assert.equal((await duplicate.json()).alreadyRegistered, true);
+    assert.equal(background.length, totalBackground);
+    assert.equal(calls, 1);
+    assert.equal(db.sqlite.prepare('SELECT confirm_sent FROM waitlist_signups').get().confirm_sent, 1);
+});
+
+test('duplicate cannot trigger a send of an existing pending job; VIP numbers survive deletion', async t => {
+    const db = createDatabase();
+    t.after(db.close);
+    siteverify(t);
+    const env = environment(db.DB);
+    assert.equal((await handleWaitlistRequest(request(), env)).status, 201);
+    let calls = 0;
+    const enabled = { ...env, CONFIRMATION_SENDING_ENABLED: 'true', EMAIL: { send: async () => { calls++; return { messageId: 'unexpected' }; } } };
+    const background = [];
+    assert.equal((await handleWaitlistRequest(request(), enabled, { waitUntil: p => background.push(p) })).status, 200);
+    await Promise.all(background);
+    assert.equal(calls, 0);
+    assert.equal(db.sqlite.prepare('SELECT status FROM waitlist_confirmation_outbox').get().status, 'pending');
+    db.sqlite.prepare('DELETE FROM waitlist_signups').run();
+    const response = await handleWaitlistRequest(request({ email: 'another@example.com' }), env);
+    const data = await response.json();
+    assert.equal(data.data.vip_number, 2);
+    assert.equal(data.stats.totalSignups, 1);
+});
+
+test('missing, expired, invalid, replayed, wrong-action and wrong-host tokens write no signup or job; fresh retry succeeds', async t => {
+    const db = createDatabase();
+    t.after(db.close);
+    const seen = new Set();
+    siteverify(t, token => {
+        if (token === 'expired' || seen.has(token)) return { success: false, 'error-codes': ['timeout-or-duplicate'] };
+        seen.add(token);
+        if (token === 'invalid') return { success: false, 'error-codes': ['invalid-input-response'] };
+        return { success: true, action: token === 'wrong-action' ? 'other_action' : 'waitlist_signup', hostname: token === 'wrong-host' ? 'evil.example' : 'trydigishot.com' };
+    });
+    const env = environment(db.DB);
+    for (const token of ['', 'expired', 'invalid', 'wrong-action', 'wrong-host', 'wrong-host']) {
+        const response = await handleWaitlistRequest(request({ 'cf-turnstile-response': token }), env);
+        assert.equal(response.status, 400);
+        assert.match((await response.json()).code, /^TURNSTILE_(REQUIRED|EXPIRED|INVALID)$/);
+        assert.deepEqual(counts(db.sqlite), [0, 0]);
+    }
+    assert.equal((await handleWaitlistRequest(request({ 'cf-turnstile-response': 'fresh' }), env)).status, 201);
+    assert.deepEqual(counts(db.sqlite), [1, 1]);
+});
+
+test('missing/failing production security bindings and provider validation outages fail closed before D1', async t => {
+    let executions = 0;
+    const db = createDatabase({ beforeExecute: () => executions++ });
+    t.after(db.close);
+    siteverify(t, token => {
+        if (token === 'outage') throw new Error('network offline');
+        if (token === 'malformed') return { success: 'true' };
+        if (token === 'server-error') return { success: false, 'error-codes': ['internal-error'] };
+        return { success: true, action: 'waitlist_signup', hostname: 'trydigishot.com' };
+    });
+    const badEnvs = [
+        { WAITLIST_POST_LIMITER: undefined },
+        { WAITLIST_POST_LIMITER: { limit: async () => { throw new Error('limiter offline'); } } },
+        { WAITLIST_POST_LIMITER: { limit: async () => ({}) } },
+        { TURNSTILE_SECRET: undefined },
+        { TURNSTILE_SECRET: '1x0000000000000000000000000000000AA' },
+    ];
+    for (const overrides of badEnvs) {
+        assert.equal((await handleWaitlistRequest(request(), environment(db.DB, overrides))).status, 503);
+    }
+    for (const token of ['outage', 'malformed', 'server-error']) {
+        assert.equal((await handleWaitlistRequest(request({ 'cf-turnstile-response': token }), environment(db.DB))).status, 503);
+    }
+    assert.equal(executions, 0);
+    assert.deepEqual(counts(db.sqlite), [0, 0]);
+});
+
+test('verification outages log the precise safe cause without secrets, tokens or provider text', async t => {
+    const logs = [];
+    t.mock.method(console, 'warn', message => logs.push(JSON.parse(message)));
+    const DB = { prepare: () => assert.fail('Verification failures must not read D1'), batch: () => assert.fail('Verification failures must not bootstrap D1') };
+    let respond;
+    t.mock.method(globalThis, 'fetch', async () => respond());
+    const cases = [
+        ...['invalid-input-secret', 'missing-input-secret', 'internal-error'].map(code => ({
+            code, response: () => Response.json({ success: false, 'error-codes': [code, 'sensitive-provider-text'] }),
+        })),
+        { code: 'SITEVERIFY_HTTP_ERROR', response: () => new Response('sensitive-provider-text', { status: 502 }), http_status: 502 },
+        { code: 'SITEVERIFY_MALFORMED', response: () => Response.json({ success: 'sensitive-provider-text' }) },
+        { code: 'SITEVERIFY_REQUEST_FAILED', response: () => { throw new Error('sensitive-provider-text'); } },
+        { code: 'SECRET_MISSING', overrides: { TURNSTILE_SECRET: undefined } },
+        { code: 'TEST_SECRET_FORBIDDEN', overrides: { TURNSTILE_SECRET: '1x0000000000000000000000000000000AA' } },
+    ];
+    for (const scenario of cases) {
+        respond = scenario.response || (() => assert.fail('Invalid configuration must not call Siteverify'));
+        const response = await handleWaitlistRequest(request(), environment(DB, scenario.overrides));
+        assert.equal(response.status, 503);
+        const body = await response.json();
+        assert.equal(body.code, 'TURNSTILE_UNAVAILABLE');
+        assert.doesNotMatch(JSON.stringify(body), /sensitive-provider-text|invalid-input-secret|test-fixture-production-secret/);
+        assert.deepEqual(logs.at(-1), {
+            event: 'turnstile_verification_unavailable', code: scenario.code,
+            ...(scenario.http_status ? { http_status: scenario.http_status } : {}),
+        });
+    }
+    assert.equal(logs.length, cases.length);
+});
+
+test('disallowed or absent origins and rate-limit rejection do not verify tokens or touch D1', async t => {
+    const db = createDatabase();
+    t.after(db.close);
+    const verifyCalls = siteverify(t);
+    const env = environment(db.DB);
+    for (const options of [{ noOrigin: true }, { headers: { Origin: 'https://evil.example' } }, { headers: { Origin: 'null' } }]) {
+        const response = await handleWaitlistRequest(request({}, options), env);
+        assert.equal(response.status, 403);
+        assert.equal(response.headers.has('Access-Control-Allow-Origin'), false);
+    }
+    const rateLimited = await handleWaitlistRequest(request(), { ...env, WAITLIST_POST_LIMITER: { limit: async () => ({ success: false }) } });
+    assert.equal(rateLimited.status, 429);
+    assert.equal(rateLimited.headers.get('Retry-After'), '60');
+    assert.equal(verifyCalls(), 0);
+    assert.deepEqual(counts(db.sqlite), [0, 0]);
+});
+
+test('bounded parser and input validation reject bad payloads before token validation', async t => {
+    const db = createDatabase();
+    t.after(db.close);
+    const verifyCalls = siteverify(t);
+    const cases = [
+        [request({}, { raw: 'x'.repeat(4097) }), 413],
+        [request({}, { raw: '{' }), 400],
+        [request({}, { raw: 'null' }), 400],
+        [request({}, { raw: '[]' }), 400],
+        [request({ email: 'bad\r\n@example.com' }), 400],
+        [request({}, { headers: { 'Content-Type': 'text/plain' } }), 415],
+    ];
+    for (const [req, status] of cases) assert.equal((await handleWaitlistRequest(req, environment(db.DB))).status, status);
+    assert.equal(verifyCalls(), 0);
+    assert.deepEqual(counts(db.sqlite), [0, 0]);
+});
+
+test('failed signup transaction rolls back signup, counters and outbox and does not send', async t => {
+    const db = createDatabase({ beforeExecute: query => {
+        if (query.includes('SELECT signups.id')) throw new Error('lookup failed');
+    } });
+    t.after(db.close);
+    siteverify(t);
+    let calls = 0;
+    const background = [];
+    const env = environment(db.DB, { CONFIRMATION_SENDING_ENABLED: 'true', EMAIL: { send: async () => { calls++; return { messageId: 'unexpected' }; } } });
+    const response = await handleWaitlistRequest(request(), env, { waitUntil: p => background.push(p) });
+    assert.equal(response.status, 500);
+    await Promise.all(background);
+    assert.equal(calls, 0);
+    assert.deepEqual(counts(db.sqlite), [0, 0]);
+    assert.equal(db.sqlite.prepare('SELECT rows_added FROM waitlist_stats').get().rows_added, 0);
+});
+
+test('legacy rows stay false without jobs after migration and duplicate enrichment', async t => {
+    const db = createDatabase({ bootstrap: false });
+    t.after(db.close);
+    db.sqlite.exec(readFileSync(new URL('../migrations/0001_waitlist.sql', import.meta.url), 'utf8'));
+    db.sqlite.prepare('INSERT INTO waitlist_signups(email,vip_number) VALUES (?,?)').run('owned@example.com', 40);
+    db.sqlite.exec(readFileSync(new URL('../migrations/0002_waitlist_confirmations.sql', import.meta.url), 'utf8'));
+    siteverify(t);
+    const response = await handleWaitlistRequest(request({ name: 'Legacy enrichment' }), environment(db.DB));
+    assert.equal(response.status, 200);
+    assert.deepEqual(counts(db.sqlite), [1, 0]);
+    assert.equal(db.sqlite.prepare('SELECT confirm_sent FROM waitlist_signups').get().confirm_sent, 0);
+    const fresh = await handleWaitlistRequest(request({ email: 'new@example.com' }), environment(db.DB));
+    assert.equal((await fresh.json()).data.vip_number, 41);
+});
+
+test('fresh bootstrap creates the same atomic signup/outbox without request-time ALTER', async t => {
+    const queries = [];
+    const db = createDatabase({ bootstrap: false, beforeExecute: query => queries.push(query) });
+    t.after(db.close);
+    siteverify(t);
+    assert.equal((await handleWaitlistRequest(request(), environment(db.DB))).status, 201);
+    assert.deepEqual(counts(db.sqlite), [1, 1]);
+    assert.ok(queries.every(query => !/\bALTER\b/i.test(query)));
+});
+
+test('configuration exposes only public key, CORS matches apex/www, and public resend endpoint is absent', async t => {
+    const db = createDatabase();
+    t.after(db.close);
+    const env = environment(db.DB);
+    const ctx = { waitUntil: () => {} };
+    const config = await handleRequest(request({}, { method: 'GET', url: 'https://trydigishot.com/api/waitlist/config', headers: { Origin: 'https://www.trydigishot.com' } }), env, ctx);
+    assert.deepEqual(await config.json(), { sitekey: 'test-fixture-public-sitekey' });
+    assert.equal(config.headers.get('Access-Control-Allow-Origin'), 'https://www.trydigishot.com');
+    const preflight = await handleRequest(request({}, { method: 'OPTIONS' }), env, ctx);
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), 'https://trydigishot.com');
+    assert.equal((await handleRequest(request({}, { method: 'OPTIONS', headers: { Origin: 'https://evil.example' } }), env, ctx)).status, 403);
+    assert.equal((await handleRequest(request({}, { url: 'https://trydigishot.com/api/waitlist/resend' }), env, ctx)).status, 404);
+    assert.equal((await handleRequest(request({}, { method: 'GET', url: 'https://trydigishot.com/api/waitlist/config' }), { ...env, TURNSTILE_SITEKEY: '' }, ctx)).status, 503);
+});
+
+test('local dummy validation is scoped to loopback; production never accepts dummy keys', async t => {
+    const db = createDatabase();
+    t.after(db.close);
+    siteverify(t, () => ({ success: true, action: 'test', hostname: 'localhost' }));
+    const local = environment(db.DB, { ENVIRONMENT: 'local', TURNSTILE_SECRET: '1x0000000000000000000000000000000AA', WAITLIST_POST_LIMITER: undefined });
+    const localRequest = request({ 'cf-turnstile-response': 'XXXX.DUMMY.TOKEN.XXXX' }, { url: 'http://localhost:8787/api/waitlist', headers: { Origin: 'http://localhost:8787' } });
+    assert.equal((await handleWaitlistRequest(localRequest, local)).status, 201);
+    assert.equal((await handleWaitlistRequest(request(), { ...local, ENVIRONMENT: 'production', WAITLIST_POST_LIMITER: limiter })).status, 503);
+});
+
+test('actual Cloudflare testing-key metadata works locally without relaxing real-token action/host checks', async t => {
+    const db = createDatabase();
+    t.after(db.close);
+    let testingMetadata = true;
+    siteverify(t, () => ({
+        success: true, hostname: 'example.com',
+        metadata: { result_with_testing_key: testingMetadata },
+    }));
+    const local = environment(db.DB, { ENVIRONMENT: 'local', TURNSTILE_SECRET: '1x0000000000000000000000000000000AA', WAITLIST_POST_LIMITER: undefined });
+    const localOptions = { url: 'http://localhost:8787/api/waitlist', headers: { Origin: 'http://localhost:8787' } };
+    assert.equal((await handleWaitlistRequest(request({ 'cf-turnstile-response': 'XXXX.DUMMY.TOKEN.XXXX' }, localOptions), local)).status, 201);
+    assert.equal((await handleWaitlistRequest(request({ 'cf-turnstile-response': 'other-token' }, localOptions), local)).status, 400);
+    testingMetadata = false;
+    assert.equal((await handleWaitlistRequest(request({ 'cf-turnstile-response': 'XXXX.DUMMY.TOKEN.XXXX' }, localOptions), local)).status, 400);
+    testingMetadata = true;
+    assert.equal((await handleWaitlistRequest(request({ 'cf-turnstile-response': 'XXXX.DUMMY.TOKEN.XXXX' }, localOptions), { ...local, TURNSTILE_HOSTNAMES: '' })).status, 400);
+    assert.equal((await handleWaitlistRequest(request(), environment(db.DB))).status, 400);
+    assert.deepEqual(counts(db.sqlite), [1, 1]);
+});
