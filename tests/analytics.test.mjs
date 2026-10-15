@@ -7,7 +7,6 @@ const source = readFileSync(new URL('../public/analytics.js', import.meta.url), 
 const measurementId = 'G-MD685Y3XDW';
 const flag = `ga-disable-${measurementId}`;
 const revocationKey = 'digishot_analytics_revoked_at';
-const consentKey = 'digishot_cookie_consent';
 
 class Events {
   events = new Map();
@@ -20,17 +19,15 @@ class Events {
   }
 }
 
-function browser({ origin = 'https://trydigishot.com', cmp, cookie, cookieAccess = true, storageAccess = true, storedConsent } = {}) {
+function browser({ origin = 'https://trydigishot.com', cmp, cookie, cookieAccess = true, storageAccess = true } = {}) {
   const scripts = [];
   const deletions = [];
   const intervals = new Map();
   const storageWrites = [];
   const cookies = new Map(Object.entries(cookie || {}));
-  const storage = new Map(storedConsent === undefined ? [] : [[consentKey, JSON.stringify({ version: 1, statistics: storedConsent, updatedAt: Date.now() })]]);
+  const storage = new Map();
   const controls = new Map([
-    'cookie-settings-btn', 'cookie-withdraw-btn', 'cookie-controls-status', 'cookie-consent-banner',
-    'cookie-banner-title', 'cookie-accept-btn', 'cookie-reject-btn', 'cookie-banner-close-btn',
-    'cookie-banner-loading', 'cookie-banner-status',
+    'cookie-settings-btn', 'cookie-withdraw-btn', 'cookie-controls-status',
   ].map(id => {
     const classes = new Set(['hidden']);
     return [id, Object.assign(new Events(), {
@@ -87,7 +84,7 @@ function browser({ origin = 'https://trydigishot.com', cmp, cookie, cookieAccess
   const context = vm.createContext({ window, document });
   vm.runInContext(source, context);
 
-  function consent({ statistics = true, preferences = false, marketing = false, method = 'explicit', hasResponse = true, value = `consent-${++serial}`, recorded = true } = {}) {
+  function consent({ statistics = true, preferences = false, marketing = false, method = 'explicit', hasResponse = true, value = `consent-${++serial}` } = {}) {
     window.Cookiebot = {
       hasResponse, consent: { statistics, preferences, marketing, method },
       renew: () => { renews++; },
@@ -106,7 +103,6 @@ function browser({ origin = 'https://trydigishot.com', cmp, cookie, cookieAccess
       },
     };
     if (value !== null) cookies.set('CookieConsent', value);
-    if (recorded) storage.set(consentKey, JSON.stringify({ version: 1, statistics, updatedAt: Date.now() }));
     window.emit('CookiebotOnConsentReady');
     return window.Cookiebot;
   }
@@ -128,7 +124,7 @@ test('only Cookiebot loads before consent; no Google globals, requests or queue 
   assert.equal(cmp.src, 'https://consent.cookiebot.com/uc.js');
   assert.equal(cmp.attributes['data-cbid'], '29116e68-7642-4e34-aa5c-e79caadd5215');
   assert.equal(cmp.attributes['data-level'], 'strict');
-  assert.equal(cmp.attributes['data-type'], 'leveloptin');
+  assert.equal(cmp.attributes['data-type'], undefined);
   assert.equal(cmp.attributes['data-consentmode'], 'disabled');
   assert.equal(cmp.attributes['data-blockingmode'], 'none');
   assert.equal(cmp.referrerPolicy, 'no-referrer');
@@ -145,7 +141,6 @@ test('accept events, other categories, implied consent and malformed consent can
     { statistics: false, preferences: true, marketing: true },
     { statistics: 'true' }, { hasResponse: false }, { hasResponse: 'true' },
     { method: 'implied' }, { method: null }, { value: null }, { value: '' },
-    { recorded: false },
   ]) {
     const app = browser();
     app.consent(consent);
@@ -156,15 +151,15 @@ test('accept events, other categories, implied consent and malformed consent can
   }
 });
 
-test('explicit statistics consent loads one Google script and queues nothing until it loads', () => {
+test('explicit statistics consent loads one Google script and queues initial config before script execution', () => {
   const app = browser();
   app.consent();
   assert.equal(app.google().length, 1);
   const script = app.google()[0];
   assert.equal(script.src, `https://www.googletagmanager.com/gtag/js?id=${measurementId}`);
   assert.equal(script.referrerPolicy, 'no-referrer');
-  assert.deepEqual(app.commands(), []);
-  assert.equal(app.window[flag], true);
+  assert.equal(app.window[flag], false);
+  assert.equal(app.commands().filter(command => command[0] === 'config').length, 1);
   script.onload();
   assert.equal(app.window[flag], false);
   assert.equal(app.commands().filter(command => command[0] === 'config').length, 1);
@@ -178,7 +173,6 @@ test('saved explicit consent works even when the CMP became ready before the con
   const app = browser({
     cmp: { hasResponse: true, consent: { method: 'explicit', statistics: true } },
     cookie: { CookieConsent: 'saved-explicit-consent' },
-    storedConsent: true,
   });
   assert.equal(app.google().length, 1);
   app.google()[0].onload();
@@ -310,16 +304,16 @@ test('Google failure queues no measurements and leaves the storefront usable', (
   assert.deepEqual(app.commands(), []);
   assert.equal(app.controls.get('cookie-controls-status').dataset.cookieStatus, 'analyticsUnavailable');
   app.controls.get('cookie-settings-btn').emit('click');
-  assert.equal(app.controls.get('cookie-consent-banner').classList.contains('hidden'), false);
+  assert.equal(app.renews(), 1);
 });
 
-test('blocked cookies and localStorage fail closed without preventing withdrawal', () => {
+test('blocked cookies fail closed; blocked localStorage does not prevent withdrawal', () => {
   const blockedCookies = browser({ cookieAccess: false });
   blockedCookies.consent();
   assert.equal(blockedCookies.google().length, 0);
   const blockedStorage = browser({ storageAccess: false });
   blockedStorage.consent();
-  assert.equal(blockedStorage.google().length, 0);
+  blockedStorage.google()[0].onload();
   blockedStorage.controls.get('cookie-withdraw-btn').emit('click');
   assert.equal(blockedStorage.window[flag], true);
   assert.equal(blockedStorage.cookies.has('CookieConsent'), false);
@@ -329,9 +323,10 @@ test('footer settings do not grant consent; withdrawal still works if the CMP AP
   const app = browser();
   const cmp = app.consent({ statistics: false });
   app.controls.get('cookie-settings-btn').emit('click');
-  assert.equal(app.controls.get('cookie-consent-banner').classList.contains('hidden'), false);
+  assert.equal(app.renews(), 1);
   assert.equal(app.google().length, 0);
-  app.controls.get('cookie-accept-btn').emit('click');
+  cmp.consent.statistics = true;
+  app.window.emit('CookiebotOnAccept');
   app.google()[0].onload();
   cmp.withdraw = () => { throw new Error('CMP failed'); };
   app.controls.get('cookie-withdraw-btn').emit('click');
@@ -360,85 +355,13 @@ test('markup contains no static Google tag/preconnect and uses an independent co
   assert.doesNotMatch(html, /\son(?:load|click|error)\s*=/i);
   assert.match(html, /<button[^>]*id="cookie-settings-btn"/);
   assert.match(html, /<button[^>]*id="cookie-withdraw-btn"/);
+  assert.doesNotMatch(html, /id="cookie-consent-banner"/);
+  const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(styles, /CybotCookiebotDialog|CookiebotWidget|consent-banner/);
+  assert.doesNotMatch(source, /Cookiebot\?\.hide|readSavedConsent|showBanner|submitCustomConsent/);
 });
 
-test('the local UI starts with no optional grant and submits only the statistics category', () => {
-  const app = browser();
-  assert.equal(app.controls.get('cookie-accept-btn').disabled, true);
-  assert.equal(app.controls.get('cookie-consent-banner').classList.contains('hidden'), false);
-  const cmp = app.consent({ preferences: true, marketing: true, recorded: false });
-  assert.equal(app.google().length, 0, 'A remotely preselected/saved choice cannot grant consent for this UI');
-  assert.equal(app.controls.get('cookie-accept-btn').disabled, false);
-  app.controls.get('cookie-accept-btn').emit('click');
-  assert.equal(cmp.consent.preferences, false);
-  assert.equal(cmp.consent.statistics, true);
-  assert.equal(cmp.consent.marketing, false);
-  assert.equal(app.google().length, 1);
-  assert.equal(JSON.parse(app.storage.get(consentKey)).statistics, true);
-  assert.equal(app.controls.get('cookie-consent-banner').classList.contains('hidden'), true);
-});
-
-test('closing or rejecting before the CMP loads never grants analytics consent', () => {
-  const app = browser();
-  app.controls.get('cookie-banner-close-btn').emit('click');
-  assert.equal(app.storage.has(consentKey), false);
-  assert.equal(app.google().length, 0);
-  app.window.emit('focus');
-  assert.equal(app.controls.get('cookie-consent-banner').classList.contains('hidden'), true);
-  app.controls.get('cookie-settings-btn').emit('click');
-  assert.equal(app.controls.get('cookie-consent-banner').classList.contains('hidden'), false);
-  app.controls.get('cookie-reject-btn').emit('click');
-  assert.equal(JSON.parse(app.storage.get(consentKey)).statistics, false);
-  app.consent({ recorded: false });
-  assert.equal(app.google().length, 0, 'A late CMP callback cannot undo a rejection');
-});
-
-test('invalid, future, expired or old-version local records do not authorize Google', () => {
-  const app = browser();
-  app.consent({ recorded: false });
-  for (const record of [
-    'true', 'malformed', 'null',
-    JSON.stringify({ version: 0, statistics: true, updatedAt: Date.now() }),
-    JSON.stringify({ version: 1, statistics: true, updatedAt: Date.now() + 60_000 }),
-    JSON.stringify({ version: 1, statistics: true, updatedAt: Date.now() - 181 * 86400_000 }),
-  ]) {
-    app.storage.set(consentKey, record);
-    app.window.emit('CookiebotOnAccept');
-    assert.equal(app.google().length, 0, record);
-  }
-});
-
-test('local consent expiry disables hits synchronously even if the CMP cookie remains valid', () => {
-  const app = browser();
-  app.consent();
-  app.google()[0].onload();
-  app.storage.set(consentKey, JSON.stringify({ version: 1, statistics: true, updatedAt: Date.now() - 181 * 86400_000 }));
-  assert.equal(app.window[flag], true);
-  app.tick();
-  assert.equal(app.reloads(), 1);
-});
-
-test('acceptance with blocked storage cannot call the CMP or load Google', () => {
-  const app = browser({ storageAccess: false });
-  const cmp = app.consent({ recorded: false });
-  cmp.submitCustomConsent = () => assert.fail('An unsaved opt-in must not reach the CMP');
-  app.controls.get('cookie-accept-btn').emit('click');
-  assert.equal(app.google().length, 0);
-  assert.equal(app.window[flag], true);
-  assert.equal(app.controls.get('cookie-banner-status').dataset.cookieStatus, 'cookieSaveFailed');
-});
-
-test('a saved grant with missing CMP consent asks again; a saved rejection remains off', () => {
-  const cmp = { hasResponse: false, consent: { statistics: false }, submitCustomConsent() {} };
-  const granted = browser({ storedConsent: true, cmp });
-  assert.equal(granted.google().length, 0);
-  assert.equal(granted.controls.get('cookie-consent-banner').classList.contains('hidden'), false);
-  const denied = browser({ storedConsent: false, cmp });
-  assert.equal(denied.google().length, 0);
-  assert.equal(denied.controls.get('cookie-consent-banner').classList.contains('hidden'), true);
-});
-
-test('preview consent controls cannot delete cookies inherited from the production parent domain', () => {
+test('preview withdrawal cannot delete cookies inherited from production', () => {
   const app = browser({ origin: 'https://dev.trydigishot.com', cookie: { _ga: 'parent-cookie', CookieConsent: 'parent-choice' } });
   app.controls.get('cookie-withdraw-btn').emit('click');
   assert.equal(app.deletions.length, 0);

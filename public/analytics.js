@@ -6,8 +6,6 @@
   const MEASUREMENT_ID = 'G-MD685Y3XDW';
   const COOKIEBOT_ID = '29116e68-7642-4e34-aa5c-e79caadd5215';
   const REVOCATION_KEY = 'digishot_analytics_revoked_at';
-  const CONSENT_KEY = 'digishot_cookie_consent';
-  const CONSENT_LIFETIME = 180 * 24 * 60 * 60 * 1000;
   const production = ['https://trydigishot.com', 'https://www.trydigishot.com']
     .includes(window.location.origin);
   let disabled = true;
@@ -17,58 +15,6 @@
   let googleRequested = false;
   let loadFailed = false;
   let consentCheck = null;
-  let bannerOpener = null;
-  let bannerDismissed = false;
-
-  function readSavedConsent() {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(CONSENT_KEY));
-      const age = Date.now() - saved.updatedAt;
-      return saved.version === 1 && typeof saved.statistics === 'boolean' &&
-        Number.isSafeInteger(saved.updatedAt) && age >= 0 && age < CONSENT_LIFETIME ? saved : null;
-    } catch {
-      return null;
-    }
-  }
-
-  function saveConsent(statistics) {
-    try {
-      const value = JSON.stringify({ version: 1, statistics, updatedAt: Date.now() });
-      window.localStorage.setItem(CONSENT_KEY, value);
-      return window.localStorage.getItem(CONSENT_KEY) === value;
-    } catch {
-      return false;
-    }
-  }
-
-  function showBanner(opener) {
-    if (bannerDismissed && !opener) return;
-    const banner = document.getElementById('cookie-consent-banner');
-    if (!banner) return;
-    banner.classList.remove('hidden');
-    document.getElementById('cookie-settings-btn')?.setAttribute('aria-expanded', 'true');
-    if (opener) {
-      bannerDismissed = false;
-      bannerOpener = opener;
-      document.getElementById('cookie-banner-title')?.focus({ preventScroll: true });
-    }
-  }
-
-  function hideBanner() {
-    bannerDismissed = true;
-    document.getElementById('cookie-consent-banner')?.classList.add('hidden');
-    document.getElementById('cookie-settings-btn')?.setAttribute('aria-expanded', 'false');
-    bannerOpener?.focus({ preventScroll: true });
-    bannerOpener = null;
-  }
-
-  function updateControls() {
-    const ready = production && typeof window.Cookiebot?.submitCustomConsent === 'function';
-    const accept = document.getElementById('cookie-accept-btn');
-    if (accept) accept.disabled = !ready;
-    document.getElementById('cookie-banner-loading')?.classList.toggle('hidden', ready);
-  }
-
   function readConsentCookie() {
     try {
       return document.cookie.split(';').map(cookie => cookie.trim())
@@ -81,7 +27,7 @@
   function hasStatisticsConsent() {
     const cmp = window.Cookiebot;
     // A regional exemption, an implied/old consent or consent to another category is insufficient.
-    return production && readSavedConsent()?.statistics === true && cmp?.hasResponse === true &&
+    return production && cmp?.hasResponse === true &&
       cmp.consent?.method === 'explicit' && cmp.consent.statistics === true &&
       readConsentCookie() !== null;
   }
@@ -89,12 +35,6 @@
   function canSend() {
     return !disabled && !stopping && hasStatisticsConsent() &&
       consentCookie === readConsentCookie();
-  }
-
-  function needsChoice() {
-    const saved = readSavedConsent();
-    return !saved || (saved.statistics &&
-      typeof window.Cookiebot?.submitCustomConsent === 'function' && !hasStatisticsConsent());
   }
 
   // Google checks this flag before sending hits or writing cookies. The getter also closes
@@ -130,16 +70,10 @@
       analyticsUnavailable: english
         ? 'Optional analytics is unavailable. You can still use the site.'
         : 'Volitelná analytika není dostupná. Web můžeš dál používat.',
-      cookieSaveFailed: english
-        ? 'Your choice could not be saved. Optional analytics stays off. Please try again.'
-        : 'Volbu se nepodařilo uložit. Volitelná analytika zůstává vypnutá. Zkus to znovu.',
     };
-    for (const target of [status, document.getElementById('cookie-banner-status')]) {
-      if (!target) continue;
-      target.dataset.cookieStatus = key;
-      target.textContent = messages[key];
-      target.classList.remove('hidden');
-    }
+    status.dataset.cookieStatus = key;
+    status.textContent = messages[key];
+    status.classList.remove('hidden');
   }
 
   function stopAnalytics({ broadcast = true, reload = true } = {}) {
@@ -164,10 +98,35 @@
   function startAnalytics() {
     if (analyticsScript || stopping || loadFailed || !hasStatisticsConsent()) return;
     consentCookie = readConsentCookie();
-    window.dataLayer = [];
+    disabled = false;
+    window.dataLayer = window.dataLayer || [];
     window.gtag = function() {
       if (canSend()) window.dataLayer.push(arguments);
     };
+    const gtag = window.gtag;
+    gtag('consent', 'default', {
+      analytics_storage: 'denied', ad_storage: 'denied',
+      ad_user_data: 'denied', ad_personalization: 'denied',
+    });
+    gtag('set', 'ads_data_redaction', true);
+    gtag('set', 'url_passthrough', false);
+    gtag('set', 'user_data', {});
+    gtag('js', new Date());
+    gtag('consent', 'update', { analytics_storage: 'granted' });
+    gtag('config', MEASUREMENT_ID, {
+      // Never copy URLs, referrers, form fields, VIP passes or contact details into GA.
+      page_location: 'https://trydigishot.com/',
+      page_referrer: '',
+      page_title: 'DigiShot',
+      ignore_referrer: true,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+      cookie_domain: 'none',
+      cookie_path: '/',
+      cookie_expires: 180 * 24 * 60 * 60,
+      cookie_update: false,
+      cookie_flags: 'SameSite=Lax;Secure',
+    });
     const script = document.createElement('script');
     analyticsScript = script;
     script.id = 'digishot-google-analytics';
@@ -177,33 +136,7 @@
     script.onload = () => {
       if (stopping || !hasStatisticsConsent() || consentCookie !== readConsentCookie()) {
         stopAnalytics();
-        return;
       }
-      disabled = false;
-      const gtag = window.gtag;
-      gtag('consent', 'default', {
-        analytics_storage: 'denied', ad_storage: 'denied',
-        ad_user_data: 'denied', ad_personalization: 'denied',
-      });
-      gtag('set', 'ads_data_redaction', true);
-      gtag('set', 'url_passthrough', false);
-      gtag('set', 'user_data', {});
-      gtag('js', new Date());
-      gtag('consent', 'update', { analytics_storage: 'granted' });
-      gtag('config', MEASUREMENT_ID, {
-        // Never copy URLs, referrers, form fields, VIP passes or contact details into GA.
-        page_location: 'https://trydigishot.com/',
-        page_referrer: '',
-        page_title: 'DigiShot',
-        ignore_referrer: true,
-        allow_google_signals: false,
-        allow_ad_personalization_signals: false,
-        cookie_domain: 'none',
-        cookie_path: '/',
-        cookie_expires: 180 * 24 * 60 * 60,
-        cookie_update: false,
-        cookie_flags: 'SameSite=Lax;Secure',
-      });
     };
     script.onerror = () => {
       disabled = true;
@@ -219,7 +152,6 @@
   }
 
   function reconcileConsent() {
-    updateControls();
     if (stopping) return;
     if (hasStatisticsConsent() && (!googleRequested || consentCookie === readConsentCookie())) {
       startAnalytics();
@@ -228,47 +160,6 @@
     } else if (production) {
       clearAnalyticsCookies();
     }
-    if (production && needsChoice()) showBanner();
-  }
-
-  function submitConsent(statistics, withdraw = false) {
-    // Disable synchronously before changing the CMP or touching persistent storage.
-    if (!statistics) disabled = true;
-    const cmp = window.Cookiebot;
-    if (statistics && (!production || typeof cmp?.submitCustomConsent !== 'function')) {
-      showStatus('cookieSettingsUnavailable');
-      return;
-    }
-    const saved = saveConsent(statistics);
-    if (statistics && !saved) {
-      disabled = true;
-      clearAnalyticsCookies(true);
-      showStatus('cookieSaveFailed');
-      stopAnalytics();
-      return;
-    }
-    try {
-      if (withdraw) {
-        if (typeof cmp?.withdraw !== 'function') throw new Error('CMP unavailable');
-        cmp.withdraw();
-      } else if (typeof cmp?.submitCustomConsent === 'function') {
-        // Our UI offers analytics only. Never inherit preselected categories from the account.
-        cmp.submitCustomConsent(false, statistics, false);
-      } else {
-        clearAnalyticsCookies(true);
-      }
-    } catch {
-      disabled = true;
-      saveConsent(false);
-      clearAnalyticsCookies(true);
-      showStatus('cookieSettingsUnavailable');
-      stopAnalytics();
-      return;
-    }
-    if (!statistics) stopAnalytics();
-    else reconcileConsent();
-    hideBanner();
-    if (!saved) showStatus('cookieSaveFailed');
   }
 
   function loadCookiebot() {
@@ -280,15 +171,11 @@
     script.referrerPolicy = 'no-referrer';
     script.setAttribute('data-cbid', COOKIEBOT_ID);
     script.setAttribute('data-level', 'strict');
-    script.setAttribute('data-type', 'leveloptin');
     // This module owns script blocking and consent mode; CMP updates must not enable ads
     // or send denied-consent pings through an already loaded Google library.
     script.setAttribute('data-blockingmode', 'none');
     script.setAttribute('data-consentmode', 'disabled');
-    script.onload = () => {
-      window.Cookiebot?.hide?.();
-      reconcileConsent();
-    };
+    script.onload = reconcileConsent;
     script.onerror = () => {
       stopAnalytics({ reload: false });
       script.remove();
@@ -301,15 +188,8 @@
   for (const event of ['CookiebotOnConsentReady', 'CookiebotOnLoad', 'CookiebotOnAccept', 'CookiebotOnDecline']) {
     window.addEventListener(event, reconcileConsent);
   }
-  // The site owns the UI because remote account defaults can preselect categories or
-  // omit Reject. Cookiebot still records choices through its documented public SDK.
-  window.addEventListener('CookiebotOnDialogDisplay', () => {
-    window.Cookiebot?.hide?.();
-    if (needsChoice()) showBanner();
-  });
   window.addEventListener('storage', event => {
     if (event.key === REVOCATION_KEY && googleRequested) stopAnalytics({ broadcast: false });
-    else if (event.key === CONSENT_KEY || event.key === null) reconcileConsent();
   });
   window.addEventListener('focus', reconcileConsent);
   document.addEventListener('visibilitychange', reconcileConsent);
@@ -323,18 +203,25 @@
     }
   });
 
-  document.getElementById('cookie-settings-btn')?.addEventListener('click', event => {
-    showBanner(event.currentTarget);
-    updateControls();
-    if (typeof window.Cookiebot?.submitCustomConsent !== 'function') {
+  document.getElementById('cookie-settings-btn')?.addEventListener('click', () => {
+    if (production && typeof window.Cookiebot?.renew === 'function') {
+      window.Cookiebot.renew();
+    } else {
       showStatus('cookieSettingsUnavailable');
       loadCookiebot();
     }
   });
-  document.getElementById('cookie-accept-btn')?.addEventListener('click', () => submitConsent(true));
-  document.getElementById('cookie-reject-btn')?.addEventListener('click', () => submitConsent(false));
-  document.getElementById('cookie-banner-close-btn')?.addEventListener('click', hideBanner);
-  document.getElementById('cookie-withdraw-btn')?.addEventListener('click', () => submitConsent(false, true));
+  document.getElementById('cookie-withdraw-btn')?.addEventListener('click', () => {
+    disabled = true;
+    try {
+      if (!production || typeof window.Cookiebot?.withdraw !== 'function') throw new Error('CMP unavailable');
+      window.Cookiebot.withdraw();
+    } catch {
+      clearAnalyticsCookies(true);
+      showStatus('cookieSettingsUnavailable');
+    }
+    stopAnalytics();
+  });
 
   reconcileConsent();
   loadCookiebot();
