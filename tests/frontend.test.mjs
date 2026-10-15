@@ -46,7 +46,8 @@ function browser({ lang = 'cz', scriptError = false, configError = false } = {})
     'hero-waitlist-form', 'hero-email-input', 'hero-submit-btn', 'footer-newsletter-form', 'footer-email-input',
     'waitlist-modal', 'modal-waitlist-form', 'modal-success-view', 'modal-success-close-btn', 'modal-close-btn',
     'modal-name-input', 'modal-email-input', 'modal-phone-input', 'modal-submit-btn', 'modal-submit-btn-text',
-    'modal-error-msg', 'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-success-note'
+    'modal-error-msg', 'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-success-note',
+    'modal-success-title', 'modal-success-subtitle'
   ].map(id => [id, new Element(id, ['waitlist-modal', 'modal-success-view', 'modal-error-msg', 'modal-turnstile-retry'].includes(id))]));
   const storage = new Map([['digishot_lang', lang]]);
   const requests = [];
@@ -146,8 +147,10 @@ test('expired and replayed verification clears tokens; a fresh token permits a s
   await app.open();
   app.state.widget.callback('expired-token');
   assert.equal(app.elements.get('modal-submit-btn').disabled, false);
+  assert.equal(app.elements.get('modal-turnstile').classList.contains('hidden'), true);
   app.state.widget['expired-callback']();
   assert.equal(app.elements.get('modal-submit-btn').disabled, true);
+  assert.equal(app.elements.get('modal-turnstile').classList.contains('hidden'), false);
   assert.match(app.elements.get('modal-turnstile-status').innerText, /expired or was already used/);
   app.state.widget.callback('replayed-token');
   app.state.post = () => reply(400, { code: 'TURNSTILE_EXPIRED', error: 'Czech server error' });
@@ -185,6 +188,51 @@ test('network failures refresh verification and simultaneous submission handlers
   await app.elements.get('modal-waitlist-form').emit('submit');
   assert.equal(app.posts().length, 2);
   assert.equal(app.resets.length, 2);
+});
+
+test('server validation outages do not claim that the successful widget failed to load', async () => {
+  for (const lang of ['cz', 'en']) {
+    const app = browser({ lang });
+    await app.open();
+    app.state.widget.callback('completed-token');
+    assert.equal(app.elements.get('modal-turnstile').classList.contains('hidden'), true);
+    app.state.post = () => reply(503, { code: 'TURNSTILE_UNAVAILABLE' });
+    await app.elements.get('modal-waitlist-form').emit('submit');
+    const message = app.elements.get('modal-error-msg').innerText;
+    assert.match(message, lang === 'en' ? /server cannot check/ : /Server teď nemůže zkontrolovat/);
+    assert.doesNotMatch(message, /could not load|nepodařilo načíst/);
+    assert.equal(app.elements.get('modal-turnstile').classList.contains('hidden'), false);
+    assert.equal(app.elements.get('modal-submit-btn').disabled, true);
+    assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), true);
+    assert.equal(app.storage.has('digishot_vip_pass'), false);
+    app.state.widget.callback('fresh-token');
+    assert.equal(app.elements.get('modal-turnstile').classList.contains('hidden'), true);
+    assert.equal(app.elements.get('modal-submit-btn').disabled, false);
+  }
+});
+
+test('duplicate registrations identify the existing VIP pass instead of claiming a new signup', async () => {
+  for (const lang of ['cz', 'en']) {
+    const app = browser({ lang });
+    await app.open();
+    app.state.widget.callback('completed-token');
+    app.state.post = () => reply(200, {
+      success: true, alreadyRegistered: true,
+      data: { vip_number: 42, variant: 'sage' }, stats: { totalSignups: 1 }, discount_code: 'DROP20TEST'
+    });
+    await app.elements.get('modal-waitlist-form').emit('submit');
+    assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
+    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /already on/ : /Už jsi/);
+    assert.match(app.elements.get('modal-success-subtitle').innerText, lang === 'en' ? /original VIP pass/ : /původní VIP pass/);
+    const pass = JSON.parse(app.storage.get('digishot_vip_pass'));
+    assert.equal(pass.passNumber, 42);
+    assert.equal(pass.alreadyRegistered, true);
+    assert.equal(app.storage.get('digishot_total_signups'), '1');
+    await app.elements.get('modal-close-btn').emit('click');
+    await app.open();
+    assert.equal(app.posts().length, 1);
+    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /already on/ : /Už jsi/);
+  }
 });
 
 test('configuration failure fails closed and visible refresh retries configuration', async () => {

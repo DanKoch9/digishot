@@ -205,6 +205,37 @@ test('missing/failing production security bindings and provider validation outag
     assert.deepEqual(counts(db.sqlite), [0, 0]);
 });
 
+test('verification outages log the precise safe cause without secrets, tokens or provider text', async t => {
+    const logs = [];
+    t.mock.method(console, 'warn', message => logs.push(JSON.parse(message)));
+    const DB = { prepare: () => assert.fail('Verification failures must not read D1'), batch: () => assert.fail('Verification failures must not bootstrap D1') };
+    let respond;
+    t.mock.method(globalThis, 'fetch', async () => respond());
+    const cases = [
+        ...['invalid-input-secret', 'missing-input-secret', 'internal-error'].map(code => ({
+            code, response: () => Response.json({ success: false, 'error-codes': [code, 'sensitive-provider-text'] }),
+        })),
+        { code: 'SITEVERIFY_HTTP_ERROR', response: () => new Response('sensitive-provider-text', { status: 502 }), http_status: 502 },
+        { code: 'SITEVERIFY_MALFORMED', response: () => Response.json({ success: 'sensitive-provider-text' }) },
+        { code: 'SITEVERIFY_REQUEST_FAILED', response: () => { throw new Error('sensitive-provider-text'); } },
+        { code: 'SECRET_MISSING', overrides: { TURNSTILE_SECRET: undefined } },
+        { code: 'TEST_SECRET_FORBIDDEN', overrides: { TURNSTILE_SECRET: '1x0000000000000000000000000000000AA' } },
+    ];
+    for (const scenario of cases) {
+        respond = scenario.response || (() => assert.fail('Invalid configuration must not call Siteverify'));
+        const response = await onRequest({ request: request(), env: environment(DB, scenario.overrides) });
+        assert.equal(response.status, 503);
+        const body = await response.json();
+        assert.equal(body.code, 'TURNSTILE_UNAVAILABLE');
+        assert.doesNotMatch(JSON.stringify(body), /sensitive-provider-text|invalid-input-secret|test-fixture-production-secret/);
+        assert.deepEqual(logs.at(-1), {
+            event: 'turnstile_verification_unavailable', code: scenario.code,
+            ...(scenario.http_status ? { http_status: scenario.http_status } : {}),
+        });
+    }
+    assert.equal(logs.length, cases.length);
+});
+
 test('disallowed or absent origins and rate-limit rejection do not verify tokens or touch D1', async t => {
     const db = createDatabase();
     t.after(db.close);

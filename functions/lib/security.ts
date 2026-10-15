@@ -95,12 +95,22 @@ export type TurnstileResult =
     | { success: true }
     | { success: false; code: 'TURNSTILE_REQUIRED' | 'TURNSTILE_INVALID' | 'TURNSTILE_EXPIRED' | 'TURNSTILE_UNAVAILABLE'; status: number; message: string };
 
+function verificationUnavailable(
+    reason: 'SECRET_MISSING' | 'TEST_SECRET_FORBIDDEN' | 'SITEVERIFY_HTTP_ERROR' | 'SITEVERIFY_MALFORMED'
+        | 'internal-error' | 'missing-input-secret' | 'invalid-input-secret' | 'SITEVERIFY_REQUEST_FAILED',
+    httpStatus?: number
+): TurnstileResult {
+    // Only fixed diagnostic codes; never log the secret, token, or provider body.
+    console.warn(JSON.stringify({ event: 'turnstile_verification_unavailable', code: reason, ...(httpStatus ? { http_status: httpStatus } : {}) }));
+    return { success: false, code: 'TURNSTILE_UNAVAILABLE', status: 503, message: 'Server teď nemůže zkontrolovat ověření. Zkus to znovu za chvíli. The server cannot check verification right now. Please try again shortly.' };
+}
+
 export async function verifyTurnstile(token: unknown, request: Request, env: SecurityEnv): Promise<TurnstileResult> {
     if (typeof token !== 'string' || !token.trim() || token.length > 2048) {
         return { success: false, code: 'TURNSTILE_REQUIRED', status: 400, message: 'Dokonči prosím ověření. Please complete the verification.' };
     }
     if (!env.TURNSTILE_SECRET || (isProduction(env) && /^[123]x0+AA$/.test(env.TURNSTILE_SECRET))) {
-        return { success: false, code: 'TURNSTILE_UNAVAILABLE', status: 503, message: 'Ověření je dočasně nedostupné. Verification is temporarily unavailable.' };
+        return verificationUnavailable(env.TURNSTILE_SECRET ? 'TEST_SECRET_FORBIDDEN' : 'SECRET_MISSING');
     }
 
     try {
@@ -110,18 +120,18 @@ export async function verifyTurnstile(token: unknown, request: Request, env: Sec
         const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
             method: 'POST', body: payload, signal: AbortSignal.timeout(5000),
         });
-        if (!response.ok) throw new Error('SITEVERIFY_UNAVAILABLE');
+        if (!response.ok) return verificationUnavailable('SITEVERIFY_HTTP_ERROR', response.status);
         const data: unknown = await response.json();
         if (!data || typeof data !== 'object' || !('success' in data) || typeof data.success !== 'boolean') {
-            throw new Error('SITEVERIFY_MALFORMED');
+            return verificationUnavailable('SITEVERIFY_MALFORMED');
         }
         if (!data.success) {
             const codes = 'error-codes' in data && Array.isArray(data['error-codes']) ? data['error-codes'] : [];
             if (codes.includes('timeout-or-duplicate')) {
                 return { success: false, code: 'TURNSTILE_EXPIRED', status: 400, message: 'Ověření vypršelo nebo již bylo použito. Ověř se znovu. Verification expired or was used. Please verify again.' };
             }
-            if (codes.includes('internal-error') || codes.includes('missing-input-secret') || codes.includes('invalid-input-secret')) {
-                throw new Error('SITEVERIFY_UNAVAILABLE');
+            for (const code of ['invalid-input-secret', 'missing-input-secret', 'internal-error'] as const) {
+                if (codes.includes(code)) return verificationUnavailable(code);
             }
             return { success: false, code: 'TURNSTILE_INVALID', status: 400, message: 'Ověření se nezdařilo. Zkus to znovu. Verification failed. Please try again.' };
         }
@@ -146,6 +156,6 @@ export async function verifyTurnstile(token: unknown, request: Request, env: Sec
         }
         return { success: true };
     } catch {
-        return { success: false, code: 'TURNSTILE_UNAVAILABLE', status: 503, message: 'Ověření je dočasně nedostupné. Zkus to znovu. Verification is temporarily unavailable. Please try again.' };
+        return verificationUnavailable('SITEVERIFY_REQUEST_FAILED');
     }
 }
