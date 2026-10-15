@@ -12,7 +12,7 @@
     "types:generate": "wrangler types --strict-vars=false",
     "typecheck": "npm run types:generate && tsc --noEmit",
     "test": "npm run test:unit && npm run test:runtime && npm run test:schema",
-    "test:unit": "node --experimental-vm-modules --test --test-isolation=none tests/frontend.test.mjs tests/confirmations.test.mjs tests/waitlist.test.mjs tests/request-handler.test.mjs",
+    "test:unit": "node --experimental-vm-modules --test --test-isolation=none tests/analytics.test.mjs tests/frontend.test.mjs tests/confirmations.test.mjs tests/waitlist.test.mjs tests/request-handler.test.mjs",
     "test:runtime": "node --test tests/rate-limiter.test.mjs tests/worker-runtime.test.mjs tests/assets.test.mjs",
     "test:schema": "python3 -m unittest discover -s tests -p 'test_confirmation_schema.py'"
   },

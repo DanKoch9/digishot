@@ -75,6 +75,23 @@ export const I18N = {
     flashBtnLabel: '⚡ Vyzkoušet blesk',
     copyBtnText: 'Kopírovat',
     copyBtnSuccess: '✓ Zkopírováno',
+    cookieSettings: 'Nastavení cookies',
+    cookieWithdraw: 'Odvolat souhlas s cookies',
+    cookieTitle: 'Cookies a analytika',
+    cookieDescription: 'Google Analytics načteme jen s tvým souhlasem, abychom měřili návštěvnost webu. Volba je dobrovolná a neovlivní registraci na waitlist. Bez souhlasu zůstává analytika vypnutá.',
+    cookieDetails: 'Podrobnosti o cookies',
+    cookieEssential: 'Nezbytné úložiště si pamatuje tvoji volbu cookies, jazyk, měnu, vzhled a VIP pass. Cloudflare Turnstile chrání registrace. Cookiebot (Usercentrics A/S) zaznamenává volbu souhlasu.',
+    cookieAnalytics: 'Po povolení Google Analytics zpracovává pseudonymní ID cookie, návštěvy a údaje o prohlížeči a zařízení. Google při připojení obdrží IP adresu a může data zpracovávat i mimo EU, včetně USA. Do nastavení analytiky nepřidáváme jméno, e-mail, telefon ani údaje z waitlistu. Reklamní funkce jsou vypnuté.',
+    cookieRetention: 'Volba pro analytiku platí nejvýše 180 dní. Analytické cookies _ga a _ga_MD685Y3XDW mají životnost nejvýše 180 dní. Souhlas můžeš kdykoli změnit nebo odvolat v patičce webu; po odvolání načtené analytiky se stránka obnoví.',
+    cookieGoogleLink: 'Jak Google používá data',
+    cookieCookiebotLink: 'Soukromí u Cookiebotu',
+    cookieLoading: 'Načítání nastavení souhlasu… Analytika zůstává vypnutá.',
+    cookieAccept: 'Povolit analytiku',
+    cookieReject: 'Odmítnout analytiku',
+    cookieClose: 'Zavřít nastavení cookies',
+    cookieSaveFailed: 'Volbu se nepodařilo uložit. Volitelná analytika zůstává vypnutá. Zkus to znovu.',
+    cookieSettingsUnavailable: 'Nastavení cookies se nepodařilo načíst. Volitelná analytika zůstává vypnutá. Zkus to znovu.',
+    analyticsUnavailable: 'Volitelná analytika není dostupná. Web můžeš dál používat.',
     footerPrivacy: 'Zásady ochrany osobních údajů',
     footerTerms: 'Obchodní podmínky'
   },
@@ -154,6 +171,23 @@ export const I18N = {
     flashBtnLabel: '⚡ Test Flash',
     copyBtnText: 'Copy',
     copyBtnSuccess: '✓ Copied',
+    cookieSettings: 'Cookie settings',
+    cookieWithdraw: 'Withdraw cookie consent',
+    cookieTitle: 'Cookies and analytics',
+    cookieDescription: 'We load Google Analytics only with your permission to measure site visits. Your choice is optional and does not affect waitlist registration. Analytics stays off without consent.',
+    cookieDetails: 'Cookie details',
+    cookieEssential: 'Necessary storage remembers your cookie choice, language, currency, theme and VIP pass. Cloudflare Turnstile protects registrations. Cookiebot (Usercentrics A/S) records your consent choice.',
+    cookieAnalytics: 'After you allow it, Google Analytics processes a pseudonymous cookie ID, visits and browser/device information. Google also receives your IP address when connecting and may process data outside the EU, including in the USA. We do not add your name, email, phone number or waitlist data to analytics configuration. Advertising features are disabled.',
+    cookieRetention: 'Your analytics choice is valid for up to 180 days. Analytics cookies _ga and _ga_MD685Y3XDW last up to 180 days. You can change or withdraw consent in the footer at any time; withdrawing loaded analytics reloads the page.',
+    cookieGoogleLink: 'How Google uses data',
+    cookieCookiebotLink: 'Cookiebot privacy',
+    cookieLoading: 'Loading consent settings… Analytics stays off.',
+    cookieAccept: 'Allow analytics',
+    cookieReject: 'Reject analytics',
+    cookieClose: 'Close cookie settings',
+    cookieSaveFailed: 'Your choice could not be saved. Optional analytics stays off. Please try again.',
+    cookieSettingsUnavailable: 'Cookie settings could not load. Optional analytics stays off. Please try again.',
+    analyticsUnavailable: 'Optional analytics is unavailable. You can still use the site.',
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms & Conditions'
   }
@@ -305,6 +339,25 @@ export function renderTranslations(lang) {
   if (fPriv) fPriv.innerText = t.footerPrivacy;
   const fTerms = document.getElementById('footer-terms');
   if (fTerms) fTerms.innerText = t.footerTerms;
+  const cookieSettings = document.getElementById('cookie-settings-btn');
+  if (cookieSettings) cookieSettings.innerText = t.cookieSettings;
+  const cookieWithdraw = document.getElementById('cookie-withdraw-btn');
+  if (cookieWithdraw) cookieWithdraw.innerText = t.cookieWithdraw;
+  for (const [id, key] of Object.entries({
+    'cookie-banner-title': 'cookieTitle', 'cookie-banner-description': 'cookieDescription',
+    'cookie-banner-details': 'cookieDetails', 'cookie-banner-essential': 'cookieEssential',
+    'cookie-banner-analytics': 'cookieAnalytics', 'cookie-banner-retention': 'cookieRetention',
+    'cookie-banner-google-link': 'cookieGoogleLink', 'cookie-banner-cookiebot-link': 'cookieCookiebotLink',
+    'cookie-banner-loading': 'cookieLoading', 'cookie-accept-btn': 'cookieAccept', 'cookie-reject-btn': 'cookieReject',
+  })) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = t[key];
+  }
+  document.getElementById('cookie-banner-close-btn')?.setAttribute('aria-label', t.cookieClose);
+  for (const id of ['cookie-controls-status', 'cookie-banner-status']) {
+    const cookieStatus = document.getElementById(id);
+    if (cookieStatus?.dataset.cookieStatus) cookieStatus.textContent = t[cookieStatus.dataset.cookieStatus];
+  }
 
   // Modal Form & Texts
   const mTit = document.getElementById('modal-title-text');

@@ -4,6 +4,8 @@
 AGENTS.md
 node_modules/
 __pycache__/
+*.md
+!README.md 
 *.pyc
 .wrangler/
 .workfiles/

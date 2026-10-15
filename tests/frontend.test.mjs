@@ -525,7 +525,9 @@ test('inline critical styles stay in sync with source and full CSS has a no-scri
   assert.ok(inline.includes('.overflow-hidden{overflow:hidden}'));
   const withJavaScript = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
   assert.doesNotMatch(withJavaScript, /<link\b[^>]*\brel="stylesheet"/);
-  assert.match(html, /<link id="deferred-styles" rel="preload" href="styles\.min\.css" as="style" onload="this.onload=null;this.rel='stylesheet'">/);
+  assert.match(html, /<link id="deferred-styles" rel="preload" href="styles\.min\.css" as="style">/);
+  assert.match(html, /<script src="styles\.js" defer><\/script>/);
+  assert.doesNotMatch(html, /\son(?:load|click|error)\s*=/i);
   assert.match(html, /<noscript><link rel="stylesheet" href="styles\.min\.css"><\/noscript>/);
 });
 

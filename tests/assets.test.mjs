@@ -17,7 +17,7 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         writeFileSync(file, content);
     };
     mkdirSync(assets);
-    for (const file of ['index.html', 'app.js', '_headers']) copyFileSync(join(root, 'public', file), join(assets, file));
+    for (const file of ['index.html', 'app.js', 'analytics.js', 'styles.js', '_headers']) copyFileSync(join(root, 'public', file), join(assets, file));
     const font = readdirSync(join(root, 'public/assets/fonts')).find(file => file.endsWith('.woff2'));
     mkdirSync(join(assets, 'assets/fonts'), { recursive: true });
     copyFileSync(join(root, 'public/assets/fonts', font), join(assets, 'assets/fonts', font));
@@ -41,6 +41,8 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         for (const [path, type, cache] of [
             ['/', /^text\/html/, null],
             ['/app.js', /javascript/, null],
+            ['/analytics.js', /javascript/, null],
+            ['/styles.js', /javascript/, null],
             ['/assets/cameras/camera-black.png', /^image\/png/, 'public, max-age=0, must-revalidate'],
             [`/assets/fonts/${font}`, /font\/woff2/, 'public, max-age=31536000, immutable'],
         ]) {
@@ -60,6 +62,23 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         const cached = await server.fetch('/app.js', { headers: { 'If-None-Match': first.headers.get('ETag') } });
         assert.equal(cached.status, 304);
         assert.equal(await cached.text(), '');
+    });
+
+    await t.test('static documents enforce the consent providers allowlist and block inline scripts', async () => {
+        const response = await server.fetch('/');
+        const csp = response.headers.get('Content-Security-Policy');
+        assert.ok(csp);
+        const scriptPolicy = csp.split(';').find(directive => directive.trim().startsWith('script-src '));
+        assert.match(scriptPolicy, /https:\/\/consent\.cookiebot\.com/);
+        assert.match(scriptPolicy, /https:\/\/www\.googletagmanager\.com\/gtag\/js/);
+        assert.match(scriptPolicy, /https:\/\/challenges\.cloudflare\.com/);
+        assert.doesNotMatch(scriptPolicy, /unsafe-inline|unsafe-eval/);
+        assert.match(csp, /script-src-attr 'none'/);
+        assert.match(csp, /frame-ancestors 'none'/);
+        assert.doesNotMatch(csp, /doubleclick|googleadservices|googlesyndication/);
+        assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+        assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+        assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
     });
 
     await t.test('API requests and browser navigations reach the backend despite matching files', async () => {
