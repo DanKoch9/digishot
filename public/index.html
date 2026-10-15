@@ -70,8 +70,8 @@ video{max-width:100%;height:auto}[hidden]:where(:not([hidden="until-found"])){di
   <link id="deferred-styles" rel="preload" href="styles.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="styles.min.css"></noscript>
 
-  <!-- Vanilla Application Controller (Deferred, Non-blocking) -->
-  <script src="app.js" defer></script>
+  <!-- Native modules defer application startup until the document is parsed. -->
+  <script type="module" src="app.js"></script>
 </head>
 <body class="bg-[#F8FAF7] dark:bg-[#090A0E] text-slate-900 dark:text-slate-100 min-h-screen flex flex-col relative grain-overlay pb-16 md:pb-0 transition-colors duration-300">
 

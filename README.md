@@ -21,10 +21,20 @@ Rebuilt modern version of DigiShot, engineered from scratch to replace the bloat
 ## 📁 Directory Structure
 
 ```
-gemini-output/
-├── index.html                 # Semantic, accessible HTML5 with all 14 rich sections
-├── styles.css                 # Clean modern CSS (Dark & Light theme, glassmorphism, responsive)
-├── app.js                     # Ultra-fast vanilla JS (i18n CZ/EN, Web Audio synth, flash, filters)
+digishot/
+├── public/
+│   ├── index.html             # Single HTML document; loads app.js as a native ES module
+│   ├── app.js                 # Startup, preferences, navigation and feature wiring
+│   ├── i18n.js                # Czech/English dictionaries and static text rendering
+│   ├── product.js             # Camera variants, synchronized selectors and pricing
+│   ├── images.js              # Generated image manifest and responsive image helper
+│   ├── dialogs.js             # Shared focus management, inert background and scroll lock
+│   ├── effects.js             # Audio, flash and confetti
+│   ├── waitlist.js            # Signup forms, POST request and response handling
+│   └── waitlist/
+│       ├── verification.js    # Lazy Turnstile loading, widget and single-use token
+│       └── vip.js             # Saved passes, signup counts, VIP cards and discount copying
+├── src/styles.css             # Tailwind source; builds public/styles.min.css
 ├── schema.sql                 # Cloudflare D1 SQLite database schema (waitlist_signups)
 ├── wrangler.toml              # Cloudflare Pages / Workers configuration with D1 binding
 ├── worker.ts                  # Standalone Cloudflare Worker API (GET/POST /api/waitlist)

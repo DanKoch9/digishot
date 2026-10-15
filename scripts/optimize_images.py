@@ -109,21 +109,20 @@ def update_img(tag, asset):
 
 
 def update_frontend(assets):
-    app_path = PUBLIC / 'app.js'
-    app = app_path.read_text()
+    images_path = PUBLIC / 'images.js'
+    images = images_path.read_text()
     manifest = json.dumps(assets, indent=2)
-    manifest = '\n'.join('  ' + line for line in manifest.splitlines())
     block = (
-        '  // BEGIN GENERATED IMAGE ASSETS (python3 scripts/optimize_images.py)\n'
-        '  const IMAGE_ASSETS = ' + manifest.lstrip() + ';\n'
-        '  // END GENERATED IMAGE ASSETS'
+        '// BEGIN GENERATED IMAGE ASSETS (python3 scripts/optimize_images.py)\n'
+        'export const IMAGE_ASSETS = ' + manifest + ';\n'
+        '// END GENERATED IMAGE ASSETS'
     )
-    app, count = re.subn(
-        r'  // BEGIN GENERATED IMAGE ASSETS[^\n]*\n.*?  // END GENERATED IMAGE ASSETS',
-        lambda _: block, app, flags=re.DOTALL,
+    images, count = re.subn(
+        r'// BEGIN GENERATED IMAGE ASSETS[^\n]*\n.*?// END GENERATED IMAGE ASSETS',
+        lambda _: block, images, flags=re.DOTALL,
     )
     if count != 1:
-        raise ValueError('Expected exactly one generated image manifest in app.js')
+        raise ValueError('Expected exactly one generated image manifest in images.js')
 
     html_path = PUBLIC / 'index.html'
     html = html_path.read_text()
@@ -149,7 +148,7 @@ def update_frontend(assets):
     if count != 5:
         raise ValueError(f'Expected five static image pictures, found {count}')
     # Write references only once every image has been encoded successfully.
-    app_path.write_text(app)
+    images_path.write_text(images)
     html_path.write_text(html)
 
 
