@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'path';
+import { criticalCssPlugin } from './scripts/critical-css.mjs';
 
 export default defineConfig({
   publicDir: false,
+  plugins: [criticalCssPlugin()],
   build: {
     outDir: 'public',
     emptyOutDir: false,

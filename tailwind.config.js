@@ -1,10 +1,16 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    './public/**/*.{html,js}',
-    './src/**/*.{html,js,css}',
-    './*.{html,js}'
-  ],
+  content: {
+    files: [
+      './public/**/*.{html,js}',
+      './src/**/*.{html,js,css}',
+      './*.{html,js}'
+    ],
+    // The generated inline styles are output, not a source of utility classes.
+    transform: {
+      html: html => html.replace(/<!-- critical-css:start -->[\s\S]*?<!-- critical-css:end -->/g, ''),
+    },
+  },
   darkMode: 'class',
   theme: {
     extend: {
