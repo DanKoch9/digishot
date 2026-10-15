@@ -71,7 +71,7 @@ ALLOWED_ORIGINS = "https://dev.trydigishot.com"
 TURNSTILE_HOSTNAMES = "dev.trydigishot.com"
 # Public key of the separate managed widget for dev.trydigishot.com.
 TURNSTILE_SITEKEY = "0x4AAAAAAFW_8SBe4Cc47KRk"
-CONFIRMATION_SENDING_ENABLED = "false"
+CONFIRMATION_SENDING_ENABLED = "true"
 
 [[previews.d1_databases]]
 binding = "DB"
