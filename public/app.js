@@ -412,6 +412,12 @@
   function applyUserVipPass(pass) {
     if (!pass) return;
 
+    const title = document.getElementById('modal-success-title');
+    const subtitle = document.getElementById('modal-success-subtitle');
+    const text = I18N[currentLang];
+    if (title) title.innerText = pass.alreadyRegistered ? text.modalAlreadyRegisteredTitle : text.modalSuccessTitle;
+    if (subtitle) subtitle.innerText = pass.alreadyRegistered ? text.modalAlreadyRegisteredSubtitle : text.modalSuccessSubtitle;
+
     const passNumStr = String(pass.passNumber || '--');
     const modalBadge = document.getElementById('modal-vip-badge-num');
     if (modalBadge) modalBadge.innerText = passNumStr;
@@ -528,6 +534,8 @@
       modalSubmitBtn: 'Získat přednostní přístup k dropu (sleva -20 %)',
       modalSuccessTitle: 'Místo na VIP Waitlistu je tvoje! 🎉',
       modalSuccessSubtitle: 'Skvělé! Úspěšně jsme tě zařadili na seznam přednostních nákupčích pro Drop #1.',
+      modalAlreadyRegisteredTitle: 'Už jsi na VIP waitlistu!',
+      modalAlreadyRegisteredSubtitle: 'Tento e-mail už je zaregistrovaný. Tady je tvůj původní VIP pass — místo na waitlistu máš potvrzené.',
       modalSuccessNote: 'Místo na waitlistu máš potvrzené. Před spuštěním dropu ti pošleme přednostní přístupový odkaz. Kód DROP20 platí na cenu 1 490 Kč / 60 € po spuštění dropu.',
       modalNamePlaceholder: 'Tvoje jméno',
       modalEmailPlaceholder: 'Tvůj e-mail (pro zaslání přednostního odkazu)',
@@ -541,6 +549,7 @@
       turnstileInvalid: 'Ověření nebylo platné. Dokonči prosím nové ověření a zkus to znovu.',
       turnstileError: 'Ověření se nepodařilo. Obnov ho a zkus to znovu.',
       turnstileUnavailable: 'Bezpečnostní ověření se nepodařilo načíst. Zkontroluj připojení a obnov ověření.',
+      turnstileValidationUnavailable: 'Server teď nemůže zkontrolovat bezpečnostní ověření. Zkus registraci znovu za chvíli.',
       turnstileRetry: 'Obnovit ověření',
       flashBtnLabel: '⚡ Vyzkoušet blesk',
       copyBtnText: 'Kopírovat',
@@ -604,6 +613,8 @@
       modalSubmitBtn: 'Get Priority Drop Access (-20% OFF)',
       modalSuccessTitle: 'Your VIP Spot Is Locked! 🎉',
       modalSuccessSubtitle: 'Awesome! You have been placed on the priority buyer list for Drop #1.',
+      modalAlreadyRegisteredTitle: 'You are already on the VIP waitlist!',
+      modalAlreadyRegisteredSubtitle: 'This email is already registered. Here is your original VIP pass — your waitlist spot is confirmed.',
       modalSuccessNote: 'Your waitlist spot is confirmed. We will email your priority access link before the drop launches. DROP20 is valid on the €60 launch price.',
       modalNamePlaceholder: 'Your name',
       modalEmailPlaceholder: 'Your email (for priority access link)',
@@ -617,6 +628,7 @@
       turnstileInvalid: 'Your verification was invalid. Complete a fresh verification and try again.',
       turnstileError: 'Verification failed. Refresh it and try again.',
       turnstileUnavailable: 'Security verification could not load. Check your connection and refresh the verification.',
+      turnstileValidationUnavailable: 'The server cannot check your security verification right now. Please try registering again shortly.',
       turnstileRetry: 'Refresh verification',
       flashBtnLabel: '⚡ Test Flash',
       copyBtnText: 'Copy',
@@ -641,6 +653,8 @@
 
   function updateTurnstileStatus(key = turnstileStatusKey) {
     turnstileStatusKey = key;
+    const container = document.getElementById('modal-turnstile');
+    if (container) container.classList.toggle('hidden', key === 'turnstileReady');
     const status = document.getElementById('modal-turnstile-status');
     if (status) status.innerText = I18N[currentLang][key];
     const retry = document.getElementById('modal-turnstile-retry');
@@ -1006,10 +1020,11 @@
     updateTurnstileStatus();
 
     // Modal Success View
+    const pass = getUserVipPass();
     const mSuccTit = document.getElementById('modal-success-title');
-    if (mSuccTit) mSuccTit.innerText = t.modalSuccessTitle;
+    if (mSuccTit) mSuccTit.innerText = pass?.alreadyRegistered ? t.modalAlreadyRegisteredTitle : t.modalSuccessTitle;
     const mSuccSub = document.getElementById('modal-success-subtitle');
-    if (mSuccSub) mSuccSub.innerText = t.modalSuccessSubtitle;
+    if (mSuccSub) mSuccSub.innerText = pass?.alreadyRegistered ? t.modalAlreadyRegisteredSubtitle : t.modalSuccessSubtitle;
     const mNote = document.getElementById('modal-success-note');
     if (mNote) mNote.innerText = t.modalSuccessNote;
 
@@ -1049,7 +1064,6 @@
 
     updateRemainingUI();
 
-    const pass = getUserVipPass();
     if (pass) {
       document.querySelectorAll('.btn-order-label').forEach(el => {
         el.innerText = t.myVipPass;
@@ -1457,6 +1471,7 @@
         let receivedTotalSignups = null;
         let returnedVariant = selectedVariant;
         let returnedDiscount = 'DROP20';
+        let alreadyRegistered = false;
 
         try {
           if (!turnstileToken) throw new Error(I18N[currentLang].turnstileRequired);
@@ -1480,7 +1495,7 @@
               TURNSTILE_REQUIRED: 'turnstileRequired',
               TURNSTILE_INVALID: 'turnstileInvalid',
               TURNSTILE_EXPIRED: 'turnstileExpired',
-              TURNSTILE_UNAVAILABLE: 'turnstileUnavailable'
+              TURNSTILE_UNAVAILABLE: 'turnstileValidationUnavailable'
             }[data?.code];
             const serverError = (verificationError && I18N[currentLang][verificationError]) || data?.error || (res.status === 429
                 ? (currentLang === 'en' ? 'Too many attempts. Please try again in a minute.' : 'Příliš mnoho pokusů. Zkus to prosím za minutu.')
@@ -1490,6 +1505,7 @@
 
           receivedPassNumber = Number(data?.data?.vip_number || data?.vip_number || data?.pass_number || data?.data?.vipNumber);
           receivedTotalSignups = data?.stats?.totalSignups;
+          alreadyRegistered = data?.alreadyRegistered === true;
           if (data?.data?.variant && VARIANTS[data.data.variant]) {
             returnedVariant = data.data.variant;
           }
@@ -1522,6 +1538,7 @@
           variant: returnedVariant,
           variantName: VARIANTS[returnedVariant]?.name || 'DigiShot Blush',
           discountCode: returnedDiscount,
+          alreadyRegistered,
           timestamp: Date.now()
         };
 
