@@ -1,0 +1,126 @@
+// BEGIN GENERATED IMAGE ASSETS (python3 scripts/optimize_images.py)
+export const IMAGE_ASSETS = {
+  "camera-pink": {
+    "src": "assets/cameras/640/camera-pink.webp",
+    "avif": "assets/cameras/320/camera-pink.avif 320w, assets/cameras/640/camera-pink.avif 640w, assets/cameras/camera-pink.avif 928w",
+    "webp": "assets/cameras/320/camera-pink.webp 320w, assets/cameras/640/camera-pink.webp 640w, assets/cameras/camera-pink.webp 928w",
+    "sizes": "(min-width: 1120px) 440px, (min-width: 1024px) calc(50vw - 120px), (min-width: 640px) 440px, (min-width: 480px) 400px, calc(100vw - 80px)",
+    "width": 928,
+    "height": 928
+  },
+  "camera-white": {
+    "src": "assets/cameras/640/camera-white.webp",
+    "avif": "assets/cameras/320/camera-white.avif 320w, assets/cameras/640/camera-white.avif 640w, assets/cameras/camera-white.avif 928w",
+    "webp": "assets/cameras/320/camera-white.webp 320w, assets/cameras/640/camera-white.webp 640w, assets/cameras/camera-white.webp 928w",
+    "sizes": "(min-width: 1120px) 440px, (min-width: 1024px) calc(50vw - 120px), (min-width: 640px) 440px, (min-width: 480px) 400px, calc(100vw - 80px)",
+    "width": 928,
+    "height": 928
+  },
+  "camera-brown": {
+    "src": "assets/cameras/640/camera-brown.webp",
+    "avif": "assets/cameras/320/camera-brown.avif 320w, assets/cameras/640/camera-brown.avif 640w, assets/cameras/camera-brown.avif 928w",
+    "webp": "assets/cameras/320/camera-brown.webp 320w, assets/cameras/640/camera-brown.webp 640w, assets/cameras/camera-brown.webp 928w",
+    "sizes": "(min-width: 1120px) 440px, (min-width: 1024px) calc(50vw - 120px), (min-width: 640px) 440px, (min-width: 480px) 400px, calc(100vw - 80px)",
+    "width": 928,
+    "height": 928
+  },
+  "camera-purple": {
+    "src": "assets/cameras/640/camera-purple.webp",
+    "avif": "assets/cameras/320/camera-purple.avif 320w, assets/cameras/640/camera-purple.avif 640w, assets/cameras/camera-purple.avif 928w",
+    "webp": "assets/cameras/320/camera-purple.webp 320w, assets/cameras/640/camera-purple.webp 640w, assets/cameras/camera-purple.webp 928w",
+    "sizes": "(min-width: 1120px) 440px, (min-width: 1024px) calc(50vw - 120px), (min-width: 640px) 440px, (min-width: 480px) 400px, calc(100vw - 80px)",
+    "width": 928,
+    "height": 928
+  },
+  "camera-black": {
+    "src": "assets/cameras/640/camera-black.webp",
+    "avif": "assets/cameras/320/camera-black.avif 320w, assets/cameras/640/camera-black.avif 640w, assets/cameras/camera-black.avif 928w",
+    "webp": "assets/cameras/320/camera-black.webp 320w, assets/cameras/640/camera-black.webp 640w, assets/cameras/camera-black.webp 928w",
+    "sizes": "(min-width: 1120px) 440px, (min-width: 1024px) calc(50vw - 120px), (min-width: 640px) 440px, (min-width: 480px) 400px, calc(100vw - 80px)",
+    "width": 928,
+    "height": 928
+  },
+  "shot1-card": {
+    "src": "assets/gallery/thumbnails/640/shot1.webp",
+    "avif": "assets/gallery/thumbnails/320/shot1.avif 320w, assets/gallery/thumbnails/640/shot1.avif 640w, assets/gallery/thumbnails/960/shot1.avif 960w",
+    "webp": "assets/gallery/thumbnails/320/shot1.webp 320w, assets/gallery/thumbnails/640/shot1.webp 640w, assets/gallery/thumbnails/960/shot1.webp 960w",
+    "sizes": "(min-width: 1280px) 286px, (min-width: 1024px) calc(25vw - 34px), (min-width: 768px) calc(25vw - 27px), (min-width: 640px) calc(50vw - 34px), calc(50vw - 22px)",
+    "width": 960,
+    "height": 1280
+  },
+  "shot1-lightbox": {
+    "src": "assets/gallery/800/shot1.webp",
+    "avif": "assets/gallery/800/shot1.avif 800w, assets/gallery/shot1.avif 1600w",
+    "webp": "assets/gallery/800/shot1.webp 800w, assets/gallery/shot1.webp 1600w",
+    "sizes": "(min-width: 640px) min(848px, calc(100vw - 112px), 93.333vh), min(calc(100vw - 64px), 93.333vh)",
+    "width": 1600,
+    "height": 1200
+  },
+  "shot2-card": {
+    "src": "assets/gallery/thumbnails/640/shot2.webp",
+    "avif": "assets/gallery/thumbnails/320/shot2.avif 320w, assets/gallery/thumbnails/640/shot2.avif 640w, assets/gallery/thumbnails/960/shot2.avif 960w",
+    "webp": "assets/gallery/thumbnails/320/shot2.webp 320w, assets/gallery/thumbnails/640/shot2.webp 640w, assets/gallery/thumbnails/960/shot2.webp 960w",
+    "sizes": "(min-width: 1280px) 286px, (min-width: 1024px) calc(25vw - 34px), (min-width: 768px) calc(25vw - 27px), (min-width: 640px) calc(50vw - 34px), calc(50vw - 22px)",
+    "width": 960,
+    "height": 1280
+  },
+  "shot2-lightbox": {
+    "src": "assets/gallery/800/shot2.webp",
+    "avif": "assets/gallery/800/shot2.avif 800w, assets/gallery/shot2.avif 1600w",
+    "webp": "assets/gallery/800/shot2.webp 800w, assets/gallery/shot2.webp 1600w",
+    "sizes": "(min-width: 640px) min(848px, calc(100vw - 112px), 93.333vh), min(calc(100vw - 64px), 93.333vh)",
+    "width": 1600,
+    "height": 1200
+  },
+  "shot3-card": {
+    "src": "assets/gallery/thumbnails/640/shot3.webp",
+    "avif": "assets/gallery/thumbnails/320/shot3.avif 320w, assets/gallery/thumbnails/640/shot3.avif 640w, assets/gallery/thumbnails/960/shot3.avif 960w",
+    "webp": "assets/gallery/thumbnails/320/shot3.webp 320w, assets/gallery/thumbnails/640/shot3.webp 640w, assets/gallery/thumbnails/960/shot3.webp 960w",
+    "sizes": "(min-width: 1280px) 286px, (min-width: 1024px) calc(25vw - 34px), (min-width: 768px) calc(25vw - 27px), (min-width: 640px) calc(50vw - 34px), calc(50vw - 22px)",
+    "width": 960,
+    "height": 1280
+  },
+  "shot3-lightbox": {
+    "src": "assets/gallery/800/shot3.webp",
+    "avif": "assets/gallery/800/shot3.avif 800w, assets/gallery/shot3.avif 1600w",
+    "webp": "assets/gallery/800/shot3.webp 800w, assets/gallery/shot3.webp 1600w",
+    "sizes": "(min-width: 640px) min(848px, calc(100vw - 112px), 93.333vh), min(calc(100vw - 64px), 93.333vh)",
+    "width": 1600,
+    "height": 1200
+  },
+  "shot4-card": {
+    "src": "assets/gallery/thumbnails/640/shot4.webp",
+    "avif": "assets/gallery/thumbnails/320/shot4.avif 320w, assets/gallery/thumbnails/640/shot4.avif 640w, assets/gallery/thumbnails/960/shot4.avif 960w",
+    "webp": "assets/gallery/thumbnails/320/shot4.webp 320w, assets/gallery/thumbnails/640/shot4.webp 640w, assets/gallery/thumbnails/960/shot4.webp 960w",
+    "sizes": "(min-width: 1280px) 286px, (min-width: 1024px) calc(25vw - 34px), (min-width: 768px) calc(25vw - 27px), (min-width: 640px) calc(50vw - 34px), calc(50vw - 22px)",
+    "width": 960,
+    "height": 1280
+  },
+  "shot4-lightbox": {
+    "src": "assets/gallery/800/shot4.webp",
+    "avif": "assets/gallery/800/shot4.avif 800w, assets/gallery/shot4.avif 1600w",
+    "webp": "assets/gallery/800/shot4.webp 800w, assets/gallery/shot4.webp 1600w",
+    "sizes": "(min-width: 640px) min(848px, calc(100vw - 112px), 93.333vh), min(calc(100vw - 64px), 93.333vh)",
+    "width": 1600,
+    "height": 1200
+  }
+};
+// END GENERATED IMAGE ASSETS
+
+export function setResponsiveImage(image, assetKey) {
+  const asset = IMAGE_ASSETS[assetKey];
+  if (!image || !asset) return;
+  const picture = image.closest('picture');
+  if (!picture || picture.dataset.image === assetKey) return;
+  image.sizes = asset.sizes;
+  picture.querySelectorAll('source').forEach(source => {
+    source.sizes = asset.sizes;
+    source.srcset = source.type === 'image/avif' ? asset.avif : asset.webp;
+  });
+  image.width = asset.width;
+  image.height = asset.height;
+  image.srcset = asset.webp;
+  image.src = asset.src;
+  picture.dataset.image = assetKey;
+}
+
