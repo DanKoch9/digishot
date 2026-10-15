@@ -1,6 +1,5 @@
 /**
- * DigiShot Drop Waitlist - Cloudflare Worker / Pages Functions API
- * File: functions/api/waitlist.ts
+ * DigiShot Drop Waitlist - native Worker route
  *
  * D1 Counter Architecture:
  * - Self-bootstraps signup table, indexes, counters & triggers on empty DBs
@@ -13,44 +12,12 @@
  */
 
 import { BOOTSTRAP_STATEMENTS } from '../lib/schema.ts';
-import { processSignupConfirmation, type ConfirmationEnv } from '../lib/confirmations.ts';
+import { processSignupConfirmation } from '../lib/confirmations.ts';
+import type { ServerEnv } from '../env.ts';
 import {
     checkNativeRateLimit, corsHeaders, getClientIp, hasApprovedOrigin,
-    SecurityUnavailableError, verifyTurnstile, type SecurityEnv,
+    SecurityUnavailableError, verifyTurnstile,
 } from '../lib/security.ts';
-
-export interface D1PreparedStatement {
-    bind(...values: unknown[]): D1PreparedStatement;
-    first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
-    run<T = Record<string, unknown>>(): Promise<{ success: boolean; meta: T }>;
-    all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-}
-
-export interface D1Database {
-    prepare(query: string): D1PreparedStatement;
-    batch<T = unknown>(statements: D1PreparedStatement[]): Promise<T[]>;
-}
-
-export interface ExecutionContext {
-    waitUntil(promise: Promise<unknown>): void;
-    passThroughOnException(): void;
-}
-
-export interface Fetcher {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-}
-
-export interface RateLimitBinding {
-    limit(options: { key: string }): Promise<{ success: boolean }>;
-}
-
-export interface Env extends SecurityEnv, ConfirmationEnv {
-    DB: D1Database;
-    ASSETS?: Fetcher;
-    DEFAULT_DISCOUNT_CODE?: string;
-    WAITLIST_POST_LIMITER?: RateLimitBinding;
-    WAITLIST_GET_LIMITER?: RateLimitBinding;
-}
 
 export interface WaitlistRequestBody {
     email?: string;
@@ -101,11 +68,11 @@ async function ensureSchema(db: D1Database): Promise<void> {
 const memoryRateMap = new Map<string, { count: number; resetAt: number }>();
 
 async function checkRateLimit(
-    binding: RateLimitBinding | undefined,
+    binding: RateLimit | undefined,
     key: string,
     maxRequests: number,
     windowSeconds: number,
-    env: Env
+    env: ServerEnv
 ): Promise<boolean> {
     if (env.WAITLIST_RATE_LIMITER || env.ENVIRONMENT !== 'local') {
         return checkNativeRateLimit(binding, key, env);
@@ -147,7 +114,7 @@ function getSecurityHeaders(): Record<string, string> {
 function jsonResponse(
     data: unknown,
     status = 200,
-    env?: Env,
+    env?: ServerEnv,
     extraHeaders?: Record<string, string>
 ): Response {
     return new Response(JSON.stringify(data), {
@@ -164,7 +131,7 @@ function errorResponse(
     message: string,
     status = 400,
     details?: unknown,
-    env?: Env,
+    env?: ServerEnv,
     extraHeaders?: Record<string, string>
 ): Response {
     return jsonResponse(
@@ -263,7 +230,7 @@ let memoryCountCache: { total: number; expiresAt: number } | null = null;
 function getEdgeCache(): Cache | null {
     try {
         if (typeof caches !== 'undefined' && 'default' in caches) {
-            return (caches as unknown as { default: Cache }).default;
+            return caches.default;
         }
     } catch {
         // Ignore in environments without Cache API
@@ -271,7 +238,7 @@ function getEdgeCache(): Cache | null {
     return null;
 }
 
-async function getTotalSignupsCached(env: Env, ctx?: ExecutionContext): Promise<number> {
+async function getTotalSignupsCached(env: ServerEnv, ctx?: ExecutionContext): Promise<number> {
     const now = Date.now();
 
     // 1. Isolate memory cache (5s TTL, 0 D1 reads)
@@ -348,23 +315,17 @@ async function setEdgeCountCache(newTotal: number, ctx?: ExecutionContext): Prom
 // 6. Request Handlers
 // =============================================================================
 
-export async function onRequestOptions(context: { request: Request; env: Env }): Promise<Response> {
-    if (!hasApprovedOrigin(context.request, context.env)) {
-        return errorResponse('Origin is not allowed', 403, null, context.env);
+export async function handleWaitlistOptions(request: Request, env: ServerEnv): Promise<Response> {
+    if (!hasApprovedOrigin(request, env)) {
+        return errorResponse('Origin is not allowed', 403, null, env);
     }
     return new Response(null, {
         status: 204,
-        headers: corsHeaders(context.request, context.env),
+        headers: corsHeaders(request, env),
     });
 }
 
-export async function onRequestGet(context: {
-    request: Request;
-    env: Env;
-    ctx?: ExecutionContext;
-}): Promise<Response> {
-    const { request, env, ctx } = context;
-
+export async function handleWaitlistGet(request: Request, env: ServerEnv, ctx?: ExecutionContext): Promise<Response> {
     if (!env.DB) {
         return errorResponse('Database connection not configured (env.DB is missing)', 500, null, env);
     }
@@ -409,13 +370,7 @@ export async function onRequestGet(context: {
     }
 }
 
-export async function onRequestPost(context: {
-    request: Request;
-    env: Env;
-    ctx?: ExecutionContext;
-}): Promise<Response> {
-    const { request, env, ctx } = context;
-
+export async function handleWaitlistPost(request: Request, env: ServerEnv, ctx?: ExecutionContext): Promise<Response> {
     if (!hasApprovedOrigin(request, env)) {
         return errorResponse('Origin is not allowed', 403, null, env);
     }
@@ -489,7 +444,7 @@ export async function onRequestPost(context: {
 
         // INSERT RETURNING distinguishes new rows even when timestamps collide.
         // All three statements and signup/outbox/counter triggers commit together.
-        const [inserted, , result] = await env.DB.batch<{ results: UpsertRow[] }>([
+        const [inserted, , result] = await env.DB.batch<UpsertRow>([
             env.DB.prepare(`
                 INSERT INTO waitlist_signups (
                     email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at
@@ -559,24 +514,15 @@ export async function onRequestPost(context: {
     }
 }
 
-export async function onRequest(context: {
-    request: Request;
-    env: Env;
-    ctx?: ExecutionContext;
-}): Promise<Response> {
-    const method = context.request.method.toUpperCase();
+export async function handleWaitlistRequest(request: Request, env: ServerEnv, ctx?: ExecutionContext): Promise<Response> {
+    const method = request.method.toUpperCase();
     let response: Response;
-    if (method === 'OPTIONS') response = await onRequestOptions(context);
-    else if (method === 'GET') response = await onRequestGet(context);
-    else if (method === 'POST') response = await onRequestPost(context);
-    else response = errorResponse(`Method ${method} Not Allowed`, 405, null, context.env);
+    if (method === 'OPTIONS') response = await handleWaitlistOptions(request, env);
+    else if (method === 'GET') response = await handleWaitlistGet(request, env, ctx);
+    else if (method === 'POST') response = await handleWaitlistPost(request, env, ctx);
+    else response = errorResponse(`Method ${method} Not Allowed`, 405, null, env);
     const headers = new Headers(response.headers);
     headers.set('Cache-Control', 'no-store');
-    for (const [name, value] of Object.entries(corsHeaders(context.request, context.env))) headers.set(name, value);
+    for (const [name, value] of Object.entries(corsHeaders(request, env))) headers.set(name, value);
     return new Response(response.body, { status: response.status, headers });
 }
-
-export default {
-    fetch: (request: Request, env: Env, ctx?: ExecutionContext) =>
-        onRequest({ request, env, ctx }),
-};

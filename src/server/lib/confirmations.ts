@@ -1,17 +1,6 @@
-import type { D1Database } from '../api/waitlist.ts';
+import type { ConfirmationEmailBinding, ServerEnv } from '../env.ts';
 import { buildConfirmationMessage } from './confirmation-template.ts';
-import type { ConfirmationEmailMessage } from './confirmation-template.ts';
-
-export interface ConfirmationEmailBinding {
-    send(message: ConfirmationEmailMessage): Promise<{ messageId: string }>;
-}
-
-export interface ConfirmationEnv {
-    DB: D1Database;
-    EMAIL?: ConfirmationEmailBinding;
-    CONFIRMATION_SENDING_ENABLED?: string;
-    ENVIRONMENT?: string;
-}
+export type ConfirmationEnv = Pick<ServerEnv, 'DB' | 'EMAIL' | 'CONFIRMATION_SENDING_ENABLED' | 'ENVIRONMENT'>;
 
 const CLAIM_TIMEOUT_MS = 10 * 60 * 1000;
 const SEND_TIMEOUT_MS = 15 * 1000;

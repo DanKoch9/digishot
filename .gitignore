@@ -3,6 +3,7 @@
 .idea/
 AGENTS.md
 node_modules/
-tests/
+__pycache__/
+*.pyc
 .wrangler/
 .workfiles/

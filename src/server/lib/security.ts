@@ -1,17 +1,9 @@
-import type { RateLimitBinding } from '../api/waitlist.ts';
+import type { ServerEnv } from '../env.ts';
 
-export interface SecurityEnv {
-    ENVIRONMENT?: string;
-    ALLOWED_ORIGINS?: string;
-    TURNSTILE_HOSTNAMES?: string;
-    TURNSTILE_SECRET?: string;
-    TURNSTILE_SITEKEY?: string;
-    WAITLIST_RATE_LIMITER?: {
-        getByName(name: string): {
-            limit(maxRequests: number): Promise<{ success: boolean }>;
-        };
-    };
-}
+export type SecurityEnv = Partial<Pick<ServerEnv,
+    'ENVIRONMENT' | 'ALLOWED_ORIGINS' | 'TURNSTILE_HOSTNAMES' | 'TURNSTILE_SECRET'
+    | 'TURNSTILE_SITEKEY' | 'WAITLIST_RATE_LIMITER'
+>>;
 
 const PRODUCTION_ORIGINS = ['https://trydigishot.com', 'https://www.trydigishot.com'];
 const PRODUCTION_HOSTNAMES = ['trydigishot.com', 'www.trydigishot.com'];
@@ -58,7 +50,7 @@ export function corsHeaders(request: Request, env: SecurityEnv): Record<string, 
 
 export class SecurityUnavailableError extends Error {}
 
-export async function checkNativeRateLimit(binding: RateLimitBinding | undefined, key: string, env: SecurityEnv): Promise<boolean> {
+export async function checkNativeRateLimit(binding: RateLimit | undefined, key: string, env: SecurityEnv): Promise<boolean> {
     // Native counters are permissive; a Durable Object enforces the shared budget.
     if (env.WAITLIST_RATE_LIMITER) {
         try {
