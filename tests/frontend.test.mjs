@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { generateCriticalCss } from '../scripts/critical-css.mjs';
 
 const controller = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 
@@ -220,6 +221,43 @@ test('footer opens the protected modal with the supplied email', async () => {
 {
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const manifest = JSON.parse(controller.match(/const IMAGE_ASSETS = (\{[\s\S]*?\});/)[1]);
+
+test('fonts are local WOFF2 subsets with Czech support and versioned caching', () => {
+  assert.doesNotMatch(html, /fonts\.(?:googleapis|gstatic)\.com/);
+  const fontFaces = readFileSync(new URL('../src/fonts.css', import.meta.url), 'utf8');
+  assert.equal((fontFaces.match(/@font-face/g) || []).length, 4);
+  assert.equal((fontFaces.match(/font-display: swap/g) || []).length, 4);
+  assert.equal((fontFaces.match(/font-weight: 400 800/g) || []).length, 4);
+  for (const match of fontFaces.matchAll(/url\(\/([^)]*\.woff2)\)/g)) {
+    const path = match[1];
+    const data = readFileSync(new URL(`../public/${path}`, import.meta.url));
+    assert.equal(data.subarray(0, 4).toString(), 'wOF2');
+    assert.ok(html.includes(`href="/${path}" as="font" type="font/woff2" crossorigin`));
+  }
+  assert.match(fontFaces, /unicode-range: U\+0100-/);
+  const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+  assert.ok(headers.includes('/assets/fonts/*.woff2\n  Cache-Control: public, max-age=31536000, immutable'));
+  for (const family of ['plus-jakarta-sans', 'jetbrains-mono']) {
+    assert.match(readFileSync(new URL(`../public/assets/fonts/${family}-OFL.txt`, import.meta.url), 'utf8'), /SIL OPEN FONT LICENSE/);
+  }
+});
+
+test('inline critical styles stay in sync with source and full CSS has a no-script fallback', async () => {
+  const inline = html.match(/<style id="critical-styles">([\s\S]*?)<\/style>/)?.[1];
+  assert.ok(inline?.length > 0);
+  const regenerated = await generateCriticalCss({
+    html,
+    styles: readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'),
+    fonts: readFileSync(new URL('../src/fonts.css', import.meta.url), 'utf8'),
+  });
+  assert.equal(inline, regenerated);
+  assert.ok(inline.includes('.min-h-screen{'));
+  assert.ok(inline.includes('.overflow-hidden{overflow:hidden}'));
+  const withJavaScript = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+  assert.doesNotMatch(withJavaScript, /<link\b[^>]*\brel="stylesheet"/);
+  assert.match(html, /<link id="deferred-styles" rel="preload" href="styles\.min\.css" as="style" onload="this.onload=null;this.rel='stylesheet'">/);
+  assert.match(html, /<noscript><link rel="stylesheet" href="styles\.min\.css"><\/noscript>/);
+});
 
 test('every responsive candidate exists and preserves its original image basename', () => {
   assert.equal(Object.keys(manifest).length, 13);
