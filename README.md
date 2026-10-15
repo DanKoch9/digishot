@@ -34,17 +34,17 @@ gemini-output/
 ├── migrations/
 │   └── 0001_waitlist.sql      # D1 database migration file
 ├── assets/
-│   ├── cameras/               # Retina-crisp vector SVG camera models
-│   │   ├── camera-blush.svg   # Blush Pink edition
-│   │   ├── camera-white.svg   # Retro White edition
-│   │   ├── camera-classic.svg # Classic Vintage Leather edition
-│   │   ├── camera-purple.svg  # Deep Purple edition
-│   │   └── camera-noir.svg    # Stealth Matte Noir edition
+│   ├── cameras/               # PNG camera renders
+│   │   ├── camera-pink.png   # Blush Pink edition
+│   │   ├── camera-white.png   # Retro White edition
+│   │   ├── camera-brown.png # Classic Vintage Leather edition
+│   │   ├── camera-purple.png  # Deep Purple edition
+│   │   └── camera-black.png    # Stealth Matte Noir edition
 │   └── gallery/               # Retro Y2K aesthetic photo scenes with CCD grain & flash
-│       ├── shot1.svg          # Festival stage & lasers (2004 timestamp)
-│       ├── shot2.svg          # House party portrait
-│       ├── shot3.svg          # Dancefloor flash freeze
-│       └── shot4.svg          # Afterparty neon glow
+│       ├── shot1.JPG          # Festival stage & lasers (2004 timestamp)
+│       ├── shot2.JPG          # House party portrait
+│       ├── shot3.JPG          # Dancefloor flash freeze
+│       └── shot4.JPG          # Afterparty neon glow
 ├── PRIVACY_AUDIT.md           # GDPR, ePrivacy, UCPD 2005/29/EC & DSA Art. 25 compliance proof
 ├── D1_SETUP.md                # Cloudflare D1 deployment, migration & API documentation
 └── PERFORMANCE_REPORT.md      # Core Web Vitals benchmark & performance audit report
