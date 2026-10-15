@@ -1246,22 +1246,6 @@
     const cameraTarget = document.getElementById('camera-click-target');
     if (cameraTarget) cameraTarget.addEventListener('click', triggerFlash);
 
-    // Logo and Image Error Fallback Handlers
-    document.querySelectorAll('img[data-fallback-target]').forEach(img => {
-      function handleFallback() {
-        img.style.display = 'none';
-        const targetId = img.getAttribute('data-fallback-target');
-        if (targetId) {
-          const fallback = document.getElementById(targetId);
-          if (fallback) fallback.classList.remove('hidden');
-        }
-      }
-      img.addEventListener('error', handleFallback);
-      if (img.complete && img.naturalWidth === 0 && img.src) {
-        handleFallback();
-      }
-    });
-
     // Waitlist & Lightbox Modal Elements & Scroll Locking
     const waitlistModal = document.getElementById('waitlist-modal');
     const modalCloseBtn = document.getElementById('modal-close-btn');
