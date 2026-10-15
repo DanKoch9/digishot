@@ -215,3 +215,85 @@ test('footer opens the protected modal with the supplied email', async () => {
   assert.equal(app.posts().length, 0);
   assert.equal(app.state.widget.action, 'waitlist_signup');
 });
+
+// Responsive image assets and dynamic source selection.
+{
+const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const manifest = JSON.parse(controller.match(/const IMAGE_ASSETS = (\{[\s\S]*?\});/)[1]);
+
+test('every responsive candidate exists and preserves its original image basename', () => {
+  assert.equal(Object.keys(manifest).length, 13);
+  for (const [key, asset] of Object.entries(manifest)) {
+    assert.ok(asset.webp.includes(asset.src));
+    for (const format of ['avif', 'webp']) {
+      const widths = [];
+      for (const candidate of asset[format].split(', ')) {
+        const [path, descriptor] = candidate.split(' ');
+        assert.match(descriptor, /^\d+w$/);
+        const width = Number(descriptor.slice(0, -1));
+        let expected;
+        if (key.startsWith('camera-')) {
+          expected = `assets/cameras/${width === 928 ? '' : `${width}/`}${key}.${format}`;
+        } else {
+          const stem = key.split('-')[0];
+          const directory = key.endsWith('-card') ? `thumbnails/${width}/` : width === 1600 ? '' : `${width}/`;
+          expected = `assets/gallery/${directory}${stem}.${format}`;
+        }
+        assert.equal(path, expected);
+        const bytes = readFileSync(new URL(`../public/${path}`, import.meta.url));
+        assert.equal(bytes.subarray(format === 'webp' ? 8 : 4, 12).toString().slice(0, 4), format === 'webp' ? 'WEBP' : 'ftyp');
+        widths.push(width);
+      }
+      assert.deepEqual(widths, [...widths].sort((a, b) => a - b));
+      assert.equal(widths.at(-1), asset.width);
+    }
+  }
+});
+
+test('static pictures match the dynamic manifest and lightbox files are deferred', () => {
+  const pictures = [...html.matchAll(/<picture data-image="([^"]+)"[^>]*>([\s\S]*?)<\/picture>/g)];
+  assert.equal(pictures.length, 5);
+  for (const [, key, picture] of pictures) {
+    const asset = manifest[key];
+    assert.ok(picture.includes(`type="image/avif" srcset="${asset.avif}"`));
+    assert.ok(picture.includes(`type="image/webp" srcset="${asset.webp}"`));
+    assert.ok(picture.includes(`src="${asset.src}"`));
+    assert.match(picture, /loading="lazy"/);
+    assert.match(picture, /decoding="async"/);
+    assert.ok(picture.includes(`width="${asset.width}" height="${asset.height}"`));
+  }
+  assert.doesNotMatch(html, /assets\/(?:gallery\/shot\d\.JPG|cameras\/camera-[a-z]+\.png)/);
+  assert.doesNotMatch(html.match(/<img id="lightbox-img"[^>]*>/)[0], /\bsrc(?:set)?=/);
+  for (let shot = 1; shot <= 4; shot++) {
+    assert.ok(html.includes(`data-img="shot${shot}-lightbox"`));
+  }
+  const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+  for (const directory of ['cameras', 'gallery']) {
+    assert.ok(headers.includes(`/assets/${directory}/*\n  Cache-Control: public, max-age=0, must-revalidate`));
+  }
+  assert.doesNotMatch(html + controller, /assets\/optimized\//);
+});
+
+test('switching an image replaces both formats, responsive candidates and dimensions', () => {
+  // Exercise the actual controller helper with a picture element, without starting the app.
+  const context = vm.createContext({});
+  const helper = controller.slice(controller.indexOf('  function setResponsiveImage('), controller.indexOf('\n  const VARIANTS ='));
+  vm.runInContext(`const IMAGE_ASSETS = ${JSON.stringify(manifest)};\n${helper}\nthis.setImage = setResponsiveImage;`, context);
+  const sources = [{ type: 'image/avif' }, { type: 'image/webp' }];
+  const picture = { dataset: {}, querySelectorAll: () => sources };
+  const image = { closest: () => picture };
+  for (const key of ['camera-purple', 'camera-black', 'camera-pink', 'shot2-lightbox', 'shot4-lightbox']) {
+    context.setImage(image, key);
+    assert.equal(picture.dataset.image, key);
+    assert.equal(sources[0].srcset, manifest[key].avif);
+    assert.equal(sources[1].srcset, manifest[key].webp);
+    assert.equal(image.srcset, manifest[key].webp);
+    assert.equal(image.src, manifest[key].src);
+    assert.equal(image.sizes, manifest[key].sizes);
+    assert.equal(image.width, manifest[key].width);
+    assert.equal(image.height, manifest[key].height);
+  }
+  assert.match(controller, /image: 'camera-pink'/);
+});
+
+}

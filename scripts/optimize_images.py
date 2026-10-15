@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Generate responsive product/gallery images and update their static references.
+
+Install scripts/requirements-images.txt first. Originals and logos are untouched.
+Generated files are committed so ordinary CSS builds need no Python dependencies.
+"""
+
+from html import escape
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+
+from PIL import Image, ImageOps, features
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PUBLIC = ROOT / 'public'
+OUTPUT = PUBLIC / 'assets'
+CAMERA_SIZES = (
+    '(min-width: 1120px) 440px, '
+    '(min-width: 1024px) calc(50vw - 120px), '
+    '(min-width: 640px) 440px, (min-width: 480px) 400px, calc(100vw - 80px)'
+)
+GALLERY_SIZES = (
+    '(min-width: 1280px) 286px, (min-width: 1024px) calc(25vw - 34px), '
+    '(min-width: 768px) calc(25vw - 27px), '
+    '(min-width: 640px) calc(50vw - 34px), calc(50vw - 22px)'
+)
+LIGHTBOX_SIZES = (
+    '(min-width: 640px) min(848px, calc(100vw - 112px), 93.333vh), '
+    'min(calc(100vw - 64px), 93.333vh)'
+)
+
+
+def output_path(key, width, fmt):
+    if key.startswith('camera-'):
+        directory = OUTPUT / 'cameras'
+        stem = key
+        if width != 928:
+            directory /= str(width)
+    else:
+        directory = OUTPUT / 'gallery'
+        stem = key.split('-')[0]
+        if key.endswith('-card'):
+            directory = directory / 'thumbnails' / str(width)
+        elif width != 1600:
+            directory /= str(width)
+    return directory / f'{stem}.{fmt}'
+
+
+def encode(image, key, width, fmt, quality):
+    # Clear inherited EXIF/ICC/etc. after applying orientation; preserve RGBA.
+    image.info.clear()
+    buffer = BytesIO()
+    options = {'quality': quality}
+    if fmt == 'webp':
+        options['method'] = 6
+    else:
+        options.update(speed=4, max_threads=2)
+    image.save(buffer, format=fmt.upper(), **options)
+    data = buffer.getvalue()
+    path = output_path(key, width, fmt)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists() or path.read_bytes() != data:
+        path.write_bytes(data)
+    return path.relative_to(PUBLIC).as_posix(), len(data)
+
+
+def variants(image, key, widths, sizes, webp_quality, avif_quality, crop=False):
+    sources = {'avif': [], 'webp': []}
+    fallbacks = {}
+    for width in widths:
+        if crop:
+            resized = ImageOps.fit(
+                image, (width, round(width * 4 / 3)), Image.Resampling.LANCZOS,
+            )
+        else:
+            resized = image.resize(
+                (width, round(image.height * width / image.width)),
+                Image.Resampling.LANCZOS,
+            )
+        for fmt, quality in [('avif', avif_quality), ('webp', webp_quality)]:
+            url, byte_count = encode(resized, key, width, fmt, quality)
+            sources[fmt].append(f'{url} {width}w')
+            if fmt == 'webp':
+                fallbacks[width] = url
+            print(f'{key:16} {width:4}px {fmt:4} {byte_count:7,} bytes', flush=True)
+    fallback_width = widths[1] if len(widths) > 2 else widths[0]
+    return {
+        'src': fallbacks[fallback_width],
+        'avif': ', '.join(sources['avif']),
+        'webp': ', '.join(sources['webp']),
+        'sizes': sizes,
+        'width': widths[-1],
+        'height': resized.height,
+    }
+
+
+def update_img(tag, asset):
+    attributes = {
+        'src': asset['src'], 'srcset': asset['webp'], 'sizes': asset['sizes'],
+        'width': asset['width'], 'height': asset['height'], 'decoding': 'async',
+    }
+    for name, value in attributes.items():
+        tag = re.sub(rf'\s{name}="[^"]*"', '', tag)
+        tag = tag[:-1] + f' {name}="{escape(str(value), quote=True)}">'
+    return tag
+
+
+def update_frontend(assets):
+    app_path = PUBLIC / 'app.js'
+    app = app_path.read_text()
+    manifest = json.dumps(assets, indent=2)
+    manifest = '\n'.join('  ' + line for line in manifest.splitlines())
+    block = (
+        '  // BEGIN GENERATED IMAGE ASSETS (python3 scripts/optimize_images.py)\n'
+        '  const IMAGE_ASSETS = ' + manifest.lstrip() + ';\n'
+        '  // END GENERATED IMAGE ASSETS'
+    )
+    app, count = re.subn(
+        r'  // BEGIN GENERATED IMAGE ASSETS[^\n]*\n.*?  // END GENERATED IMAGE ASSETS',
+        lambda _: block, app, flags=re.DOTALL,
+    )
+    if count != 1:
+        raise ValueError('Expected exactly one generated image manifest in app.js')
+
+    html_path = PUBLIC / 'index.html'
+    html = html_path.read_text()
+
+    def picture(match):
+        opening, key, contents, indent = match.groups()
+        asset = assets[key]
+        img = re.search(r'<img\b[^>]+>', contents).group()
+        sources = ''.join(
+            f'\n{indent}  <source type="image/{fmt}" '
+            f'srcset="{asset[fmt]}" sizes="{asset["sizes"]}">'
+            for fmt in ['avif', 'webp']
+        )
+        return (
+            opening + sources + f'\n{indent}  ' + update_img(img, asset)
+            + f'\n{indent}</picture>'
+        )
+
+    html, count = re.subn(
+        r'(<picture data-image="([^"]+)"[^>]*>)(.*?)\n([ \t]*)</picture>',
+        picture, html, flags=re.DOTALL,
+    )
+    if count != 5:
+        raise ValueError(f'Expected five static image pictures, found {count}')
+    # Write references only once every image has been encoded successfully.
+    app_path.write_text(app)
+    html_path.write_text(html)
+
+
+def main():
+    if not features.check('webp') or not features.check('avif'):
+        raise SystemExit('Pillow needs WebP and AVIF support; install scripts/requirements-images.txt')
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    assets = {}
+    for color in ['pink', 'white', 'brown', 'purple', 'black']:
+        with Image.open(PUBLIC / f'assets/cameras/camera-{color}.png') as source:
+            image = ImageOps.exif_transpose(source).convert('RGBA')
+        key = f'camera-{color}'
+        assets[key] = variants(image, key, [320, 640, 928], CAMERA_SIZES, 85, 60)
+    for number in range(1, 5):
+        with Image.open(PUBLIC / f'assets/gallery/shot{number}.JPG') as source:
+            image = ImageOps.exif_transpose(source).convert('RGB')
+        key = f'shot{number}-card'
+        assets[key] = variants(image, key, [320, 640, 960], GALLERY_SIZES, 82, 58, crop=True)
+        key = f'shot{number}-lightbox'
+        assets[key] = variants(image, key, [800, 1600], LIGHTBOX_SIZES, 85, 63)
+    update_frontend(assets)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,6 @@
+# Stable image filenames are cached with ETags and revalidated before reuse.
+/assets/cameras/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/gallery/*
+  Cache-Control: public, max-age=0, must-revalidate
