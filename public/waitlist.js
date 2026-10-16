@@ -1,5 +1,4 @@
 import { I18N } from './i18n.js';
-import { VARIANTS } from './product.js';
 import { sound, fireConfetti } from './effects.js';
 import { createVerification } from './waitlist/verification.js';
 import { createVip } from './waitlist/vip.js';
@@ -111,7 +110,7 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
       void verification.prepare();
     });
 
-    // Modal Form Submit (Sequential VIP pass number & LocalStorage persistence)
+    // Successful submissions receive the same acknowledgement for every email.
     if (modalForm) {
       modalForm.addEventListener('submit', async function(e) {
         e.preventDefault();
@@ -126,12 +125,6 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
         waitlistSubmitting = true;
         verification.render();
         if (subText) subText.innerText = getLanguage() === 'en' ? 'Submitting...' : 'Odesílám...';
-
-        let receivedPassNumber = null;
-        let receivedTotalSignups = null;
-        let returnedVariant = getVariant();
-        let returnedDiscount = 'DROP20';
-        let alreadyRegistered = false;
 
         try {
           if (!verification.getToken()) throw new Error(I18N[getLanguage()].turnstileRequired);
@@ -163,20 +156,7 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
             throw new Error(serverError || 'API_ERROR');
           }
 
-          receivedPassNumber = Number(data?.data?.vip_number || data?.vip_number || data?.pass_number || data?.data?.vipNumber);
-          receivedTotalSignups = data?.stats?.totalSignups;
-          alreadyRegistered = data?.alreadyRegistered === true;
-          if (data?.data?.variant && VARIANTS[data.data.variant]) {
-            returnedVariant = data.data.variant;
-          }
-          if (data?.discount_code) {
-            returnedDiscount = data.discount_code;
-          }
-
-          if (!receivedPassNumber || Number.isNaN(receivedPassNumber) ||
-              !Number.isSafeInteger(receivedTotalSignups) || receivedTotalSignups < 0) {
-            throw new Error('API_ERROR');
-          }
+          if (data?.success !== true) throw new Error('API_ERROR');
         } catch (err) {
           if (errorMsg) {
             const defaultErr = I18N[getLanguage()]?.modalErrorMsg || (getLanguage() === 'en' ? 'Submission error. Please try again.' : 'Chyba při odesílání. Zkuste to prosím znovu.');
@@ -190,13 +170,7 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
           if (subText) subText.innerText = I18N[getLanguage()].modalSubmitBtn;
         }
 
-        vip.applySignup({
-          passNumber: receivedPassNumber,
-          totalSignups: receivedTotalSignups,
-          variant: returnedVariant,
-          discountCode: returnedDiscount,
-          alreadyRegistered
-        });
+        vip.applySignup();
 
         if (dialogs.isActive(waitlistModal) && modalSuccessCloseBtn) {
           modalSuccessCloseBtn.focus({ preventScroll: true });
