@@ -72,7 +72,6 @@ export const I18N = {
     turnstileUnavailable: 'Bezpečnostní ověření se nepodařilo načíst. Zkontroluj připojení a obnov ověření.',
     turnstileValidationUnavailable: 'Server teď nemůže zkontrolovat bezpečnostní ověření. Zkus registraci znovu za chvíli.',
     turnstileRetry: 'Obnovit ověření',
-    flashBtnLabel: '⚡ Vyzkoušet blesk',
     copyBtnText: 'Kopírovat',
     copyBtnSuccess: '✓ Zkopírováno',
     footerPrivacy: 'Zásady ochrany osobních údajů',
@@ -151,7 +150,6 @@ export const I18N = {
     turnstileUnavailable: 'Security verification could not load. Check your connection and refresh the verification.',
     turnstileValidationUnavailable: 'The server cannot check your security verification right now. Please try registering again shortly.',
     turnstileRetry: 'Refresh verification',
-    flashBtnLabel: '⚡ Test Flash',
     copyBtnText: 'Copy',
     copyBtnSuccess: '✓ Copied',
     footerPrivacy: 'Privacy Policy',
@@ -235,10 +233,6 @@ export function renderTranslations(lang) {
   if (vSel) vSel.innerText = t.variantsSelectColor;
   const vRes = document.getElementById('variant-reserve-btn-label');
   if (vRes) vRes.innerText = t.variantsReserveBtn;
-
-  // Flash Button
-  const flBtnLbl = document.getElementById('flash-btn-label');
-  if (flBtnLbl) flBtnLbl.innerText = t.flashBtnLabel;
 
   // Specs
   const sNoT = document.getElementById('spec-no-screen-title');

@@ -190,16 +190,13 @@ function init() {
     });
   });
 
-  // Flash Trigger Button and Camera Click Target
-  const flashBtn = document.getElementById('flash-trigger-btn');
-  if (flashBtn) flashBtn.addEventListener('click', triggerFlash);
+  // Camera Click Target
   const cameraTarget = document.getElementById('camera-click-target');
   if (cameraTarget) cameraTarget.addEventListener('click', triggerFlash);
 
   const lightboxModal = document.getElementById('lightbox-modal');
   const lightboxCloseBtn = document.getElementById('lightbox-close-btn');
   const lightboxImg = document.getElementById('lightbox-img');
-  const lightboxTimestamp = document.getElementById('lightbox-timestamp');
   const lightboxTitle = document.getElementById('lightbox-title');
   const { showDialog, hideDialog } = dialogs;
   function closeLightbox() {
@@ -211,11 +208,9 @@ function init() {
     card.addEventListener('click', function() {
       sound.playClick();
       const img = this.getAttribute('data-img');
-      const time = this.getAttribute('data-time');
       const title = this.getAttribute('data-title');
 
       setResponsiveImage(lightboxImg, img);
-      if (lightboxTimestamp) lightboxTimestamp.innerText = time;
       if (lightboxTitle) lightboxTitle.innerText = title;
 
       if (lightboxModal) {

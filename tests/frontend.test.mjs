@@ -81,7 +81,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
     'hero-vip-badge-num', 'hero-vip-pass-num', 'modal-vip-badge-num', 'modal-vip-number',
     'hero-success-edition-name', 'modal-confirmed-variant', 'variant-reserve-btn-label',
     'lang-en-btn', 'lang-cz-btn', 'open-waitlist-modal-btn', 'order-label',
-    'lightbox-modal', 'lightbox-close-btn', 'lightbox-img', 'lightbox-timestamp', 'lightbox-title', 'gallery-card'
+    'lightbox-modal', 'lightbox-close-btn', 'lightbox-img', 'lightbox-title', 'gallery-card'
   ].map(id => [id, new Element(id, ['waitlist-modal', 'lightbox-modal', 'hero-success-card', 'modal-success-view', 'modal-error-msg', 'modal-turnstile-retry'].includes(id))]));
   const storage = new Map([['digishot_lang', lang], ...Object.entries(stored)]);
   const requests = [];
@@ -105,7 +105,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
     button.dataset.lang = language;
     return button;
   });
-  elements.get('gallery-card').dataset = { img: 'shot1-lightbox', time: '12:34', title: 'Gallery shot' };
+  elements.get('gallery-card').dataset = { img: 'shot1-lightbox', title: 'Gallery shot' };
   const matches = new Map([
     ['.lang-option-btn', languageButtons], ['.btn-order-label', [elements.get('order-label')]],
     ['.open-waitlist-modal-btn', [elements.get('open-waitlist-modal-btn')]], ['.gallery-card', [elements.get('gallery-card')]]
