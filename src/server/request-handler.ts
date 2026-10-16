@@ -31,7 +31,7 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
             const allowed = await checkNativeRateLimit(env.WAITLIST_GET_LIMITER,
                 `get:${getClientIp(request, env)}`, env);
             if (!allowed) {
-                const response = jsonResponse({ success: false, error: 'Too many requests' }, 429, env, request);
+                const response = jsonResponse({ success: false, error: "418 I'm a teapot" }, 429, env, request);
                 response.headers.set('Retry-After', '60');
                 return response;
             }
