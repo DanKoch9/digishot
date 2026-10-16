@@ -75,10 +75,6 @@ export const I18N = {
     flashBtnLabel: '⚡ Vyzkoušet blesk',
     copyBtnText: 'Kopírovat',
     copyBtnSuccess: '✓ Zkopírováno',
-    cookieSettings: 'Nastavení cookies',
-    cookieWithdraw: 'Odvolat souhlas s cookies',
-    cookieSettingsUnavailable: 'Nastavení cookies se nepodařilo načíst. Volitelná analytika zůstává vypnutá. Zkus to znovu.',
-    analyticsUnavailable: 'Volitelná analytika není dostupná. Web můžeš dál používat.',
     footerPrivacy: 'Zásady ochrany osobních údajů',
     footerTerms: 'Obchodní podmínky'
   },
@@ -158,10 +154,6 @@ export const I18N = {
     flashBtnLabel: '⚡ Test Flash',
     copyBtnText: 'Copy',
     copyBtnSuccess: '✓ Copied',
-    cookieSettings: 'Cookie settings',
-    cookieWithdraw: 'Withdraw cookie consent',
-    cookieSettingsUnavailable: 'Cookie settings could not load. Optional analytics stays off. Please try again.',
-    analyticsUnavailable: 'Optional analytics is unavailable. You can still use the site.',
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms & Conditions'
   }
@@ -313,12 +305,6 @@ export function renderTranslations(lang) {
   if (fPriv) fPriv.innerText = t.footerPrivacy;
   const fTerms = document.getElementById('footer-terms');
   if (fTerms) fTerms.innerText = t.footerTerms;
-  const cookieSettings = document.getElementById('cookie-settings-btn');
-  if (cookieSettings) cookieSettings.innerText = t.cookieSettings;
-  const cookieWithdraw = document.getElementById('cookie-withdraw-btn');
-  if (cookieWithdraw) cookieWithdraw.innerText = t.cookieWithdraw;
-  const cookieStatus = document.getElementById('cookie-controls-status');
-  if (cookieStatus?.dataset.cookieStatus) cookieStatus.textContent = t[cookieStatus.dataset.cookieStatus];
 
   // Modal Form & Texts
   const mTit = document.getElementById('modal-title-text');
