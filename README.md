@@ -12,7 +12,7 @@ Rebuilt modern version of DigiShot, engineered from scratch to replace the bloat
 | **Camera Renders** | Missing raster PNGs | **5 crisp retina SVG models** with focal markings & optics | Instant load, 0 network fetch |
 | **Audio Synthesizer** | N/A | **Procedural Web Audio API** synth (shutter, whine, plug-in) | 0 KB audio files |
 | **Form Endpoint** | Exposed Formspree (`mqpaljal`) | **Cloudflare D1 edge database** (`/api/waitlist`) | First-party, private, scalable |
-| **Analytics & Privacy** | Google Analytics (`G-Q3JYTK9CNQ`) | **100% Cookieless, Zero Trackers** | **No Cookie Banner Needed!** |
+| **Analytics** | Google Analytics (`G-Q3JYTK9CNQ`) | **GA4 (`G-MD685Y3XDW`)** | Automatic page views on production |
 | **Consumer Transparency** | Fake `Math.random()` tickets & offset | **100% Dark Pattern Free** (UCPD 2005/29/EC & DSA Art. 25) | Honest confirmation & real counts |
 | **Lighthouse Performance** | ~42 / 100 | **100 / 100** | Sub-100ms LCP & FCP |
 
@@ -62,10 +62,10 @@ the original PNG/JPG artwork remains the source. Lazy camera/gallery pictures us
 
 ---
 
-## 🛡️ Privacy & Regulatory Compliance (Zero Dark Patterns)
-- **Google Analytics purged**: All instances of `gtag.js`, `dataLayer`, and Google Tag Manager ID `G-Q3JYTK9CNQ` were completely excised.
-- **Zero cookies**: The site issues zero cookies and loads zero external tracking pixels (Meta, TikTok, Google).
-- **Legally exempt**: Storage of user theme and language preferences in `localStorage` is strictly functional and user-initiated. Under EU GDPR and ePrivacy Directive Article 5(3), **no cookie consent banner is legally required**.
+## Analytics & Site Preferences
+- **Automatic GA4**: `public/analytics.js` loads Google Analytics (`G-MD685Y3XDW`) and sends an initial page view once the document is parsed on `https://trydigishot.com` and `https://www.trydigishot.com`. Local and preview origins do not load analytics.
+- **No consent banner**: Cookiebot and the footer cookie controls are removed. Analytics storage is enabled immediately; advertising storage, advertising personalization and Google signals remain disabled. GA cookies are host-only, expire after 180 days and do not refresh their expiry on each visit.
+- **Site preferences**: Theme and language preferences are stored in `localStorage`.
 - **Dark Pattern Eradication**: Completely removed algorithmic fake queue generators (`Math.random() * 300 + 1421`), unverified social proof badges, and artificial database offsets under EU Directive 2005/29/EC, the Omnibus Directive 2019/2161, and EU Digital Services Act Article 25.
 
 ---

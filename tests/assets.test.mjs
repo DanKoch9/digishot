@@ -64,12 +64,12 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         assert.equal(await cached.text(), '');
     });
 
-    await t.test('static documents enforce the consent providers allowlist and block inline scripts', async () => {
+    await t.test('static documents allow analytics and Turnstile while blocking inline scripts', async () => {
         const response = await server.fetch('/');
         const csp = response.headers.get('Content-Security-Policy');
         assert.ok(csp);
         const scriptPolicy = csp.split(';').find(directive => directive.trim().startsWith('script-src '));
-        assert.match(scriptPolicy, /https:\/\/consent\.cookiebot\.com/);
+        assert.doesNotMatch(csp, /cookiebot/i);
         assert.match(scriptPolicy, /https:\/\/www\.googletagmanager\.com\/gtag\/js/);
         assert.match(scriptPolicy, /https:\/\/challenges\.cloudflare\.com/);
         assert.doesNotMatch(scriptPolicy, /unsafe-inline|unsafe-eval/);

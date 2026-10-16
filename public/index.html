@@ -71,8 +71,8 @@ video{max-width:100%;height:auto}[hidden]:where(:not([hidden="until-found"])){di
   <noscript><link rel="stylesheet" href="styles.min.css"></noscript>
   <script src="styles.js" defer></script>
 
-  <!-- Consent controls run independently; Google Analytics is loaded only after opt-in. -->
-  <script src="analytics.js" defer data-cookieconsent="ignore"></script>
+  <!-- Google Analytics starts automatically once the document is parsed. -->
+  <script src="analytics.js" defer></script>
   <!-- Native modules defer application startup until the document is parsed. -->
   <script type="module" src="app.js"></script>
 </head>
@@ -654,14 +654,11 @@ video{max-width:100%;height:auto}[hidden]:where(:not([hidden="until-found"])){di
           <span class="cursor-pointer hover:underline" id="footer-privacy">Zásady ochrany osobních údajů</span>
           <span>•</span>
           <span class="cursor-pointer hover:underline" id="footer-terms">Obchodní podmínky</span>
-          <button type="button" class="cursor-pointer hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" id="cookie-settings-btn">Nastavení cookies</button>
-          <button type="button" class="cursor-pointer hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" id="cookie-withdraw-btn">Odvolat souhlas s cookies</button>
           <button id="back-to-top-btn" class="p-2 rounded-lg bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300 ml-2 cursor-pointer" title="Zpět nahoru">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
           </button>
         </div>
       </div>
-      <p id="cookie-controls-status" role="status" class="hidden mt-4 text-xs text-slate-600 dark:text-slate-400"></p>
     </div>
   </footer>
 
