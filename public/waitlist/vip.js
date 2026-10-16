@@ -5,10 +5,11 @@ import { sound } from '../effects.js';
 const DROP_CAPACITY = 75;
 const STORAGE_KEY_PASS = 'digishot_vip_pass';
 const STORAGE_KEY_COUNT = 'digishot_total_signups';
+const STORAGE_KEY_ACKNOWLEDGEMENT = 'digishot_waitlist_acknowledgement';
 
 export function createVip({ getLanguage }) {
+  let requestAcknowledged = false;
   let numberOfSignups = 0;
-
   function getStoredItem(key) {
     try {
       return localStorage.getItem(key);
@@ -24,18 +25,13 @@ export function createVip({ getLanguage }) {
   }
 
   function getUserVipPass() {
+    if (requestAcknowledged || getStoredItem(STORAGE_KEY_ACKNOWLEDGEMENT) === 'true') return { acknowledged: true };
     try {
       const raw = localStorage.getItem(STORAGE_KEY_PASS);
       return raw ? JSON.parse(raw) : null;
     } catch (e) {
       return null;
     }
-  }
-
-  function setUserVipPass(passData) {
-    try {
-      localStorage.setItem(STORAGE_KEY_PASS, JSON.stringify(passData));
-    } catch (e) {}
   }
 
   function getRemainingSpots(count = numberOfSignups) {
@@ -86,8 +82,20 @@ export function createVip({ getLanguage }) {
     const title = document.getElementById('modal-success-title');
     const subtitle = document.getElementById('modal-success-subtitle');
     const text = I18N[getLanguage()];
-    if (title) title.innerText = pass.alreadyRegistered ? text.modalAlreadyRegisteredTitle : text.modalSuccessTitle;
-    if (subtitle) subtitle.innerText = pass.alreadyRegistered ? text.modalAlreadyRegisteredSubtitle : text.modalSuccessSubtitle;
+    const acknowledged = pass.acknowledged === true;
+    if (title) title.innerText = acknowledged ? text.waitlistAcknowledgementTitle : (pass.alreadyRegistered ? text.modalAlreadyRegisteredTitle : text.modalSuccessTitle);
+    if (subtitle) subtitle.innerText = acknowledged ? text.waitlistAcknowledgementMessage : (pass.alreadyRegistered ? text.modalAlreadyRegisteredSubtitle : text.modalSuccessSubtitle);
+
+    for (const id of ['hero-vip-details', 'modal-vip-details']) {
+      document.getElementById(id)?.classList.toggle('hidden', acknowledged);
+    }
+    document.getElementById('hero-signup-acknowledgement')?.classList.toggle('hidden', !acknowledged);
+    const heroTitle = document.getElementById('hero-acknowledgement-title');
+    if (heroTitle) heroTitle.innerText = text.waitlistAcknowledgementTitle;
+    const heroMessage = document.getElementById('hero-acknowledgement-message');
+    if (heroMessage) heroMessage.innerText = text.waitlistAcknowledgementMessage;
+    const note = document.getElementById('modal-success-note');
+    if (note) note.innerText = acknowledged ? text.waitlistAcknowledgementNote : text.modalSuccessNote;
 
     const passNumStr = String(pass.passNumber || '--');
     const modalBadge = document.getElementById('modal-vip-badge-num');
@@ -106,7 +114,7 @@ export function createVip({ getLanguage }) {
     const heroVar = document.getElementById('hero-success-edition-name');
     if (heroVar) heroVar.innerText = variantTitle;
 
-    // On main page: hide signup form, display user's VIP access card
+    // Restore a locally acknowledged request or a previously saved VIP pass.
     const heroForm = document.getElementById('hero-waitlist-form');
     const heroSuccess = document.getElementById('hero-success-card');
     if (heroForm) heroForm.classList.add('hidden');
@@ -120,11 +128,11 @@ export function createVip({ getLanguage }) {
 
     // Update CTA buttons
     document.querySelectorAll('.btn-order-label').forEach(el => {
-      el.innerText = getLanguage() === 'en' ? 'My VIP Pass ★' : 'Můj VIP Pass ★';
+      el.innerText = acknowledged ? text.waitlistAcknowledgementButton : text.myVipPass;
     });
     const vResLabel = document.getElementById('variant-reserve-btn-label');
     if (vResLabel) {
-      vResLabel.innerText = getLanguage() === 'en' ? `VIP Pass #${passNumStr} Active ✓` : `VIP Pass #${passNumStr} aktivní ✓`;
+      vResLabel.innerText = acknowledged ? text.waitlistAcknowledgementButton : (getLanguage() === 'en' ? `VIP Pass #${passNumStr} Active ✓` : `VIP Pass #${passNumStr} aktivní ✓`);
     }
   }
 
@@ -147,20 +155,11 @@ export function createVip({ getLanguage }) {
     updateRemainingUI();
   }
 
-  function applySignup({ passNumber, totalSignups, variant, discountCode, alreadyRegistered }) {
-    numberOfSignups = totalSignups;
-    setStoredItem(STORAGE_KEY_COUNT, numberOfSignups.toString());
-    const pass = {
-      passNumber,
-      variant,
-      variantName: VARIANTS[variant]?.name || 'DigiShot Blush',
-      discountCode,
-      alreadyRegistered,
-      timestamp: Date.now()
-    };
-    setUserVipPass(pass);
-    applyUserVipPass(pass);
-    updateRemainingUI();
+  function applySignup() {
+    requestAcknowledged = true;
+    setStoredItem(STORAGE_KEY_ACKNOWLEDGEMENT, 'true');
+    applyUserVipPass({ acknowledged: true });
+    void loadInitialCount();
   }
 
   function render() {

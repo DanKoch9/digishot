@@ -91,14 +91,18 @@ test('actual entrypoint exports its Durable Object and converts request/schedule
     };
 
     const signup = await result('request');
-    assert.equal(signup.response.status, 201);
+    assert.equal(signup.response.status, 200);
+    assert.deepEqual(signup.response.body, {
+        success: true,
+        message: 'If your email is registered, you will receive waitlist updates.',
+    });
     assert.equal(signup.calls, 1);
     assert.ok(signup.background >= 1);
     assert.deepEqual(signup.saved, { confirm_sent: 1, status: 'sent', attempts: 1, provider_message_id: 'native-accepted-request' });
 
     const duplicate = await result('request');
     assert.equal(duplicate.response.status, 200);
-    assert.equal(duplicate.response.body.alreadyRegistered, true);
+    assert.deepEqual(duplicate.response, signup.response);
     assert.equal(duplicate.calls, 0);
     assert.equal(duplicate.saved.attempts, 1);
 
@@ -110,7 +114,7 @@ test('actual entrypoint exports its Durable Object and converts request/schedule
 
     for (const mode of ['no-email', 'preview', 'disabled']) {
         const gated = await result(mode);
-        assert.equal(gated.response.status, 201);
+        assert.deepEqual(gated.response, signup.response);
         assert.equal(gated.calls, 0);
         assert.deepEqual(gated.saved, { confirm_sent: 0, status: 'pending', attempts: 0, provider_message_id: null });
     }

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generate responsive product/gallery images and update their static references.
 
-Install scripts/requirements-images.txt first. Original images are untouched.
+Install scripts/requirements-images.txt first. Original images are untouched;
+gallery JPG sources live in the private, gitignored .workfiles/assets/gallery/.
 Generated files are committed so ordinary CSS builds need no Python dependencies.
 """
 
@@ -17,6 +18,7 @@ from PIL import Image, ImageOps, features
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / 'public'
 OUTPUT = PUBLIC / 'assets'
+GALLERY_ORIGINALS = ROOT / '.workfiles' / 'assets' / 'gallery'
 CAMERA_SIZES = (
     'auto, (min-width: 1124px) 440px, '
     '(min-width: 1024px) calc(50vw - 122px), '
@@ -212,7 +214,7 @@ def main():
         key = f'camera-{color}'
         assets[key] = variants(image, key, CAMERA_WIDTHS, CAMERA_SIZES, 85, 60, fallback_width=384)
     for number in range(1, 5):
-        with Image.open(PUBLIC / f'assets/gallery/shot{number}.JPG') as source:
+        with Image.open(GALLERY_ORIGINALS / f'shot{number}.JPG') as source:
             image = ImageOps.exif_transpose(source).convert('RGB')
         key = f'shot{number}-card'
         assets[key] = variants(image, key, GALLERY_WIDTHS, GALLERY_SIZES, 78, 48, crop=True, fallback_width=256)

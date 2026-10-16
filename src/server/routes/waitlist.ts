@@ -1,14 +1,12 @@
 /**
  * DigiShot Drop Waitlist - native Worker route
  *
- * D1 Counter Architecture:
+ * Private D1 signup bookkeeping:
  * - Self-bootstraps signup table, indexes, counters & triggers on empty DBs
- * - Atomic insert/enrichment + counter read (1 D1 roundtrip per POST)
- * - O(1) current count from one counter row, including deletions
+ * - Atomic insert/enrichment + record read (1 D1 roundtrip per POST)
  * - Cumulative additions assign VIP numbers without reusing deleted numbers
- * - Isolate Memory Cache (5s) + Cloudflare Edge Cache (15s)
  * - Shared per-IP rate limits (Durable Objects + native binding)
- * - Zero PII leaks
+ * - Uniform signup acknowledgements; public aggregate counts contain no record details
  */
 
 import { BOOTSTRAP_STATEMENTS } from '../lib/schema.ts';
@@ -30,10 +28,6 @@ export interface WaitlistRequestBody {
 
 interface UpsertRow {
     id: number;
-    vip_number: number;
-    variant: string;
-    discount_code: string;
-    created_at: string;
     total: number;
 }
 
@@ -462,9 +456,7 @@ export async function handleWaitlistPost(request: Request, env: ServerEnv, ctx?:
                 WHERE email = ?3
             `).bind(name, phone, email),
             env.DB.prepare(`
-                SELECT signups.id, signups.vip_number, signups.variant,
-                       signups.discount_code, signups.created_at,
-                       stats.rows_added - stats.rows_deleted AS total
+                SELECT signups.id, stats.rows_added - stats.rows_deleted AS total
                 FROM waitlist_signups AS signups CROSS JOIN waitlist_stats AS stats
                 WHERE signups.email = ?1 AND stats.id = 1
             `).bind(email),
@@ -483,29 +475,13 @@ export async function handleWaitlistPost(request: Request, env: ServerEnv, ctx?:
             }));
         }
 
-        // Current totals can decrease when rows are deleted.
         await setEdgeCountCache(record.total, ctx);
 
+        // A successful challenge does not prove ownership of the submitted
+        // mailbox. Do not disclose whether it exists or return its stored data.
         return jsonResponse(
-            {
-                success: true,
-                discount_code: record.discount_code || discountCode,
-                message: isNewSignup
-                    ? 'Úspěšně zařazeno na waitlist'
-                    : 'Už jsi na waitlistu! Odkaz na platbu a VIP slevový kód pošleme, až bude drop připravený.',
-                alreadyRegistered: !isNewSignup,
-                stats: {
-                    totalSignups: record.total,
-                    remainingSignups: Math.max(0, DROP_CAPACITY - record.total),
-                },
-                data: {
-                    vip_number: record.vip_number,
-                    variant: record.variant,
-                    discountCode: record.discount_code || discountCode,
-                    createdAt: record.created_at,
-                },
-            },
-            isNewSignup ? 201 : 200,
+            { success: true, message: 'If your email is registered, you will receive waitlist updates.' },
+            200,
             env
         );
     } catch (err: unknown) {

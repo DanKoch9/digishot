@@ -68,7 +68,7 @@ class Element {
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const reply = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
-const success = () => reply(200, { data: { vip_number: 1, variant: 'blush' }, stats: { totalSignups: 1 }, discount_code: 'DROP20' });
+const success = () => reply(200, { success: true, message: 'If your email is registered, you will receive waitlist updates.' });
 
 async function browser({ lang = 'cz', scriptError = false, configError = false, countError = false, count = 0, stored = {} } = {}) {
   const elements = new Map([
@@ -77,12 +77,14 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
     'modal-name-input', 'modal-email-input', 'modal-phone-input', 'modal-submit-btn', 'modal-submit-btn-text',
     'modal-error-msg', 'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-success-note',
     'modal-success-title', 'modal-success-subtitle', 'hero-success-card',
+    'hero-vip-details', 'modal-vip-details', 'hero-signup-acknowledgement',
+    'hero-acknowledgement-title', 'hero-acknowledgement-message',
     'hero-remaining-drop-spots', 'modal-remaining-spots', 'hero-success-remaining-spots', 'mobile-remaining-spots',
     'hero-vip-badge-num', 'hero-vip-pass-num', 'modal-vip-badge-num', 'modal-vip-number',
     'hero-success-edition-name', 'modal-confirmed-variant', 'variant-reserve-btn-label',
     'lang-en-btn', 'lang-cz-btn', 'open-waitlist-modal-btn', 'order-label',
     'lightbox-modal', 'lightbox-close-btn', 'lightbox-img', 'lightbox-title', 'gallery-card'
-  ].map(id => [id, new Element(id, ['waitlist-modal', 'lightbox-modal', 'hero-success-card', 'modal-success-view', 'modal-error-msg', 'modal-turnstile-retry'].includes(id))]));
+  ].map(id => [id, new Element(id, ['waitlist-modal', 'lightbox-modal', 'hero-success-card', 'modal-success-view', 'modal-error-msg', 'modal-turnstile-retry', 'hero-signup-acknowledgement'].includes(id))]));
   const storage = new Map([['digishot_lang', lang], ...Object.entries(stored)]);
   const requests = [];
   const scripts = [];
@@ -243,8 +245,9 @@ test('expired and replayed verification clears tokens; a fresh token permits a s
   assert.equal(JSON.parse(app.posts()[1].options.body)['cf-turnstile-response'], 'fresh-token');
   assert.equal(app.resets.length, 3);
   assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
-  assert.equal(JSON.parse(app.storage.get('digishot_vip_pass')).passNumber, 1);
-  assert.match(app.elements.get('modal-success-note').innerText, /will email/);
+  assert.equal(app.storage.get('digishot_waitlist_acknowledgement'), 'true');
+  assert.equal(app.storage.has('digishot_vip_pass'), false);
+  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered/);
 });
 
 test('network failures refresh verification and simultaneous submission handlers produce one request', async () => {
@@ -289,27 +292,47 @@ test('server validation outages do not claim that the successful widget failed t
   }
 });
 
-test('duplicate registrations identify the existing VIP pass instead of claiming a new signup', async () => {
+test('successful submissions acknowledge the request without displaying or saving registration details', async () => {
   for (const lang of ['cz', 'en']) {
     const app = await browser({ lang });
     await app.open();
     app.state.widget.callback('completed-token');
+    app.state.count = 10;
     app.state.post = () => reply(200, {
       success: true, alreadyRegistered: true,
       data: { vip_number: 42, variant: 'sage' }, stats: { totalSignups: 1 }, discount_code: 'DROP20TEST'
     });
     await app.elements.get('modal-waitlist-form').emit('submit');
+    await flush();
     assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
-    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /already on/ : /Už jsi/);
-    assert.match(app.elements.get('modal-success-subtitle').innerText, lang === 'en' ? /original VIP pass/ : /původní VIP pass/);
-    const pass = JSON.parse(app.storage.get('digishot_vip_pass'));
-    assert.equal(pass.passNumber, 42);
-    assert.equal(pass.alreadyRegistered, true);
-    assert.equal(app.storage.get('digishot_total_signups'), '1');
+    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /Request received/ : /Požadavek jsme přijali/);
+    assert.match(app.elements.get('modal-success-subtitle').innerText, lang === 'en' ? /If your email is registered/ : /Pokud je tvůj e-mail zaregistrovaný/);
+    assert.equal(app.elements.get('hero-vip-details').classList.contains('hidden'), true);
+    assert.equal(app.elements.get('modal-vip-details').classList.contains('hidden'), true);
+    assert.equal(app.elements.get('hero-signup-acknowledgement').classList.contains('hidden'), false);
+    assert.equal(app.elements.get('modal-vip-number').innerText, '--');
+    assert.equal(app.storage.get('digishot_waitlist_acknowledgement'), 'true');
+    assert.equal(app.storage.has('digishot_vip_pass'), false);
+    assert.equal(app.storage.get('digishot_total_signups'), '10');
+    assert.match(app.elements.get('hero-remaining-drop-spots').innerText, /65/);
     await app.elements.get('modal-close-btn').emit('click');
     await app.open();
     assert.equal(app.posts().length, 1);
-    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /already on/ : /Už jsi/);
+    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /Request received/ : /Požadavek jsme přijali/);
+    assert.equal(app.requests.filter(request => request.url === '/api/waitlist' && !request.options?.method).length, 2);
+  }
+});
+
+test('an unsuccessful or malformed success body does not acknowledge registration', async () => {
+  for (const payload of [{ success: false }, {}, { data: { vip_number: 42 } }]) {
+    const app = await browser();
+    await app.open();
+    app.state.widget.callback('completed-token');
+    app.state.post = () => reply(200, payload);
+    await app.elements.get('modal-waitlist-form').emit('submit');
+    assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), true);
+    assert.equal(app.elements.get('modal-error-msg').classList.contains('hidden'), false);
+    assert.equal(app.storage.has('digishot_waitlist_acknowledgement'), false);
   }
 });
 
@@ -382,6 +405,26 @@ test('a saved VIP pass restores membership and reopens without loading verificat
   assert.equal(app.posts().length, 0);
 });
 
+test('a saved request acknowledgement reopens without claiming a VIP pass or loading verification', async () => {
+  const app = await browser({
+    lang: 'en',
+    stored: { digishot_waitlist_acknowledgement: 'true' }
+  });
+  assert.equal(app.elements.get('hero-waitlist-form').classList.contains('hidden'), true);
+  assert.equal(app.elements.get('hero-signup-acknowledgement').classList.contains('hidden'), false);
+  assert.equal(app.elements.get('hero-vip-details').classList.contains('hidden'), true);
+  assert.equal(app.elements.get('order-label').innerText, 'Request received ✓');
+  await app.elements.get('open-waitlist-modal-btn').emit('click');
+  await flush();
+  assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
+  assert.equal(app.elements.get('modal-vip-details').classList.contains('hidden'), true);
+  assert.equal(app.document.activeElement, app.elements.get('modal-success-close-btn'));
+  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered/);
+  assert.equal(app.requests.length, 1);
+  assert.equal(app.requests[0].url, '/api/waitlist');
+  assert.equal(app.scripts.length, 0);
+});
+
 test('count failures restore the cached total and fresh counts replace the cache', async () => {
   const cached = await browser({ lang: 'en', countError: true, stored: { digishot_total_signups: '42' } });
   await flush();
@@ -417,27 +460,27 @@ test('language changes translate verification states without replacing or losing
   assert.equal(app.requests.filter(request => request.url === '/api/waitlist/config').length, 1);
 });
 
-test('language changes preserve and translate the successful VIP state', async () => {
+test('language changes preserve and translate a successful request acknowledgement', async () => {
   const app = await browser();
   await app.open();
   app.state.widget.callback('signup-token');
   await app.elements.get('modal-waitlist-form').emit('submit');
-  const savedPass = app.storage.get('digishot_vip_pass');
+  const savedAcknowledgement = app.storage.get('digishot_waitlist_acknowledgement');
   assert.equal(app.document.activeElement, app.elements.get('modal-success-close-btn'));
   await app.setLanguage('en');
   assert.equal(app.document.documentElement.lang, 'en');
   assert.equal(app.storage.get('digishot_lang'), 'en');
-  assert.match(app.elements.get('modal-success-title').innerText, /VIP Spot Is Locked/);
-  assert.match(app.elements.get('modal-success-note').innerText, /will email/);
-  assert.equal(app.elements.get('order-label').innerText, 'My VIP Pass ★');
-  assert.equal(app.elements.get('variant-reserve-btn-label').innerText, 'VIP Pass #1 Active ✓');
-  assert.equal(app.elements.get('hero-success-remaining-spots').innerText, '74 spots remaining until drop');
+  assert.match(app.elements.get('modal-success-title').innerText, /Request received/);
+  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered/);
+  assert.equal(app.elements.get('order-label').innerText, 'Request received ✓');
+  assert.equal(app.elements.get('variant-reserve-btn-label').innerText, 'Request received ✓');
+  assert.equal(app.elements.get('hero-success-remaining-spots').innerText, '75 spots remaining until drop');
   await app.setLanguage('cz');
-  assert.match(app.elements.get('modal-success-title').innerText, /VIP Waitlistu je tvoje/);
-  assert.equal(app.elements.get('order-label').innerText, 'Můj VIP Pass ★');
+  assert.match(app.elements.get('modal-success-title').innerText, /Požadavek jsme přijali/);
+  assert.equal(app.elements.get('order-label').innerText, 'Požadavek přijat ✓');
   assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
   assert.equal(app.elements.get('modal-waitlist-form').classList.contains('hidden'), true);
-  assert.equal(app.storage.get('digishot_vip_pass'), savedPass);
+  assert.equal(app.storage.get('digishot_waitlist_acknowledgement'), savedAcknowledgement);
   assert.equal(app.posts().length, 1);
 });
 

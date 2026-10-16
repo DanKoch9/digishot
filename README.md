@@ -13,7 +13,7 @@ Rebuilt modern version of DigiShot, engineered from scratch to replace the bloat
 | **Audio Synthesizer** | N/A | **Procedural Web Audio API** synth (shutter, whine, plug-in) | 0 KB audio files |
 | **Form Endpoint** | Exposed Formspree (`mqpaljal`) | **Cloudflare D1 edge database** (`/api/waitlist`) | First-party, private, scalable |
 | **Analytics** | Google Analytics (`G-Q3JYTK9CNQ`) | **GA4 (`G-MD685Y3XDW`)** | Automatic page views on production |
-| **Consumer Transparency** | Fake `Math.random()` tickets & offset | **100% Dark Pattern Free** (UCPD 2005/29/EC & DSA Art. 25) | Honest confirmation & real counts |
+| **Consumer Transparency** | Fake `Math.random()` tickets & offset | **100% Dark Pattern Free** (UCPD 2005/29/EC & DSA Art. 25) | Honest acknowledgement & real counts |
 | **Lighthouse Performance** | ~42 / 100 | **100 / 100** | Sub-100ms LCP & FCP |
 
 ---
@@ -35,7 +35,7 @@ digishot/
 │   ├── waitlist.js            # Signup forms, POST request and response handling
 │   └── waitlist/
 │       ├── verification.js    # Lazy Turnstile loading, widget and single-use token
-│       └── vip.js             # Saved passes, signup counts, VIP cards and discount copying
+│       └── vip.js             # Saved acknowledgements, signup counts and legacy VIP cards
 ├── src/
 │   ├── styles.css             # Tailwind source; builds public/styles.min.css
 │   └── server/
@@ -57,7 +57,11 @@ digishot/
 `npm run build:images` regenerates AVIF/WebP camera variants and gallery thumbnails,
 lossless WebP logos, the small PNG favicon, and their HTML/JavaScript references.
 Edit `scripts/optimize_images.py` to change candidate widths or encoding settings;
-the original PNG/JPG artwork remains the source. Lazy camera/gallery pictures use
+the original PNG/JPG artwork remains the source. Gallery JPG originals are kept
+outside the public asset directory in `.workfiles/assets/gallery/shot1.JPG` through
+`shot4.JPG`. This directory is gitignored: keep a separate backup and restore these
+files locally before regenerating images in a fresh checkout. Only generated
+AVIF/WebP gallery images are served publicly. Lazy camera/gallery pictures use
 `sizes="auto, …"` with layout-based fallbacks, while lightbox photos load on demand.
 
 ---
@@ -74,6 +78,15 @@ the original PNG/JPG artwork remains the source. Lazy camera/gallery pictures us
 - The exposed third-party Formspree endpoint (`formspree.io/f/mqpaljal`) has been replaced with first-party edge storage.
 - Waitlist leads route directly to Cloudflare D1 SQLite via `/api/waitlist`.
 - Includes input validation, honest sequential order, graceful duplicate handling, and transparent 20% discount code attribution (`DROP20`).
+- Valid new and repeat signups receive the same HTTP 200 acknowledgement, without
+  registration status, VIP numbers, variants, discount codes or timestamps. The
+  browser stores only a request acknowledgement for new submissions; it does not
+  treat that response as proof of email ownership.
+- `GET /api/waitlist` returns aggregate `stats.totalSignups` and
+  `stats.remainingSignups` for the live drop countdown. Counts refresh after a
+  successful submission without adding record details to the POST response.
+  Public totals can indirectly reveal email membership by comparing counts before
+  and after a submission; this tradeoff is accepted to retain the live statistic.
 - Waitlist confirmations, local verification, production migration, Turnstile, delivery gates, and private reconciliation are documented in [WAITLIST_CONFIRMATIONS.md](WAITLIST_CONFIRMATIONS.md).
 
 `worker.ts` exports native `fetch` and `scheduled` handlers and the existing
