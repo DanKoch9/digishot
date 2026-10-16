@@ -334,7 +334,7 @@ export async function handleWaitlistGet(request: Request, env: ServerEnv, ctx?: 
     }
     if (!allowed) {
         return errorResponse(
-            'Příliš mnoho požadavků. Zkuste to prosím znovu za chvíli.',
+            "418 I'm a teapot",
             429,
             null,
             env,
@@ -384,7 +384,7 @@ export async function handleWaitlistPost(request: Request, env: ServerEnv, ctx?:
     }
     if (!allowed) {
         return errorResponse(
-            'Příliš mnoho pokusů o registraci. Zkuste to prosím znovu za minutu.',
+            "418 I'm a teapot",
             429,
             null,
             env,
