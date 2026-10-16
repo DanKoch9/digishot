@@ -124,10 +124,10 @@ migration or resource replacement and keeps the existing compatibility settings.
 ---
 
 ## 🎨 Interactive Features Rebuilt
-1. **Interactive Camera Flash**: Click `⚡ Vyzkoušet blesk` for procedural Web Audio shutter sound + capacitor whine + fullscreen flash overlay with vintage camera HUD.
+1. **Interactive Camera Flash**: Click the camera render for procedural Web Audio shutter sound + capacitor whine + fullscreen flash overlay with vintage camera HUD.
 2. **Interactive Phone Cable Sync**: Click `⚡ Zapojit kabel do telefonu` in the "How It Works" section to simulate instant USB-C photo transfer with live progress bar and memory dump.
 3. **Interactive Before/After Slider**: Real-time slider comparing sterile smartphone AI photos vs raw DigiShot xenon flash & grain.
 4. **Interactive 5-Colorway Picker**: Smooth transitions across all 5 editions with live stock counters and box contents.
-5. **Interactive Gallery & Lightbox**: Filter by event type and open high-resolution photo views with timestamps.
+5. **Interactive Gallery & Lightbox**: Open high-resolution photo views from the gallery thumbnails.
 6. **Bilingual i18n**: Instant client-side toggle between Czech and English.
 7. **Dark / Light Mode**: Sleek Y2K dark mode (`#090A0E`) and retro light mode with persistent preference.
