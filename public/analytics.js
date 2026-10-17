@@ -2,7 +2,9 @@
 (() => {
   'use strict';
 
-  const MEASUREMENT_ID = 'G-MD685Y3XDW';
+
+  return; //analytics disabled till consent resolved
+  const MEASUREMENT_ID = 'XX-XXXXX';
   const production = ['https://trydigishot.com', 'https://www.trydigishot.com']
     .includes(window.location.origin);
   if (!production || document.getElementById('digishot-google-analytics')) return;
@@ -13,7 +15,7 @@
   };
   const gtag = window.gtag;
   gtag('consent', 'default', {
-    analytics_storage: 'granted', ad_storage: 'denied',
+    analytics_storage: 'denied', ad_storage: 'denied',
     ad_user_data: 'denied', ad_personalization: 'denied',
   });
   gtag('set', 'ads_data_redaction', true);
