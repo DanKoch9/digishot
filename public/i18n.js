@@ -64,7 +64,6 @@ export const I18N = {
     waitlistAcknowledgementButton: 'Požadavek přijat ✓',
     modalNamePlaceholder: 'Tvoje jméno',
     modalEmailPlaceholder: 'Tvůj e-mail (pro zaslání přednostního odkazu)',
-    modalPhonePlaceholder: 'Telefonní číslo (+420)',
     modalErrorMsg: 'Chyba při odesílání. Zkuste to prosím znovu.',
     turnstileLoading: 'Načítám bezpečnostní ověření…',
     turnstileWaiting: 'Dokonči bezpečnostní ověření před odesláním.',
@@ -146,7 +145,6 @@ export const I18N = {
     waitlistAcknowledgementButton: 'Request received ✓',
     modalNamePlaceholder: 'Your name',
     modalEmailPlaceholder: 'Your email (for priority access link)',
-    modalPhonePlaceholder: 'Phone number (+420)',
     modalErrorMsg: 'Submission error. Please try again.',
     turnstileLoading: 'Loading security verification…',
     turnstileWaiting: 'Complete the security verification before submitting.',
@@ -331,8 +329,6 @@ export function renderTranslations(lang) {
   if (mNameInp) mNameInp.placeholder = t.modalNamePlaceholder;
   const mEmailInp = document.getElementById('modal-email-input');
   if (mEmailInp) mEmailInp.placeholder = t.modalEmailPlaceholder;
-  const mPhoneInp = document.getElementById('modal-phone-input');
-  if (mPhoneInp) mPhoneInp.placeholder = t.modalPhonePlaceholder;
   const mErrMsg = document.getElementById('modal-error-msg');
   if (mErrMsg) mErrMsg.innerText = t.modalErrorMsg;
 

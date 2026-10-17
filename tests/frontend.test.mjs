@@ -74,7 +74,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
   const elements = new Map([
     'hero-waitlist-form', 'hero-email-input', 'hero-submit-btn', 'footer-newsletter-form', 'footer-email-input',
     'waitlist-modal', 'modal-waitlist-form', 'modal-success-view', 'modal-success-close-btn', 'modal-close-btn',
-    'modal-name-input', 'modal-email-input', 'modal-phone-input', 'modal-submit-btn', 'modal-submit-btn-text',
+    'modal-name-input', 'modal-email-input', 'modal-submit-btn', 'modal-submit-btn-text',
     'modal-error-msg', 'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-success-note',
     'modal-success-title', 'modal-success-subtitle', 'hero-success-card',
     'hero-vip-details', 'modal-vip-details', 'hero-signup-acknowledgement',
@@ -140,7 +140,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
   };
   attach(elements.get('hero-waitlist-form'), ['hero-email-input', 'hero-submit-btn']);
   attach(elements.get('modal-waitlist-form'), [
-    'modal-name-input', 'modal-email-input', 'modal-phone-input', 'modal-submit-btn',
+    'modal-name-input', 'modal-email-input', 'modal-submit-btn',
     'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-error-msg'
   ]);
   attach(elements.get('modal-success-view'), ['modal-success-close-btn']);
@@ -178,7 +178,6 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
   await entry.link((specifier, referencing) => loadModule(new URL(specifier, referencing.identifier)));
   await entry.evaluate();
   elements.get('modal-name-input').value = 'Tester';
-  elements.get('modal-phone-input').value = '+420123456789';
   elements.get('hero-email-input').value = 'tester@example.com';
   const open = async () => {
     await elements.get('hero-waitlist-form').emit('submit');
@@ -494,7 +493,7 @@ test('both dialogs trap keyboard focus, restore the opener and restore backgroun
   assert.equal(app.background.inert, true);
   assert.equal(app.document.body.classList.contains('overflow-hidden'), true);
   const first = app.elements.get('modal-close-btn');
-  const last = app.elements.get('modal-phone-input');
+  const last = app.elements.get('modal-email-input');
   first.focus();
   assert.equal((await app.document.emit('keydown', { key: 'Tab', shiftKey: true })).defaultPrevented, true);
   assert.equal(app.document.activeElement, last);

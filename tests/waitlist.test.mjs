@@ -107,7 +107,7 @@ test('simultaneous same-email signups insert one signup/job and return identical
     const signup = one.sqlite.prepare('SELECT email, name, phone, vip_number FROM waitlist_signups').get();
     assert.equal(signup.email, 'same@example.com');
     assert.equal(signup.name, 'Honza');
-    assert.equal(signup.phone, '+420123456789');
+    assert.equal(signup.phone, null); // Legacy clients cannot store phone numbers.
     assert.equal(signup.vip_number, 1);
 });
 

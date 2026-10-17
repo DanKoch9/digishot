@@ -20,7 +20,6 @@ import {
 export interface WaitlistRequestBody {
     email?: string;
     name?: string;
-    phone?: string;
     variant?: string;
     source?: string;
     'cf-turnstile-response'?: string;
@@ -425,7 +424,6 @@ export async function handleWaitlistPost(request: Request, env: ServerEnv, ctx?:
     }
 
     const name = sanitizeText(body.name, 100);
-    const phone = sanitizeText(body.phone, 30);
     const variant = sanitizeVariant(body.variant);
     const discountCode = env.DEFAULT_DISCOUNT_CODE || 'DROP20';
     const source = sanitizeText(body.source, 50) || 'modal';
@@ -441,20 +439,20 @@ export async function handleWaitlistPost(request: Request, env: ServerEnv, ctx?:
         const [inserted, , result] = await env.DB.batch<UpsertRow>([
             env.DB.prepare(`
                 INSERT INTO waitlist_signups (
-                    email, name, phone, variant, discount_code, vip_number, source, ip_country, created_at
+                    email, name, variant, discount_code, vip_number, source, ip_country, created_at
                 )
                 VALUES (
-                    ?1, ?2, ?3, ?4, ?5,
+                    ?1, ?2, ?3, ?4,
                     (SELECT rows_added + 1 FROM waitlist_stats WHERE id = 1),
-                    ?6, ?7, ?8
+                    ?5, ?6, ?7
                 )
                 ON CONFLICT(email) DO NOTHING RETURNING id
-            `).bind(email, name, phone, variant, discountCode, source, ipCountry, nowIso),
+            `).bind(email, name, variant, discountCode, source, ipCountry, nowIso),
             env.DB.prepare(`
                 UPDATE waitlist_signups
-                SET name = COALESCE(name, ?1), phone = COALESCE(phone, ?2)
-                WHERE email = ?3
-            `).bind(name, phone, email),
+                SET name = COALESCE(name, ?1)
+                WHERE email = ?2
+            `).bind(name, email),
             env.DB.prepare(`
                 SELECT signups.id, stats.rows_added - stats.rows_deleted AS total
                 FROM waitlist_signups AS signups CROSS JOIN waitlist_stats AS stats

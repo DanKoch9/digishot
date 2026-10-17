@@ -117,7 +117,6 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
         if (waitlistSubmitting) return;
         const name = document.getElementById('modal-name-input').value.trim();
         const email = document.getElementById('modal-email-input').value.trim();
-        const phone = document.getElementById('modal-phone-input').value.trim();
         const subText = document.getElementById('modal-submit-btn-text');
         const errorMsg = document.getElementById('modal-error-msg');
 
@@ -134,7 +133,6 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
             body: JSON.stringify({
               name: name,
               email: email,
-              phone: phone,
               variant: getVariant(),
               source: 'modal',
               'cf-turnstile-response': verification.getToken()
