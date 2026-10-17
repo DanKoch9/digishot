@@ -188,7 +188,20 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
       });
     }
 
-    void vip.loadCount();
+    // Refresh nonessential stats after page resources load and the browser is idle.
+    function scheduleCountRefresh() {
+      const refresh = () => { void vip.loadCount(); };
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(refresh, { timeout: 2000 });
+      } else {
+        window.setTimeout(refresh, 0);
+      }
+    }
+    if (document.readyState === 'complete') {
+      scheduleCountRefresh();
+    } else {
+      window.addEventListener('load', scheduleCountRefresh, { once: true });
+    }
   }
 
   return { init, render, getPass: vip.getPass };

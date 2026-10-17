@@ -70,7 +70,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const reply = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const success = () => reply(200, { success: true, message: 'If your email is registered, you will receive waitlist updates.' });
 
-async function browser({ lang = 'cz', scriptError = false, configError = false, countError = false, count = 0, stored = {} } = {}) {
+async function browser({ lang = 'cz', scriptError = false, configError = false, countError = false, count = 0, stored = {}, readyState = 'complete', idleSupported = true, autoRefreshCount = true } = {}) {
   const elements = new Map([
     'hero-waitlist-form', 'hero-email-input', 'hero-submit-btn', 'footer-newsletter-form', 'footer-email-input',
     'waitlist-modal', 'modal-waitlist-form', 'modal-success-view', 'modal-success-close-btn', 'modal-close-btn',
@@ -91,7 +91,15 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
   const scripts = [];
   const resets = [];
   const state = { widget: null, post: success, scriptError, configError, countError, count };
-  const window = {};
+  const backgroundTasks = [];
+  const window = Object.assign(new Element('window'), {
+    setTimeout: callback => backgroundTasks.push(callback)
+  });
+  if (idleSupported) window.requestIdleCallback = callback => backgroundTasks.push(callback);
+  const runBackgroundTasks = async () => {
+    for (const callback of backgroundTasks.splice(0)) callback();
+    await flush();
+  };
   const turnstile = {
     ready: () => {
       throw new Error('Remove async/defer from the Turnstile api.js script tag before using turnstile.ready().');
@@ -115,7 +123,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
     ['.open-waitlist-modal-btn', [elements.get('open-waitlist-modal-btn')]], ['.gallery-card', [elements.get('gallery-card')]]
   ]);
   const document = Object.assign(new Element('document'), {
-    readyState: 'complete',
+    readyState,
     documentElement: new Element('html'),
     body: new Element('body'),
     activeElement: null,
@@ -179,6 +187,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
   const entry = loadModule(new URL('../public/app.js', import.meta.url));
   await entry.link((specifier, referencing) => loadModule(new URL(specifier, referencing.identifier)));
   await entry.evaluate();
+  if (autoRefreshCount) await runBackgroundTasks();
   elements.get('modal-name-input').value = 'Tester';
   elements.get('hero-email-input').value = 'tester@example.com';
   const open = async () => {
@@ -186,7 +195,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
     await flush();
   };
   return {
-    elements, storage, requests, scripts, resets, state, open, document, background, alreadyInert,
+    elements, storage, requests, scripts, resets, state, open, document, window, background, alreadyInert, runBackgroundTasks,
     setLanguage: language => elements.get(`lang-${language}-btn`).emit('click'),
     posts: () => requests.filter(request => request.options?.method === 'POST')
   };
@@ -424,6 +433,40 @@ test('a saved request acknowledgement reopens without claiming a VIP pass or loa
   assert.equal(app.requests.length, 1);
   assert.equal(app.requests[0].url, '/api/waitlist');
   assert.equal(app.scripts.length, 0);
+});
+
+test('count refresh waits for page load and idle time while cached counts render immediately', async () => {
+  const app = await browser({
+    lang: 'en', readyState: 'interactive', autoRefreshCount: false,
+    count: 74, stored: { digishot_total_signups: '42' }
+  });
+  assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, '33 spots remaining until drop');
+  await app.runBackgroundTasks();
+  assert.equal(app.requests.length, 0);
+  await app.window.emit('load');
+  assert.equal(app.requests.length, 0);
+  await app.runBackgroundTasks();
+  assert.equal(app.requests.length, 1);
+  assert.equal(app.requests[0].url, '/api/waitlist');
+  assert.equal(app.requests[0].options.priority, 'low');
+  assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, '1 spot remaining until drop');
+  assert.equal(app.storage.get('digishot_total_signups'), '74');
+});
+
+test('count refresh also runs after load without requestIdleCallback', async () => {
+  for (const readyState of ['interactive', 'complete']) {
+    const app = await browser({ readyState, idleSupported: false, autoRefreshCount: false, count: 10 });
+    assert.equal(app.requests.length, 0);
+    if (readyState === 'interactive') {
+      await app.runBackgroundTasks();
+      assert.equal(app.requests.length, 0);
+      await app.window.emit('load');
+    }
+    assert.equal(app.requests.length, 0);
+    await app.runBackgroundTasks();
+    assert.equal(app.requests.length, 1);
+    assert.match(app.elements.get('hero-remaining-drop-spots').innerText, /65/);
+  }
 });
 
 test('count failures restore the cached total and fresh counts replace the cache', async () => {
