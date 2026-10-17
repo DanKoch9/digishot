@@ -67,6 +67,65 @@ html.dark body {
 .font-sans { font-family: var(--font-sans) !important; }
 .font-mono { font-family: var(--font-mono) !important; }
 
+/* Privacy notice: one readable column in either language. */
+@layer components {
+  .privacy-document {
+    max-width: 48rem;
+    margin-inline: auto;
+    padding: 2rem 1.5rem 5rem;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+  }
+  .privacy-document article { margin-top: 2.5rem; }
+  .privacy-document h1 {
+    font-size: clamp(2rem, 5vw, 3rem);
+    line-height: 1.15;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+  }
+  .privacy-document h2 {
+    font-size: 1.125rem;
+    line-height: 1.5;
+    font-weight: 700;
+  }
+  .privacy-document p,
+  .privacy-document ul { margin-top: 1rem; }
+  .privacy-document ul { padding-inline-start: 1.25rem; list-style: disc; }
+  .privacy-document li + li { margin-top: 0.75rem; }
+  .privacy-document section {
+    margin-top: 2rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid rgb(100 116 139 / 0.2);
+  }
+  .privacy-document a {
+    color: #5A734F;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .dark .privacy-document a { color: #A2B997; }
+  .privacy-document .privacy-eyebrow {
+    margin-bottom: 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    color: #5A734F;
+  }
+  .dark .privacy-document .privacy-eyebrow { color: #A2B997; }
+  .privacy-updated { font-size: 0.875rem; opacity: 0.7; }
+  .privacy-draft {
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
+    border-left: 3px solid #A2B997;
+    background: rgb(162 185 151 / 0.12);
+    font-size: 0.875rem;
+  }
+  .privacy-languages [aria-current="true"] {
+    color: #0F172A;
+    background: #A2B997;
+    font-weight: 700;
+  }
+}
+
 /* Grain Texture Overlay */
 .grain-overlay {
   position: relative;

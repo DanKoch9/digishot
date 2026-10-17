@@ -54,18 +54,20 @@ export function criticalCssPlugin() {
     apply: 'build',
     configResolved(config) { projectRoot = config.root; },
     async writeBundle() {
-      const htmlPath = resolve(projectRoot, 'public/index.html');
-      const [html, styles, fonts] = await Promise.all([
-        readFile(htmlPath, 'utf8'),
+      const [styles, fonts] = await Promise.all([
         readFile(resolve(projectRoot, 'src/styles.css'), 'utf8'),
         readFile(resolve(projectRoot, 'src/fonts.css'), 'utf8'),
       ]);
-      if (!generatedBlock.test(html)) throw new Error('Missing critical CSS placeholder in public/index.html');
-      const css = await generateCriticalCss({ html, styles, fonts });
-      const block = `<!-- critical-css:start -->\n  <style id="critical-styles">${css}</style>\n  <!-- critical-css:end -->`;
-      const updated = html.replace(generatedBlock, () => block);
-      if (updated !== html) await writeFile(htmlPath, updated);
-      this.info(`Inline critical CSS: ${(gzipSync(css).length / 1024).toFixed(1)} KiB gzip; generated from source`);
+      for (const page of ['index.html', 'privacy.html']) {
+        const htmlPath = resolve(projectRoot, 'public', page);
+        const html = await readFile(htmlPath, 'utf8');
+        if (!generatedBlock.test(html)) throw new Error(`Missing critical CSS placeholder in public/${page}`);
+        const css = await generateCriticalCss({ html, styles, fonts });
+        const block = `<!-- critical-css:start -->\n  <style id="critical-styles">${css}</style>\n  <!-- critical-css:end -->`;
+        const updated = html.replace(generatedBlock, () => block);
+        if (updated !== html) await writeFile(htmlPath, updated);
+        this.info(`${page} inline critical CSS: ${(gzipSync(css).length / 1024).toFixed(1)} KiB gzip; generated from source`);
+      }
     },
   };
 }

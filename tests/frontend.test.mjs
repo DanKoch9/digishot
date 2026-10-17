@@ -75,6 +75,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
     'hero-waitlist-form', 'hero-email-input', 'hero-submit-btn', 'footer-newsletter-form', 'footer-email-input',
     'waitlist-modal', 'modal-waitlist-form', 'modal-success-view', 'modal-success-close-btn', 'modal-close-btn',
     'modal-name-input', 'modal-email-input', 'modal-submit-btn', 'modal-submit-btn-text',
+    'footer-privacy', 'modal-privacy-prefix', 'modal-privacy-link', 'modal-privacy-suffix', 'modal-unsubscribe-note',
     'modal-error-msg', 'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-success-note',
     'modal-success-title', 'modal-success-subtitle', 'hero-success-card',
     'hero-vip-details', 'modal-vip-details', 'hero-signup-acknowledgement',
@@ -108,6 +109,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
     return button;
   });
   elements.get('gallery-card').dataset = { img: 'shot1-lightbox', title: 'Gallery shot' };
+  elements.get('modal-privacy-link').tabIndex = 0;
   const matches = new Map([
     ['.lang-option-btn', languageButtons], ['.btn-order-label', [elements.get('order-label')]],
     ['.open-waitlist-modal-btn', [elements.get('open-waitlist-modal-btn')]], ['.gallery-card', [elements.get('gallery-card')]]
@@ -141,7 +143,7 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
   attach(elements.get('hero-waitlist-form'), ['hero-email-input', 'hero-submit-btn']);
   attach(elements.get('modal-waitlist-form'), [
     'modal-name-input', 'modal-email-input', 'modal-submit-btn',
-    'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-error-msg'
+    'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-error-msg', 'modal-privacy-link'
   ]);
   attach(elements.get('modal-success-view'), ['modal-success-close-btn']);
   attach(elements.get('waitlist-modal'), ['modal-close-btn', 'modal-waitlist-form', 'modal-success-view']);
@@ -483,6 +485,69 @@ test('language changes preserve and translate a successful request acknowledgeme
   assert.equal(app.posts().length, 1);
 });
 
+test('privacy links and signup notice follow the current language without losing form inputs', async () => {
+  const app = await browser();
+  await app.open();
+  const name = app.elements.get('modal-name-input');
+  const email = app.elements.get('modal-email-input');
+  name.value = 'Tester';
+  email.value = 'tester@example.com';
+  for (const lang of ['en', 'cz']) {
+    await app.setLanguage(lang);
+    for (const id of ['footer-privacy', 'modal-privacy-link']) {
+      assert.equal(app.elements.get(id).getAttribute('href'), `/privacy.html?lang=${lang}`);
+      assert.match(app.elements.get(id).innerText, lang === 'en' ? /Privacy Policy/ : /ochrany osobních údajů/);
+    }
+    assert.match(app.elements.get('modal-privacy-prefix').innerText, lang === 'en' ? /consent.*emails/ : /souhlasíš.*e-mailů/);
+    assert.match(app.elements.get('modal-privacy-suffix').innerText, lang === 'en' ? /withdraw/ : /odvolat/);
+    assert.equal(name.value, 'Tester');
+    assert.equal(email.value, 'tester@example.com');
+    assert.equal(app.elements.get('waitlist-modal').classList.contains('hidden'), false);
+  }
+  const markup = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(markup, /<a\b[^>]*href="\/privacy\.html\?lang=cz"[^>]*id="footer-privacy"/);
+  assert.match(markup, /<a\b[^>]*target="_blank"[^>]*rel="noopener"[^>]*id="modal-privacy-link"/);
+});
+
+test('privacy page uses the requested or saved language even when browser storage is unavailable', () => {
+  const script = readFileSync(new URL('../public/privacy.js', import.meta.url), 'utf8');
+  for (const [search, stored, blocked, expected] of [
+    ['?lang=en', 'cz', false, 'en'],
+    ['?lang=cz', 'en', false, 'cz'],
+    ['', 'en', false, 'en'],
+    ['?lang=unknown', 'unknown', false, 'cz'],
+    ['?lang=en', null, true, 'en'],
+  ]) {
+    const languages = ['cz', 'en'];
+    const articles = languages.map(language => Object.assign(new Element(`privacy-${language}`), { dataset: { policyLanguage: language } }));
+    const links = languages.map(language => Object.assign(new Element(language), { dataset: { policyLocale: language } }));
+    const backLink = new Element('privacy-back-link');
+    const document = {
+      documentElement: new Element('html'),
+      getElementById: () => backLink,
+      querySelectorAll: selector => selector === '[data-policy-language]' ? articles : links,
+    };
+    const storage = new Map([['digishot_lang', stored], ['digishot_theme', 'dark']]);
+    vm.runInNewContext(script, {
+      document, URLSearchParams,
+      window: { location: { search } },
+      localStorage: {
+        getItem(key) { if (blocked) throw new Error('Storage unavailable'); return storage.get(key); },
+        setItem(key, value) { if (blocked) throw new Error('Storage unavailable'); storage.set(key, value); },
+      },
+    });
+    assert.equal(document.documentElement.lang, expected === 'en' ? 'en' : 'cs');
+    assert.match(document.title, expected === 'en' ? /Privacy Policy/ : /Zásady ochrany/);
+    assert.match(backLink.textContent, expected === 'en' ? /Back to/ : /Zpět na/);
+    assert.deepEqual(articles.filter(article => !article.hidden).map(article => article.dataset.policyLanguage), [expected]);
+    assert.equal(links.find(link => link.dataset.policyLocale === expected).getAttribute('aria-current'), 'true');
+    if (!blocked) {
+      assert.equal(storage.get('digishot_lang'), expected);
+      assert.equal(document.documentElement.classList.contains('dark'), true);
+    }
+  }
+});
+
 test('both dialogs trap keyboard focus, restore the opener and restore background state', async () => {
   const app = await browser();
   const waitlist = app.elements.get('waitlist-modal');
@@ -493,7 +558,7 @@ test('both dialogs trap keyboard focus, restore the opener and restore backgroun
   assert.equal(app.background.inert, true);
   assert.equal(app.document.body.classList.contains('overflow-hidden'), true);
   const first = app.elements.get('modal-close-btn');
-  const last = app.elements.get('modal-email-input');
+  const last = app.elements.get('modal-privacy-link');
   first.focus();
   assert.equal((await app.document.emit('keydown', { key: 'Tab', shiftKey: true })).defaultPrevented, true);
   assert.equal(app.document.activeElement, last);
@@ -555,22 +620,25 @@ test('fonts are local WOFF2 subsets with Czech support and versioned caching', (
 });
 
 test('inline critical styles stay in sync with source and full CSS has a no-script fallback', async () => {
-  const inline = html.match(/<style id="critical-styles">([\s\S]*?)<\/style>/)?.[1];
-  assert.ok(inline?.length > 0);
-  const regenerated = await generateCriticalCss({
-    html,
-    styles: readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'),
-    fonts: readFileSync(new URL('../src/fonts.css', import.meta.url), 'utf8'),
-  });
-  assert.equal(inline, regenerated);
-  assert.ok(inline.includes('.min-h-screen{'));
-  assert.ok(inline.includes('.overflow-hidden{overflow:hidden}'));
-  const withJavaScript = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
-  assert.doesNotMatch(withJavaScript, /<link\b[^>]*\brel="stylesheet"/);
-  assert.match(html, /<link id="deferred-styles" rel="preload" href="styles\.min\.css" as="style">/);
-  assert.match(html, /<script src="styles\.js" defer><\/script>/);
-  assert.doesNotMatch(html, /\son(?:load|click|error)\s*=/i);
-  assert.match(html, /<noscript><link rel="stylesheet" href="styles\.min\.css"><\/noscript>/);
+  for (const page of ['index.html', 'privacy.html']) {
+    const markup = readFileSync(new URL(`../public/${page}`, import.meta.url), 'utf8');
+    const inline = markup.match(/<style id="critical-styles">([\s\S]*?)<\/style>/)?.[1];
+    assert.ok(inline?.length > 0);
+    const regenerated = await generateCriticalCss({
+      html: markup,
+      styles: readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'),
+      fonts: readFileSync(new URL('../src/fonts.css', import.meta.url), 'utf8'),
+    });
+    assert.equal(inline, regenerated);
+    if (page === 'index.html') assert.ok(inline.includes('.min-h-screen{'));
+    assert.ok(inline.includes('.overflow-hidden{overflow:hidden}'));
+    const withJavaScript = markup.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+    assert.doesNotMatch(withJavaScript, /<link\b[^>]*\brel="stylesheet"/);
+    assert.match(markup, /<link id="deferred-styles" rel="preload" href="\/?styles\.min\.css" as="style">/);
+    assert.match(markup, /<script src="\/?styles\.js" defer><\/script>/);
+    assert.doesNotMatch(markup, /\son(?:load|click|error)\s*=/i);
+    assert.match(markup, /<noscript><link rel="stylesheet" href="\/?styles\.min\.css"><\/noscript>/);
+  }
 });
 
 test('every responsive candidate exists and preserves its original image basename', () => {

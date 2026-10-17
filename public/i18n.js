@@ -64,6 +64,10 @@ export const I18N = {
     waitlistAcknowledgementButton: 'Požadavek přijat ✓',
     modalNamePlaceholder: 'Tvoje jméno',
     modalEmailPlaceholder: 'Tvůj e-mail (pro zaslání přednostního odkazu)',
+    modalPrivacyPrefix: 'Odesláním souhlasíš se zasíláním e-mailů o waitlistu a dropu DigiShot podle našich ',
+    modalPrivacyLink: 'Zásad ochrany osobních údajů',
+    modalPrivacySuffix: '. Souhlas můžeš kdykoli odvolat e-mailem.',
+    modalUnsubscribeNote: 'Odhlášení e-mailem',
     modalErrorMsg: 'Chyba při odesílání. Zkuste to prosím znovu.',
     turnstileLoading: 'Načítám bezpečnostní ověření…',
     turnstileWaiting: 'Dokonči bezpečnostní ověření před odesláním.',
@@ -145,6 +149,10 @@ export const I18N = {
     waitlistAcknowledgementButton: 'Request received ✓',
     modalNamePlaceholder: 'Your name',
     modalEmailPlaceholder: 'Your email (for priority access link)',
+    modalPrivacyPrefix: 'By signing up, you consent to receive DigiShot waitlist and drop emails as described in our ',
+    modalPrivacyLink: 'Privacy Policy',
+    modalPrivacySuffix: '. You can withdraw your consent at any time by email.',
+    modalUnsubscribeNote: 'Unsubscribe by email',
     modalErrorMsg: 'Submission error. Please try again.',
     turnstileLoading: 'Loading security verification…',
     turnstileWaiting: 'Complete the security verification before submitting.',
@@ -302,7 +310,10 @@ export function renderTranslations(lang) {
   const fLinkGal = document.getElementById('footer-link-gallery');
   if (fLinkGal) fLinkGal.innerText = t.navGallery;
   const fPriv = document.getElementById('footer-privacy');
-  if (fPriv) fPriv.innerText = t.footerPrivacy;
+  if (fPriv) {
+    fPriv.innerText = t.footerPrivacy;
+    fPriv.setAttribute('href', `/privacy.html?lang=${lang}`);
+  }
   const fTerms = document.getElementById('footer-terms');
   if (fTerms) fTerms.innerText = t.footerTerms;
 
@@ -329,6 +340,17 @@ export function renderTranslations(lang) {
   if (mNameInp) mNameInp.placeholder = t.modalNamePlaceholder;
   const mEmailInp = document.getElementById('modal-email-input');
   if (mEmailInp) mEmailInp.placeholder = t.modalEmailPlaceholder;
+  for (const [id, text] of [
+    ['modal-privacy-prefix', t.modalPrivacyPrefix],
+    ['modal-privacy-link', t.modalPrivacyLink],
+    ['modal-privacy-suffix', t.modalPrivacySuffix],
+    ['modal-unsubscribe-note', t.modalUnsubscribeNote],
+  ]) {
+    const element = document.getElementById(id);
+    if (element) element.innerText = text;
+  }
+  const privacyLink = document.getElementById('modal-privacy-link');
+  if (privacyLink) privacyLink.setAttribute('href', `/privacy.html?lang=${lang}`);
   const mErrMsg = document.getElementById('modal-error-msg');
   if (mErrMsg) mErrMsg.innerText = t.modalErrorMsg;
 
