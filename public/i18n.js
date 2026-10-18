@@ -112,14 +112,20 @@ export const I18N = {
     landingRobotCheck: 'Ještě rychle ověříme, že nejsi robot 🤖',
     // Order page
     orderStep: 'Krok 2 ze 2',
+    orderDiscountBadge: 'Sleva 20 % (1 490 Kč / 60 €)',
+    orderBack: '← Zpět',
     orderTitle: 'Tvoje místo v Dropu #1 je skoro jisté.',
     orderSubtitle: 'Ještě pár rychlých detailů a jsi na listu. Kód na −20 % a odkaz s 2h náskokem ti pak přijdou e-mailem.',
+    orderEmailLabel: 'Tvůj e-mail:',
+    orderEmailPlaceholder: 'tvuj.email@gmail.com',
     orderEmailSentTo: 'Kód pošleme na',
     orderChangeEmail: '[změnit]',
     orderColorLabel: 'Vyber si svůj vibe',
     orderColorHelper: 'Barvu můžeš kdykoli později změnit.',
     orderNameLabel: 'Jméno (nepovinné)',
+    orderNamePlaceholder: 'např. Jan Novák',
     orderPhoneLabel: 'Číslo (nepovinné)',
+    orderPhonePlaceholder: '+420 777 123 456',
     orderPhoneHelper: 'Kdyby se něco změnilo s dropem, ozveme se. Nic jiného.',
     orderCta: 'Jsem in ✦',
     orderSubCta: 'Odesláním se k ničemu nezavazuješ. Rozmyslet si to můžeš kdykoli.',
@@ -127,10 +133,12 @@ export const I18N = {
     orderVariantWhiteDesc: 'čistý Y2K',
     orderVariantClassicDesc: 'vintage koňak',
     orderVariantPurpleDesc: 'neonový rave',
+    orderVariantNoirDesc: 'matná noc',
     orderStepsTitle: 'Jak to funguje?',
     orderStep1: 'Dnes: vybereš barvu a necháš kontakt. Hotovo za 10 vteřin.',
     orderStep2: 'Před dropem: přijde ti soukromý odkaz s 2h náskokem.',
     orderStep3: 'Po dropu: zaplatíš 1 490 Kč (místo 1 890 Kč) až když je foťák ready – a pak už jen fotíš.',
+    orderFaqTitle: 'Časté otázky (FAQ)',
     orderFaq1Q: 'Je to fakt bez rizika?',
     orderFaq1A: 'Jo. Teď si jen držíš místo. Platit budeš až ve chvíli, kdy je foťák připravený k odeslání – a i tehdy se můžeš rozhodnout, že ne.',
     orderFaq2Q: 'Kdy a kolik zaplatím?',
@@ -141,10 +149,15 @@ export const I18N = {
     orderFaq4A: 'Malý tým z Česka – Honza, David a Dany. Na každou zprávu odpovídá skutečný člověk. 👋 Napiš nám na IG/TikTok @trydigishot.',
     orderSuccessTitle: 'Jsi v Dropu #1! 🎉',
     orderSuccessText: 'Podrželi jsme ti {barva}. Na {email} ti právě letí potvrzení.',
+    orderSuccessNextTitle: 'Co bude dál:',
     orderSuccessStep1: 'Teď: mrkni do schránky (kdyžtak i do spamu / Promoakcí).',
     orderSuccessStep2: 'Před dropem: pošleme ti odkaz s 2h náskokem a kódem DROP20.',
     orderSuccessStep3: 'Až budou foťáky ready: zaplatíš 1 490 Kč a posíláme.',
-    orderSuccessSecondary: 'Sleduj nás na @trydigishot · Pošli to kámošce, ať máte stejný 📸'
+    orderSuccessFollow: 'Sleduj nás na @trydigishot',
+    orderSuccessShare: 'Pošli to kámošce, ať máte stejný 📸',
+    orderSuccessBackHome: 'Zpět na web →',
+    orderSuccessSecondary: 'Sleduj nás na @trydigishot · Pošli to kámošce, ať máte stejný 📸',
+    orderFooterText: '© DigiShot 2026 • Malý tým z Česka (Honza, David a Dany)'
   },
   en: {
     announcement: '✦ DROP #1 · LIMITED RUN OF 75 ✦',
@@ -259,14 +272,20 @@ export const I18N = {
     landingRobotCheck: 'Quick check that you\'re not a robot 🤖',
     // Order page
     orderStep: 'Step 2 of 2',
+    orderDiscountBadge: '20% OFF (€60 / 1,490 CZK)',
+    orderBack: '← Back',
     orderTitle: 'Your Drop #1 spot is almost locked.',
     orderSubtitle: 'Just a few quick details and you\'re on the list. Your 20% code and 2-hour head-start link will land in your inbox.',
+    orderEmailLabel: 'Your email:',
+    orderEmailPlaceholder: 'your.email@gmail.com',
     orderEmailSentTo: 'We\'ll send the code to',
     orderChangeEmail: '[change]',
     orderColorLabel: 'Pick your vibe',
     orderColorHelper: 'You can change the color later anytime.',
     orderNameLabel: 'Name (optional)',
+    orderNamePlaceholder: 'e.g. Alex Novak',
     orderPhoneLabel: 'Phone (optional)',
+    orderPhonePlaceholder: '+420 777 123 456',
     orderPhoneHelper: 'Only if something changes with the drop. Nothing else.',
     orderCta: 'I\'m in ✦',
     orderSubCta: 'Submitting doesn\'t commit you to anything. You can change your mind anytime.',
@@ -279,6 +298,7 @@ export const I18N = {
     orderStep1: 'Today: pick your color and drop your contact. Done in 10 seconds.',
     orderStep2: 'Before the drop: you get a private link with a 2-hour head start.',
     orderStep3: 'After the drop: pay €60 only once your camera is ready to ship – then just shoot.',
+    orderFaqTitle: 'Frequently Asked Questions (FAQ)',
     orderFaq1Q: 'Is it really risk-free?',
     orderFaq1A: 'Yes. You\'re just saving your spot. You only pay once the camera is ready to ship – and even then, you can opt out.',
     orderFaq2Q: 'When and how much do I pay?',
@@ -289,10 +309,15 @@ export const I18N = {
     orderFaq4A: 'A small team from the Czech Republic – Honza, David, and Dany. A real human answers every message. 👋 Reach out on IG/TikTok @trydigishot.',
     orderSuccessTitle: 'You\'re in Drop #1! 🎉',
     orderSuccessText: 'We\'re holding {barva} for you. Confirmation is on its way to {email}.',
+    orderSuccessNextTitle: 'What happens next:',
     orderSuccessStep1: 'Now: check your inbox (and spam / Promotions).',
     orderSuccessStep2: 'Before drop: we\'ll send the link with a 2h head start and code DROP20.',
     orderSuccessStep3: 'When cameras are ready: pay €60 and we ship.',
-    orderSuccessSecondary: 'Follow us on @trydigishot · Send to a friend so you match 📸'
+    orderSuccessFollow: 'Follow us on @trydigishot',
+    orderSuccessShare: 'Send to a friend so you match 📸',
+    orderSuccessBackHome: 'Back to site →',
+    orderSuccessSecondary: 'Follow us on @trydigishot · Send to a friend so you match 📸',
+    orderFooterText: '© DigiShot 2026 • A small team from Czechia (Honza, David & Dany)'
   }
 };
 
@@ -525,6 +550,8 @@ export function renderTranslations(lang) {
   if (mNameInp) mNameInp.placeholder = t.modalNamePlaceholder;
   const mEmailInp = document.getElementById('modal-email-input');
   if (mEmailInp) mEmailInp.placeholder = t.modalEmailPlaceholder;
+  const mPhoneInp = document.getElementById('modal-phone-input');
+  if (mPhoneInp && t.modalPhonePlaceholder) mPhoneInp.placeholder = t.modalPhonePlaceholder;
   for (const [id, text] of [
     ['modal-privacy-prefix', t.modalPrivacyPrefix],
     ['modal-privacy-link', t.modalPrivacyLink],

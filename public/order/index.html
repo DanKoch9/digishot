@@ -23,27 +23,29 @@
   <!-- Confetti Canvas -->
   <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-[110]" aria-hidden="true"></canvas>
 
-  <!-- Clean Top Bar -->
-  <header class="w-full pt-4 pb-2 px-4 flex justify-between items-center max-w-xl mx-auto">
-    <a href="/" class="text-xs font-mono font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors">
-      ← Zpět
-    </a>
+  <!-- Sticky Glassmorphism Top Bar -->
+  <header class="sticky top-0 z-50 w-full bg-white/85 dark:bg-[#0B0B0C]/85 backdrop-blur-md border-b border-gray-100/80 dark:border-white/10 transition-all">
+    <div class="py-2.5 px-6 max-w-7xl mx-auto grid grid-cols-[1fr_auto_1fr] items-center overflow-visible">
+      <a href="/" id="order-back-link" class="justify-self-start text-xs font-mono font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors">
+        ← Zpět
+      </a>
 
-    <!-- Centered Logo -->
-    <a href="/" class="flex items-center no-underline select-none" aria-label="DigiShot Domů">
-      <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:40px;min-height:40px;" src="/assets/logos/144/logo.webp" width="669" height="373">
-      <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:40px;min-height:40px;" src="/assets/logos/144/logo-dark.webp" width="669" height="373">
-    </a>
+      <!-- Centered Logo -->
+      <a href="/" class="flex items-center justify-self-center no-underline select-none flex-shrink-0 relative overflow-visible" aria-label="DigiShot Domů">
+        <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:center;" src="/assets/logos/144/logo.webp" srcset="/assets/logos/144/logo.webp 144w, /assets/logos/288/logo.webp 288w, /assets/logos/432/logo.webp 432w" sizes="135px" width="669" height="373" decoding="async">
+        <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:center;" src="/assets/logos/144/logo-dark.webp" srcset="/assets/logos/144/logo-dark.webp 144w, /assets/logos/288/logo-dark.webp 288w, /assets/logos/432/logo-dark.webp 432w" sizes="135px" width="669" height="373" decoding="async">
+      </a>
 
-    <!-- Language Toggle -->
-    <div class="flex items-center p-0.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-xs font-mono">
-      <button class="order-lang-btn px-2 py-0.5 rounded-full font-bold bg-[#A2B997] text-black shadow-sm" data-lang="cz">CZ</button>
-      <button class="order-lang-btn px-2 py-0.5 rounded-full font-bold text-zinc-500 dark:text-zinc-400" data-lang="en">EN</button>
+      <!-- Language Toggle -->
+      <div class="justify-self-end flex items-center p-0.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/15 text-xs font-mono">
+        <button class="order-lang-btn px-2.5 py-1 rounded-full font-bold bg-[#A2B997] text-black shadow-sm transition-all cursor-pointer" data-lang="cz">CZ</button>
+        <button class="order-lang-btn px-2.5 py-1 rounded-full font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all cursor-pointer" data-lang="en">EN</button>
+      </div>
     </div>
   </header>
 
   <!-- Main Container -->
-  <main class="flex-grow flex items-center justify-center px-4 py-4 w-full">
+  <main class="flex-grow flex items-center justify-center px-4 py-6 w-full">
     <div class="max-w-lg w-full mx-auto space-y-6">
 
       <!-- Header Block -->
@@ -51,7 +53,7 @@
         <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
           <span id="order-step-badge">Krok 2 ze 2</span>
           <span>•</span>
-          <span>Sleva 20 % (1 490 Kč / 60 €)</span>
+          <span id="order-discount-badge">Sleva 20 % (1 490 Kč / 60 €)</span>
         </div>
 
         <h1 id="order-title" class="text-2xl sm:text-3xl font-black tracking-tight text-zinc-950 dark:text-white">
@@ -70,7 +72,7 @@
 
           <!-- 1. Email -->
           <div class="space-y-1">
-            <label for="order-email-input" class="block text-xs font-bold text-zinc-800 dark:text-zinc-200 font-mono">
+            <label for="order-email-input" id="order-email-label" class="block text-xs font-bold text-zinc-800 dark:text-zinc-200 font-mono">
               Tvůj e-mail:
             </label>
             <input 
@@ -132,7 +134,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #FFB7C5;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Blush</div>
-                  <div class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">pastel & glitter</div>
+                  <div id="order-variant-blush-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">pastel & glitter</div>
                 </div>
               </button>
 
@@ -141,7 +143,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #E2E8F0;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Retro White</div>
-                  <div class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">čistý Y2K</div>
+                  <div id="order-variant-white-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">čistý Y2K</div>
                 </div>
               </button>
 
@@ -150,7 +152,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #8D4F28;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Classic</div>
-                  <div class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">vintage koňak</div>
+                  <div id="order-variant-brown-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">vintage koňak</div>
                 </div>
               </button>
 
@@ -159,7 +161,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #9333EA;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Purple</div>
-                  <div class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">neonový rave</div>
+                  <div id="order-variant-purple-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">neonový rave</div>
                 </div>
               </button>
 
@@ -168,7 +170,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #27272A;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Noir</div>
-                  <div class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">matná noc</div>
+                  <div id="order-variant-black-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">matná noc</div>
                 </div>
               </button>
 
@@ -222,32 +224,32 @@
 
           <!-- What happens next list -->
           <div class="text-left max-w-sm mx-auto p-4 rounded-2xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/5 dark:border-white/5 space-y-2 text-xs font-mono">
-            <span class="font-bold text-zinc-900 dark:text-white block mb-1">Co bude dál:</span>
+            <span id="order-success-next-title" class="font-bold text-zinc-900 dark:text-white block mb-1">Co bude dál:</span>
             <div class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
               <span>✉️</span>
-              <span><strong>Teď:</strong> mrkni do schránky (kdyžtak i do spamu / Promoakcí).</span>
+              <span id="order-success-step-1"><strong>Teď:</strong> mrkni do schránky (kdyžtak i do spamu / Promoakcí).</span>
             </div>
             <div class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
               <span>⏰</span>
-              <span><strong>Před dropem:</strong> pošleme ti odkaz s 2h náskokem a kódem DROP20.</span>
+              <span id="order-success-step-2"><strong>Před dropem:</strong> pošleme ti odkaz s 2h náskokem a kódem DROP20.</span>
             </div>
             <div class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
               <span>📦</span>
-              <span><strong>Až budou foťáky ready:</strong> zaplatíš 1 490 Kč a posíláme.</span>
+              <span id="order-success-step-3"><strong>Až budou foťáky ready:</strong> zaplatíš 1 490 Kč a posíláme.</span>
             </div>
           </div>
 
           <!-- Secondary CTA -->
           <div class="pt-2 text-xs font-mono text-zinc-500 dark:text-zinc-400">
-            <a href="https://instagram.com/trydigishot" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-950 dark:hover:text-white transition-colors underline font-bold">
+            <a id="order-success-follow" href="https://instagram.com/trydigishot" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-950 dark:hover:text-white transition-colors underline font-bold">
               Sleduj nás na @trydigishot
             </a>
-            <span class="block mt-1 text-[11px] text-zinc-400">Pošli to kámošce, ať máte stejný 📸</span>
+            <span id="order-success-share" class="block mt-1 text-[11px] text-zinc-400">Pošli to kámošce, ať máte stejný 📸</span>
           </div>
 
           <!-- Back Link -->
           <div class="pt-3">
-            <a href="/" class="inline-block py-2.5 px-5 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-zinc-800 dark:text-white font-bold text-xs font-mono transition-all">
+            <a id="order-success-back-home" href="/" class="inline-block py-2.5 px-5 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-zinc-800 dark:text-white font-bold text-xs font-mono transition-all">
               Zpět na web →
             </a>
           </div>
@@ -276,13 +278,13 @@
 
       <!-- Trust Box / Mini FAQ Accordion -->
       <div class="p-5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/10 dark:border-white/10 space-y-3 text-xs">
-        <span class="font-mono font-bold uppercase tracking-wider text-zinc-900 dark:text-white block">
+        <span id="order-faq-title" class="font-mono font-bold uppercase tracking-wider text-zinc-900 dark:text-white block">
           Časté otázky (FAQ)
         </span>
 
         <details class="group cursor-pointer">
-          <summary id="order-faq-1-q" class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
-            <span>Je to fakt bez rizika?</span>
+          <summary class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
+            <span id="order-faq-1-q">Je to fakt bez rizika?</span>
             <span class="text-zinc-400 group-open:rotate-180 transition-transform">▼</span>
           </summary>
           <p id="order-faq-1-a" class="mt-1 text-zinc-600 dark:text-zinc-400 leading-relaxed pl-2 border-l-2 border-emerald-500/40">
@@ -291,8 +293,8 @@
         </details>
 
         <details class="group cursor-pointer">
-          <summary id="order-faq-2-q" class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
-            <span>Kdy a kolik zaplatím?</span>
+          <summary class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
+            <span id="order-faq-2-q">Kdy a kolik zaplatím?</span>
             <span class="text-zinc-400 group-open:rotate-180 transition-transform">▼</span>
           </summary>
           <p id="order-faq-2-a" class="mt-1 text-zinc-600 dark:text-zinc-400 leading-relaxed pl-2 border-l-2 border-emerald-500/40">
@@ -301,8 +303,8 @@
         </details>
 
         <details class="group cursor-pointer">
-          <summary id="order-faq-3-q" class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
-            <span>Co dostanu v krabici?</span>
+          <summary class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
+            <span id="order-faq-3-q">Co dostanu v krabici?</span>
             <span class="text-zinc-400 group-open:rotate-180 transition-transform">▼</span>
           </summary>
           <p id="order-faq-3-a" class="mt-1 text-zinc-600 dark:text-zinc-400 leading-relaxed pl-2 border-l-2 border-emerald-500/40">
@@ -311,8 +313,8 @@
         </details>
 
         <details class="group cursor-pointer">
-          <summary id="order-faq-4-q" class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
-            <span>Kdo za tím stojí?</span>
+          <summary class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
+            <span id="order-faq-4-q">Kdo za tím stojí?</span>
             <span class="text-zinc-400 group-open:rotate-180 transition-transform">▼</span>
           </summary>
           <p id="order-faq-4-a" class="mt-1 text-zinc-600 dark:text-zinc-400 leading-relaxed pl-2 border-l-2 border-emerald-500/40">
@@ -325,7 +327,7 @@
   </main>
 
   <footer class="py-3 px-4 text-center text-xs font-mono text-zinc-500 dark:text-zinc-400">
-    <span>© DigiShot 2026 • Malý tým z Česka (Honza, David a Dany)</span>
+    <span id="order-footer-text">© DigiShot 2026 • Malý tým z Česka (Honza, David a Dany)</span>
   </footer>
 
 </body>

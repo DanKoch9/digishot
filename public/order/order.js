@@ -57,16 +57,28 @@ function initOrderPage() {
     const t = I18N[lang] || I18N.cz;
     document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
 
+    const oBack = document.getElementById('order-back-link');
+    if (oBack && t.orderBack) oBack.innerText = t.orderBack;
     const oStep = document.getElementById('order-step-badge');
     if (oStep) oStep.innerText = t.orderStep;
+    const oDisc = document.getElementById('order-discount-badge');
+    if (oDisc && t.orderDiscountBadge) oDisc.innerText = t.orderDiscountBadge;
     const oTitle = document.getElementById('order-title');
     if (oTitle) oTitle.innerText = t.orderTitle;
     const oSub = document.getElementById('order-subtitle');
     if (oSub) oSub.innerText = t.orderSubtitle;
+    const oEmailLbl = document.getElementById('order-email-label');
+    if (oEmailLbl && t.orderEmailLabel) oEmailLbl.innerText = t.orderEmailLabel;
+    const oEmailInp = document.getElementById('order-email-input');
+    if (oEmailInp && t.orderEmailPlaceholder) oEmailInp.placeholder = t.orderEmailPlaceholder;
     const oNameLbl = document.getElementById('order-name-label');
     if (oNameLbl) oNameLbl.innerText = t.orderNameLabel;
+    const oNameInp = document.getElementById('order-name-input');
+    if (oNameInp && t.orderNamePlaceholder) oNameInp.placeholder = t.orderNamePlaceholder;
     const oPhoneLbl = document.getElementById('order-phone-label');
     if (oPhoneLbl) oPhoneLbl.innerText = t.orderPhoneLabel;
+    const oPhoneInp = document.getElementById('order-phone-input');
+    if (oPhoneInp && t.orderPhonePlaceholder) oPhoneInp.placeholder = t.orderPhonePlaceholder;
     const oPhoneHlp = document.getElementById('order-phone-helper');
     if (oPhoneHlp) oPhoneHlp.innerText = t.orderPhoneHelper;
     const oColorLbl = document.getElementById('order-color-label');
@@ -78,6 +90,23 @@ function initOrderPage() {
     const oSubCta = document.getElementById('order-subcta');
     if (oSubCta) oSubCta.innerText = t.orderSubCta;
 
+    const variantDescMap = {
+      blush: t.orderVariantBlushDesc,
+      white: t.orderVariantWhiteDesc,
+      brown: t.orderVariantClassicDesc,
+      purple: t.orderVariantPurpleDesc,
+      black: t.orderVariantNoirDesc
+    };
+    for (const [key, desc] of Object.entries(variantDescMap)) {
+      const el = document.getElementById(`order-variant-${key}-desc`);
+      if (el && desc) el.innerText = desc;
+    }
+
+    const oRetry = document.getElementById('order-turnstile-retry');
+    if (oRetry && t.turnstileRetry) oRetry.innerText = t.turnstileRetry;
+    const oStatus = document.getElementById('order-turnstile-status');
+    if (oStatus && !turnstileToken && t.landingRobotCheck) oStatus.innerText = t.landingRobotCheck;
+
     const oStepsTitle = document.getElementById('order-steps-title');
     if (oStepsTitle && t.orderStepsTitle) oStepsTitle.innerText = t.orderStepsTitle;
     for (let i = 1; i <= 3; i++) {
@@ -86,12 +115,32 @@ function initOrderPage() {
     }
 
     // FAQ
+    const oFaqTitle = document.getElementById('order-faq-title');
+    if (oFaqTitle && t.orderFaqTitle) oFaqTitle.innerText = t.orderFaqTitle;
     for (let i = 1; i <= 4; i++) {
       const q = document.getElementById(`order-faq-${i}-q`);
       const a = document.getElementById(`order-faq-${i}-a`);
       if (q && t[`orderFaq${i}Q`]) q.innerText = t[`orderFaq${i}Q`];
       if (a && t[`orderFaq${i}A`]) a.innerText = t[`orderFaq${i}A`];
     }
+
+    // Success View & Footer
+    const oSuccTitle = document.getElementById('order-success-title');
+    if (oSuccTitle && t.orderSuccessTitle) oSuccTitle.innerText = t.orderSuccessTitle;
+    const oSuccNext = document.getElementById('order-success-next-title');
+    if (oSuccNext && t.orderSuccessNextTitle) oSuccNext.innerText = t.orderSuccessNextTitle;
+    for (let i = 1; i <= 3; i++) {
+      const sStep = document.getElementById(`order-success-step-${i}`);
+      if (sStep && t[`orderSuccessStep${i}`]) sStep.innerText = t[`orderSuccessStep${i}`];
+    }
+    const oSuccFollow = document.getElementById('order-success-follow');
+    if (oSuccFollow && t.orderSuccessFollow) oSuccFollow.innerText = t.orderSuccessFollow;
+    const oSuccShare = document.getElementById('order-success-share');
+    if (oSuccShare && t.orderSuccessShare) oSuccShare.innerText = t.orderSuccessShare;
+    const oSuccBack = document.getElementById('order-success-back-home');
+    if (oSuccBack && t.orderSuccessBackHome) oSuccBack.innerText = t.orderSuccessBackHome;
+    const oFooter = document.getElementById('order-footer-text');
+    if (oFooter && t.orderFooterText) oFooter.innerText = t.orderFooterText;
 
     document.querySelectorAll('.order-lang-btn').forEach(b => {
       const isSel = b.getAttribute('data-lang') === lang;
