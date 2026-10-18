@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="cs" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DigiShot | Získej 20% slevu na Drop #1</title>
+  <meta name="description" content="Autentický retro foťák bez displeje s bleskem a zrnem roku 2004. Zapiš se na waitlist a získej 20% slevu na první drop.">
+
+  <link rel="icon" type="image/png" href="/favicon.png">
+
+  <!-- Fonts -->
+  <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-v12.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-ext-v12.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/jetbrains-mono-latin-v24.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/jetbrains-mono-latin-ext-v24.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="/styles.min.css">
+  <script src="/analytics.js" defer></script>
+  <script type="module" src="/landing/landing.js"></script>
+</head>
+<body class="bg-[#F8FAF7] dark:bg-[#090A0E] text-slate-900 dark:text-slate-100 min-h-screen flex flex-col relative grain-overlay transition-colors duration-300">
+
+  <!-- Minimal Header -->
+  <header class="w-full py-4 px-6 max-w-5xl mx-auto flex items-center justify-between">
+    <a href="/" class="flex items-center no-underline select-none" aria-label="DigiShot Domů">
+      <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:48px;min-height:48px;" src="/assets/logos/144/logo.webp" width="669" height="373">
+      <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:48px;min-height:48px;" src="/assets/logos/144/logo-dark.webp" width="669" height="373">
+    </a>
+
+    <!-- Theme Mode Switcher -->
+    <button id="landing-theme-toggle" class="p-2 rounded-full border bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 border-black/10 dark:border-white/15 text-slate-700 dark:text-slate-200 transition-all cursor-pointer" title="Přepnout režim">
+      <svg id="landing-theme-moon" class="w-4 h-4 text-amber-300 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      <svg id="landing-theme-sun" class="w-4 h-4 text-[#5A734F] block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+    </button>
+  </header>
+
+  <!-- Hero Content Centered -->
+  <main class="flex-grow flex items-center justify-center px-4 py-8 sm:py-16">
+    <div class="max-w-2xl w-full text-center space-y-8">
+
+      <!-- Drop Badge -->
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400 shadow-sm">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span>DROP #1 • LIMITOVANÁ SÉRIE 75 KUSŮ • SLEVA 20 %</span>
+      </div>
+
+      <!-- Motivational Headline -->
+      <div class="space-y-4">
+        <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight text-zinc-950 dark:text-white leading-[1.1]">
+          Žádný displej.<br>Čistá párty.
+        </h1>
+        <p class="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-xl mx-auto">
+          Foť naslepo s autentickým xenon bleskem a zrnem roku 2004. Fotky odhalíš až ráno v mobilu. Zadej svůj e-mail a získej <strong>garantovanou slevu 20 %</strong> (1 490 Kč místo 1 890 Kč) pro chystaný první drop.
+        </p>
+      </div>
+
+      <!-- Prominent Form with Distinct Input -->
+      <div class="max-w-md mx-auto">
+        <form id="landing-form" action="/order" novalidate class="space-y-3">
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input 
+              type="email" 
+              id="landing-email-input" 
+              required 
+              placeholder="Tvůj e-mail pro slevový kód..." 
+              class="ds-input flex-1 rounded-2xl px-5 py-4 text-base font-medium shadow-md"
+              autofocus
+            >
+            <button 
+              type="submit" 
+              id="landing-submit-btn" 
+              class="bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold px-6 py-4 rounded-2xl transition whitespace-nowrap cursor-pointer text-sm sm:text-base shadow-lg active:scale-95 flex items-center justify-center gap-2"
+            >
+              <span>Získat slevu 20 % →</span>
+            </button>
+          </div>
+
+          <!-- Error Alert -->
+          <div id="landing-error-msg" role="alert" class="hidden text-xs text-rose-500 font-mono text-left pl-2"></div>
+        </form>
+      </div>
+
+      <!-- Simple Information About Next Steps (Co tě čeká) -->
+      <div class="pt-6 max-w-xl mx-auto">
+        <div class="p-6 rounded-3xl bg-white dark:bg-[#0C0D12] border border-black/10 dark:border-white/10 shadow-xl text-left space-y-4">
+          <div class="flex items-center justify-between border-b border-black/5 dark:border-white/10 pb-3">
+            <span class="text-xs font-mono font-bold uppercase tracking-wider text-[#5A734F] dark:text-[#A2B997]">
+              ★ Jak probíhá rezervace (3 jednoduché kroky):
+            </span>
+            <span class="text-[11px] font-mono text-zinc-400">100% nezávazné</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-sans">
+            <!-- Step 1 -->
+            <div class="space-y-1.5 p-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5">
+              <div class="flex items-center gap-1.5 font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                <span class="w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center text-[11px]">1</span>
+                <span>Zadáš e-mail</span>
+              </div>
+              <p class="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
+                Okamžitě si zajistíš VIP slevový kód 20 % a přednostní přístup.
+              </p>
+            </div>
+
+            <!-- Step 2 -->
+            <div class="space-y-1.5 p-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5">
+              <div class="flex items-center gap-1.5 font-bold font-mono text-zinc-900 dark:text-white">
+                <span class="w-5 h-5 rounded-full bg-black/10 dark:bg-white/10 flex items-center justify-center text-[11px]">2</span>
+                <span>Zvolíš barvu</span>
+              </div>
+              <p class="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
+                V dalším kroku si vybereš z 5 barev (Blush, Noir, Classic...).
+              </p>
+            </div>
+
+            <!-- Step 3 -->
+            <div class="space-y-1.5 p-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5">
+              <div class="flex items-center gap-1.5 font-bold font-mono text-zinc-900 dark:text-white">
+                <span class="w-5 h-5 rounded-full bg-black/10 dark:bg-white/10 flex items-center justify-center text-[11px]">3</span>
+                <span>Bez placení</span>
+              </div>
+              <p class="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
+                Nic neplatíš předem. Odkaz na platbu pošleme až před expedicí.
+              </p>
+            </div>
+          </div>
+
+          <!-- Trust points row -->
+          <div class="pt-3 border-t border-black/5 dark:border-white/10 flex flex-wrap items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400 gap-2">
+            <span>🔒 Žádná platba teď</span>
+            <span>⚡ Cena: 1 490 Kč / 60 €</span>
+            <span>⏱️ Bezplatné zrušení kdykoliv</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="py-6 px-4 text-center text-xs font-mono text-zinc-500 dark:text-zinc-400">
+    <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <span>© DigiShot 2024–2026. Všechna práva vyhrazena.</span>
+      <div class="flex items-center space-x-4">
+        <a href="/" class="hover:text-zinc-950 dark:hover:text-white transition-colors">Hlavní web</a>
+        <a href="https://instagram.com/trydigishot" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-950 dark:hover:text-white transition-colors">@trydigishot</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

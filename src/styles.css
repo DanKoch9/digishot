@@ -201,3 +201,49 @@ button:active {
   pointer-events: none;
   z-index: 10000;
 }
+
+/* ==========================================================================
+   Enhanced Input Styling (prominent borders & inset shadow)
+   ========================================================================== */
+.ds-input {
+  background-color: #ffffff;
+  border: 2px solid #cbd5e1;
+  box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.07);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  color: #0f172a;
+}
+
+.ds-input:hover {
+  border-color: #94a3b8;
+}
+
+.ds-input:focus {
+  outline: none;
+  border-color: #10b981;
+  box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.04), 0 0 0 3px rgba(16, 185, 129, 0.25);
+}
+
+.ds-input::placeholder {
+  color: #94a3b8;
+}
+
+html.dark .ds-input {
+  background-color: #12141c;
+  border: 2px solid #334155;
+  color: #f8fafc;
+  box-shadow: inset 0 2px 5px 0 rgba(0, 0, 0, 0.45);
+}
+
+html.dark .ds-input:hover {
+  border-color: #475569;
+}
+
+html.dark .ds-input:focus {
+  border-color: #34d399;
+  box-shadow: inset 0 2px 5px 0 rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(52, 211, 153, 0.3);
+}
+
+html.dark .ds-input::placeholder {
+  color: #64748b;
+}
+
