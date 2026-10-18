@@ -1,15 +1,24 @@
 export const I18N = {
   cz: {
-    announcement: '✦ DROP #1 SE PŘIPRAVUJE — LIMITOVANÁ SÉRIE 75 KUSŮ ✦',
+    announcement: '✦ DROP #1 · LIMITOVANÁ SÉRIE 75 KUSŮ ✦',
     navVariants: 'Barevné edice',
     navGallery: 'Galerie fotek',
     navCta: 'Waitlist Drop →',
-    heroBadge: '⚡ DROP #1: SLEVA 20 % PRO WAITLIST',
-    heroTitle: 'Žádný displej. Čistá párty.',
-    heroSubtitle: 'Zapiš se na waitlist a získej VIP kód na 20% slevu pro nadcházející Drop #1.',
-    heroChooseColor: 'Vyber si barvu pro rezervaci:',
-    heroEmailPlaceholder: 'Tvůj e-mail pro slevový kód...',
-    heroSubmitBtn: 'Získat kód (-20 %) ✦',
+    heroBadge: '📸 DIGICAM COMEBACK JE TADY',
+    heroTitle: 'Fotky jako z roku 2005. Párty jako dnes.',
+    heroSubtitle: 'Retro foťák s ostrým bleskem pro ten nefalšovaný Y2K vibe. Nevidíš, co jsi vyfotil – a přesně v tom je to kouzlo.',
+    heroChooseColor: 'Vyber si svůj styl:',
+    heroEmailPlaceholder: 'Tvůj e-mail pro slevový kód',
+    heroSubmitBtn: 'Rezervovat si místo ✦',
+    heroMicrocopy: 'Nic neplatíš předem. Jen ti pošleme kód na −20 % a dáme vědět, až drop odstartuje.',
+    heroChip1: '🚫 Žádný displej, žádné přetvářky',
+    heroChip2: '✨ Blesk, který z každé noční fotky udělá cover',
+    heroChip3: '📲 Fotky v mobilu za 5 s přes USB-C',
+    heroChip4: '💾 Karta na ~500 fotek už v balení',
+    heroStepsTitle: 'Jak to funguje?',
+    heroStep1: 'Dnes: necháš nám e-mail a vybereš barvu. Hotovo za 10 vteřin.',
+    heroStep2: 'Před dropem: přijde ti soukromý odkaz s 2h náskokem.',
+    heroStep3: 'Po dropu: zaplatíš 1 490 Kč (místo 1 890 Kč) až když je foťák připravený k odeslání – a pak už jen fotíš.',
     heroSuccessReserved: '✓ Místo v Dropu #1 rezervováno pro edici:',
     heroSuccessCode: 'Tvůj kód na 20% slevu:',
     heroSuccessNote: 'Místo v Dropu #1 máš bezpečně rezervované. Kód DROP20 platí po spuštění dropu.',
@@ -20,8 +29,8 @@ export const I18N = {
     mobileRemainingLabel: 'LIMITOVANÁ SÉRIE',
     myVipPass: 'Můj VIP Pass ★',
     variantsTag: '5 IKONICKÝCH EDIC',
-    variantsHeading: 'Vyber si barvu pro nadcházející drop',
-    variantsSubheading: 'Všechny varianty sdílejí legendární retro CCD senzor s drsným bleskem a okamžitým USB-C propojením s mobilem.',
+    variantsHeading: 'Vyber si barvu, která ti sedne k outfitu.',
+    variantsSubheading: 'Všechny varianty mají drsný retro blesk a okamžité USB-C propojení s mobilem.',
     variantsSelectColor: 'Zvolit barvu:',
     variantsReserveBtn: 'Zarezervovat v dropu #1 (sleva -20 %)',
     specNoScreenTitle: 'ŽÁDNÝ DISPLEJ',
@@ -33,12 +42,12 @@ export const I18N = {
     boxTitle: 'Co najdeš v balení:',
     boxItems: [
       'DigiShot retro fotoaparát',
-      'MicroSD paměťová karta 4 GB (až 1 500 fotek v balení)',
+      'MicroSD paměťová karta (až 500 fotek v balení)',
       'USB-C kabel pro okamžitý přenos do mobilu i nabíjení',
       'Nastavitelný řemínek na ruku'
     ],
     galleryTag: 'SHOT ON DIGISHOT',
-    galleryHeading: 'Žádný displej. Žádné filtry. Čistá nostalgie.',
+    galleryHeading: 'Žádný displej. Čistá nostalgie.',
     gallerySubheading: 'Reálné momenty pořízené přímo fotoaparátem DigiShot.',
     footerTagline: 'Tajemství noci zachycené v retro stylu. Žádné displeje, žádné přetvářky.',
     footerNewsletterTitle: 'Chceš vědět o tajných festivalových dropech?',
@@ -58,16 +67,13 @@ export const I18N = {
     modalAlreadyRegisteredTitle: 'Už jsi na VIP waitlistu!',
     modalAlreadyRegisteredSubtitle: 'Tento e-mail už je zaregistrovaný. Tady je tvůj původní VIP pass — místo na waitlistu máš potvrzené.',
     modalSuccessNote: 'Místo na waitlistu máš potvrzené. Před spuštěním dropu ti pošleme přednostní přístupový odkaz. Kód DROP20 platí na cenu 1 490 Kč / 60 € po spuštění dropu.',
-    waitlistAcknowledgementTitle: 'Požadavek jsme přijali',
-    waitlistAcknowledgementMessage: 'Pokud je tvůj e-mail zaregistrovaný, budeš dostávat novinky o waitlistu.',
-    waitlistAcknowledgementNote: 'Sleduj svůj e-mail pro novinky o waitlistu a přednostní přístupový odkaz před spuštěním dropu.',
+    waitlistAcknowledgementTitle: 'Jsi na listu! 🎉',
+    waitlistAcknowledgementMessage: 'Kód DROP20 a odkaz na nákup ti pošleme e-mailem. Mrkni do schránky (a pro jistotu i do spamu / Promoakcí).',
+    waitlistAcknowledgementNote: 'Teď nic neplatíš. Ozveme se, až bude drop ready.',
     waitlistAcknowledgementButton: 'Požadavek přijat ✓',
     modalNamePlaceholder: 'Tvoje jméno',
     modalEmailPlaceholder: 'Tvůj e-mail (pro zaslání přednostního odkazu)',
-    modalPrivacyPrefix: 'Odesláním souhlasíš se zasíláním e-mailů o waitlistu a dropu DigiShot podle našich ',
-    modalPrivacyLink: 'Zásad ochrany osobních údajů',
-    modalPrivacySuffix: '. Souhlas můžeš kdykoli odvolat e-mailem.',
-    modalUnsubscribeNote: 'Odhlášení e-mailem',
+    modalPhonePlaceholder: 'Číslo (nepovinné)',
     modalErrorMsg: 'Chyba při odesílání. Zkuste to prosím znovu.',
     turnstileLoading: 'Načítám bezpečnostní ověření…',
     turnstileWaiting: 'Dokonči bezpečnostní ověření před odesláním.',
@@ -82,19 +88,80 @@ export const I18N = {
     copyBtnText: 'Kopírovat',
     copyBtnSuccess: '✓ Zkopírováno',
     footerPrivacy: 'Zásady ochrany osobních údajů',
-    footerTerms: 'Obchodní podmínky'
+    footerTerms: 'Obchodní podmínky',
+    // Landing page
+    landingBadge: '📼 DIGICAM COMEBACK · DROP #1',
+    landingTitle: 'Cvak. Blesk. Hotovo.',
+    landingSubtitle: 'Foťák bez displeje, který fotí jako v roce 2005. Zapiš se a získej ho za 1 490 Kč místo 1 890 Kč.',
+    landingBenefit1: '🚫 Žádný displej',
+    landingBenefit2: '✨ Fotky s glow efektem',
+    landingBenefit3: '🔌 USB-C do iPhonu i Androidu',
+    landingPlaceholder: 'Tvůj e-mail',
+    landingCta: 'Zabrat si místo ✦',
+    landingMicrocopy: 'Bez platby předem. Bez spamu. Odhlásíš se jedním klikem.',
+    landingStep1: 'Dnes: e-mail',
+    landingStep2: 'Před dropem: 2h náskok',
+    landingStep3: 'Platíš, až je foťák ready',
+    landingToast: 'Máš to! ✓ Ještě jeden krok…',
+    landingErrInvalid: 'Hmm, tenhle e-mail nevypadá úplně dobře. Mrkneš na to?',
+    landingErrGeneral: 'Něco se zaseklo. Zkus to prosím ještě jednou.',
+    landingRobotCheck: 'Ještě rychle ověříme, že nejsi robot 🤖',
+    // Order page
+    orderStep: 'Krok 2 ze 2',
+    orderTitle: 'Tvoje místo v Dropu #1 je skoro jisté.',
+    orderSubtitle: 'Ještě pár rychlých detailů a jsi na listu. Kód na −20 % a odkaz s 2h náskokem ti pak přijdou e-mailem.',
+    orderEmailSentTo: 'Kód pošleme na',
+    orderChangeEmail: '[změnit]',
+    orderColorLabel: 'Vyber si svůj vibe',
+    orderColorHelper: 'Barvu můžeš kdykoli později změnit.',
+    orderNameLabel: 'Jméno (nepovinné)',
+    orderPhoneLabel: 'Číslo (nepovinné)',
+    orderPhoneHelper: 'Kdyby se něco změnilo s dropem, ozveme se. Nic jiného.',
+    orderCta: 'Jsem in ✦',
+    orderSubCta: 'Odesláním se k ničemu nezavazuješ. Rozmyslet si to můžeš kdykoli.',
+    orderVariantBlushDesc: 'pastel & glitter',
+    orderVariantWhiteDesc: 'čistý Y2K',
+    orderVariantClassicDesc: 'vintage koňak',
+    orderVariantPurpleDesc: 'neonový rave',
+    orderStepsTitle: 'Jak to funguje?',
+    orderStep1: 'Dnes: vybereš barvu a necháš kontakt. Hotovo za 10 vteřin.',
+    orderStep2: 'Před dropem: přijde ti soukromý odkaz s 2h náskokem.',
+    orderStep3: 'Po dropu: zaplatíš 1 490 Kč (místo 1 890 Kč) až když je foťák ready – a pak už jen fotíš.',
+    orderFaq1Q: 'Je to fakt bez rizika?',
+    orderFaq1A: 'Jo. Teď si jen držíš místo. Platit budeš až ve chvíli, kdy je foťák připravený k odeslání – a i tehdy se můžeš rozhodnout, že ne.',
+    orderFaq2Q: 'Kdy a kolik zaplatím?',
+    orderFaq2A: '1 490 Kč (60 €) s kódem DROP20, běžná cena je 1 890 Kč. Odkaz na platbu ti pošleme e-mailem. Přesný termín dropu ještě ladíme – dáme vědět jako prvním tobě.',
+    orderFaq3Q: 'Co dostanu v krabici?',
+    orderFaq3A: 'Foťák, paměťovou kartu (~500 fotek), USB-C kabel a řemínek na ruku. Fotíš hned po vybalení.',
+    orderFaq4Q: 'Kdo za tím stojí?',
+    orderFaq4A: 'Malý tým z Česka – Honza, David a Dany. Na každou zprávu odpovídá skutečný člověk. 👋 Napiš nám na IG/TikTok @trydigishot.',
+    orderSuccessTitle: 'Jsi v Dropu #1! 🎉',
+    orderSuccessText: 'Podrželi jsme ti {barva}. Na {email} ti právě letí potvrzení.',
+    orderSuccessStep1: 'Teď: mrkni do schránky (kdyžtak i do spamu / Promoakcí).',
+    orderSuccessStep2: 'Před dropem: pošleme ti odkaz s 2h náskokem a kódem DROP20.',
+    orderSuccessStep3: 'Až budou foťáky ready: zaplatíš 1 490 Kč a posíláme.',
+    orderSuccessSecondary: 'Sleduj nás na @trydigishot · Pošli to kámošce, ať máte stejný 📸'
   },
   en: {
-    announcement: '✦ DROP #1 IN PREPARATION — LIMITED RUN 75 PIECES ✦',
+    announcement: '✦ DROP #1 · LIMITED RUN OF 75 ✦',
     navVariants: 'Color Editions',
     navGallery: 'Photo Gallery',
     navCta: 'Waitlist Drop →',
-    heroBadge: '⚡ DROP #1: 20% OFF FOR WAITLIST',
-    heroTitle: 'No screen. Pure party.',
-    heroSubtitle: 'Join the waitlist and get an exclusive VIP code for 20% off upcoming Drop #1.',
-    heroChooseColor: 'Choose color for your reservation:',
-    heroEmailPlaceholder: 'Your email for discount code...',
-    heroSubmitBtn: 'Get Code (-20%) ✦',
+    heroBadge: '📸 THE DIGICAM COMEBACK IS HERE',
+    heroTitle: 'Photos like it\'s 2005. Parties like it\'s now.',
+    heroSubtitle: 'A retro camera with a harsh flash for that genuine Y2K vibe. You can\'t see what you shot – and that\'s the magic.',
+    heroChooseColor: 'Pick your style:',
+    heroEmailPlaceholder: 'Your email for the discount code',
+    heroSubmitBtn: 'Save my spot ✦',
+    heroMicrocopy: 'No upfront payment. We\'ll just send your 20% code and ping you when the drop goes live.',
+    heroChip1: '🚫 No screen, no faking',
+    heroChip2: '✨ A flash that turns every night shot into a cover',
+    heroChip3: '📲 Photos on your phone in 5 s via USB-C',
+    heroChip4: '💾 Card for ~500 photos included',
+    heroStepsTitle: 'How it works',
+    heroStep1: 'Today: drop your email and pick a color. Done in 10 seconds.',
+    heroStep2: 'Before the drop: you get a private link with a 2-hour head start.',
+    heroStep3: 'After the drop: pay €60 only once your camera is ready to ship – then just shoot.',
     heroSuccessReserved: '✓ Spot in Drop #1 reserved for edition:',
     heroSuccessCode: 'Your 20% discount code:',
     heroSuccessNote: 'Your spot in Drop #1 is safely reserved. DROP20 code valid once drop launches.',
@@ -105,8 +172,8 @@ export const I18N = {
     mobileRemainingLabel: 'LIMITED RUN',
     myVipPass: 'My VIP Pass ★',
     variantsTag: '5 ICONIC EDITIONS',
-    variantsHeading: 'Choose your color for next drop',
-    variantsSubheading: 'All variants share the legendary lo-fi CCD sensor with harsh flash and instant USB-C phone sync.',
+    variantsHeading: 'Pick the color that matches your fit.',
+    variantsSubheading: 'All variants feature a harsh retro flash and instant USB-C phone sync.',
     variantsSelectColor: 'Select Color:',
     variantsReserveBtn: 'Reserve in Drop #1 (-20% OFF)',
     specNoScreenTitle: 'NO SCREEN',
@@ -118,12 +185,12 @@ export const I18N = {
     boxTitle: "What's in the box:",
     boxItems: [
       'DigiShot retro digital camera',
-      '4GB MicroSD memory card (up to 1,500 photos)',
+      'MicroSD memory card (up to 500 photos)',
       'USB-C cable for instant phone sync & fast charging',
       'Adjustable wrist lanyard'
     ],
     galleryTag: 'SHOT ON DIGISHOT',
-    galleryHeading: 'No screen. No filters. Pure nostalgia.',
+    galleryHeading: 'No screen. Pure nostalgia.',
     gallerySubheading: 'Real chaotic moments captured directly with DigiShot.',
     footerTagline: 'The secret of the night captured in lo-fi retro style. No screens, no faking.',
     footerNewsletterTitle: 'Want access to secret festival drops?',
@@ -143,16 +210,13 @@ export const I18N = {
     modalAlreadyRegisteredTitle: 'You are already on the VIP waitlist!',
     modalAlreadyRegisteredSubtitle: 'This email is already registered. Here is your original VIP pass — your waitlist spot is confirmed.',
     modalSuccessNote: 'Your waitlist spot is confirmed. We will email your priority access link before the drop launches. DROP20 is valid on the €60 launch price.',
-    waitlistAcknowledgementTitle: 'Request received',
-    waitlistAcknowledgementMessage: 'If your email is registered, you will receive waitlist updates.',
-    waitlistAcknowledgementNote: 'Watch your inbox for waitlist news and your priority access link before the drop.',
+    waitlistAcknowledgementTitle: "You're on the list! 🎉",
+    waitlistAcknowledgementMessage: "We'll email your DROP20 code and shopping link. Check your inbox (and spam / Promotions, just in case).",
+    waitlistAcknowledgementNote: "Nothing to pay now. We'll reach out when the drop is ready.",
     waitlistAcknowledgementButton: 'Request received ✓',
     modalNamePlaceholder: 'Your name',
     modalEmailPlaceholder: 'Your email (for priority access link)',
-    modalPrivacyPrefix: 'By signing up, you consent to receive DigiShot waitlist and drop emails as described in our ',
-    modalPrivacyLink: 'Privacy Policy',
-    modalPrivacySuffix: '. You can withdraw your consent at any time by email.',
-    modalUnsubscribeNote: 'Unsubscribe by email',
+    modalPhonePlaceholder: 'Phone (optional)',
     modalErrorMsg: 'Submission error. Please try again.',
     turnstileLoading: 'Loading security verification…',
     turnstileWaiting: 'Complete the security verification before submitting.',
@@ -167,7 +231,60 @@ export const I18N = {
     copyBtnText: 'Copy',
     copyBtnSuccess: '✓ Copied',
     footerPrivacy: 'Privacy Policy',
-    footerTerms: 'Terms & Conditions'
+    footerTerms: 'Terms & Conditions',
+    // Landing page
+    landingBadge: '📼 DIGICAM COMEBACK · DROP #1',
+    landingTitle: 'Click. Flash. Done.',
+    landingSubtitle: 'A screenless camera that shoots like it\'s 2005. Join and get it for €60 instead of the regular price.',
+    landingBenefit1: '🚫 No screen',
+    landingBenefit2: '✨ Photos with that glow',
+    landingBenefit3: '🔌 USB-C to iPhone & Android',
+    landingPlaceholder: 'Your email',
+    landingCta: 'Claim my spot ✦',
+    landingMicrocopy: 'No upfront payment. No spam. Unsubscribe in one click.',
+    landingStep1: 'Today: email',
+    landingStep2: 'Before drop: 2h head start',
+    landingStep3: 'Pay when it\'s ready',
+    landingToast: 'Got it! ✓ One more step…',
+    landingErrInvalid: 'Hmm, that email doesn\'t look quite right. Mind checking?',
+    landingErrGeneral: 'Something got stuck. Please try again.',
+    landingRobotCheck: 'Quick check that you\'re not a robot 🤖',
+    // Order page
+    orderStep: 'Step 2 of 2',
+    orderTitle: 'Your Drop #1 spot is almost locked.',
+    orderSubtitle: 'Just a few quick details and you\'re on the list. Your 20% code and 2-hour head-start link will land in your inbox.',
+    orderEmailSentTo: 'We\'ll send the code to',
+    orderChangeEmail: '[change]',
+    orderColorLabel: 'Pick your vibe',
+    orderColorHelper: 'You can change the color later anytime.',
+    orderNameLabel: 'Name (optional)',
+    orderPhoneLabel: 'Phone (optional)',
+    orderPhoneHelper: 'Only if something changes with the drop. Nothing else.',
+    orderCta: 'I\'m in ✦',
+    orderSubCta: 'Submitting doesn\'t commit you to anything. You can change your mind anytime.',
+    orderVariantBlushDesc: 'pastel & glitter',
+    orderVariantWhiteDesc: 'clean Y2K',
+    orderVariantClassicDesc: 'vintage cognac',
+    orderVariantPurpleDesc: 'neon rave',
+    orderVariantNoirDesc: 'matte night',
+    orderStepsTitle: 'How it works',
+    orderStep1: 'Today: pick your color and drop your contact. Done in 10 seconds.',
+    orderStep2: 'Before the drop: you get a private link with a 2-hour head start.',
+    orderStep3: 'After the drop: pay €60 only once your camera is ready to ship – then just shoot.',
+    orderFaq1Q: 'Is it really risk-free?',
+    orderFaq1A: 'Yes. You\'re just saving your spot. You only pay once the camera is ready to ship – and even then, you can opt out.',
+    orderFaq2Q: 'When and how much do I pay?',
+    orderFaq2A: '€60 (1,490 CZK) with code DROP20, regular price is €75. We\'ll email the payment link. Exact drop date is being finalized – you\'ll be the first to know.',
+    orderFaq3Q: 'What\'s in the box?',
+    orderFaq3A: 'Camera, microSD card (~500 photos), USB-C cable, and wrist strap. Shoot right out of the box.',
+    orderFaq4Q: 'Who is behind this?',
+    orderFaq4A: 'A small team from the Czech Republic – Honza, David, and Dany. A real human answers every message. 👋 Reach out on IG/TikTok @trydigishot.',
+    orderSuccessTitle: 'You\'re in Drop #1! 🎉',
+    orderSuccessText: 'We\'re holding {barva} for you. Confirmation is on its way to {email}.',
+    orderSuccessStep1: 'Now: check your inbox (and spam / Promotions).',
+    orderSuccessStep2: 'Before drop: we\'ll send the link with a 2h head start and code DROP20.',
+    orderSuccessStep3: 'When cameras are ready: pay €60 and we ship.',
+    orderSuccessSecondary: 'Follow us on @trydigishot · Send to a friend so you match 📸'
   }
 };
 
@@ -235,6 +352,66 @@ export function renderTranslations(lang) {
   if (hEmail) hEmail.placeholder = t.heroEmailPlaceholder;
   const hSubBtn = document.getElementById('hero-submit-btn-text');
   if (hSubBtn) hSubBtn.innerText = t.heroSubmitBtn;
+  const hMicro = document.getElementById('hero-microcopy');
+  if (hMicro) hMicro.innerText = t.heroMicrocopy;
+  for (let i = 1; i <= 4; i++) {
+    const chip = document.getElementById(`hero-chip-${i}`);
+    if (chip && t[`heroChip${i}`]) chip.innerText = t[`heroChip${i}`];
+  }
+  const hStepsTitle = document.getElementById('hero-steps-title');
+  if (hStepsTitle) hStepsTitle.innerText = t.heroStepsTitle;
+  for (let i = 1; i <= 3; i++) {
+    const step = document.getElementById(`hero-step-${i}`);
+    if (step && t[`heroStep${i}`]) step.innerText = t[`heroStep${i}`];
+  }
+
+  // Landing page elements (if on /landing)
+  const lBadge = document.getElementById('landing-badge');
+  if (lBadge) lBadge.innerText = t.landingBadge;
+  const lTitle = document.getElementById('landing-title');
+  if (lTitle) lTitle.innerText = t.landingTitle;
+  const lSub = document.getElementById('landing-subtitle');
+  if (lSub) lSub.innerText = t.landingSubtitle;
+  const lBen1 = document.getElementById('landing-benefit-1');
+  if (lBen1) lBen1.innerText = t.landingBenefit1;
+  const lBen2 = document.getElementById('landing-benefit-2');
+  if (lBen2) lBen2.innerText = t.landingBenefit2;
+  const lBen3 = document.getElementById('landing-benefit-3');
+  if (lBen3) lBen3.innerText = t.landingBenefit3;
+  const lEmail = document.getElementById('landing-email-input');
+  if (lEmail) lEmail.placeholder = t.landingPlaceholder;
+  const lCta = document.getElementById('landing-cta-text');
+  if (lCta) lCta.innerText = t.landingCta;
+  const lMicro = document.getElementById('landing-microcopy');
+  if (lMicro) lMicro.innerText = t.landingMicrocopy;
+  const lStep1 = document.getElementById('landing-step-1');
+  if (lStep1) lStep1.innerText = t.landingStep1;
+  const lStep2 = document.getElementById('landing-step-2');
+  if (lStep2) lStep2.innerText = t.landingStep2;
+  const lStep3 = document.getElementById('landing-step-3');
+  if (lStep3) lStep3.innerText = t.landingStep3;
+
+  // Order page elements (if on /order)
+  const oStep = document.getElementById('order-step-badge');
+  if (oStep) oStep.innerText = t.orderStep;
+  const oTitle = document.getElementById('order-title');
+  if (oTitle) oTitle.innerText = t.orderTitle;
+  const oSub = document.getElementById('order-subtitle');
+  if (oSub) oSub.innerText = t.orderSubtitle;
+  const oColorLbl = document.getElementById('order-color-label');
+  if (oColorLbl) oColorLbl.innerText = t.orderColorLabel;
+  const oColorHlp = document.getElementById('order-color-helper');
+  if (oColorHlp) oColorHlp.innerText = t.orderColorHelper;
+  const oNameLbl = document.getElementById('order-name-label');
+  if (oNameLbl) oNameLbl.innerText = t.orderNameLabel;
+  const oPhoneLbl = document.getElementById('order-phone-label');
+  if (oPhoneLbl) oPhoneLbl.innerText = t.orderPhoneLabel;
+  const oPhoneHlp = document.getElementById('order-phone-helper');
+  if (oPhoneHlp) oPhoneHlp.innerText = t.orderPhoneHelper;
+  const oCta = document.getElementById('order-submit-btn-text');
+  if (oCta) oCta.innerText = t.orderCta;
+  const oSubCta = document.getElementById('order-subcta');
+  if (oSubCta) oSubCta.innerText = t.orderSubCta;
 
   // Variants
   const vTag = document.getElementById('variants-section-tag');

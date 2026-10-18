@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../public/analytics.js', import.meta.url), 'utf8');
-const measurementId = 'G-MD685Y3XDW';
+const measurementId = 'G-Q3JYTK9CNQ';
 
 function browser({ origin = 'https://trydigishot.com', cookie, cmp, dataLayer } = {}) {
   const scripts = [];

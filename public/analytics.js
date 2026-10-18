@@ -2,7 +2,9 @@
 (() => {
   'use strict';
 
-  const MEASUREMENT_ID = 'G-MD685Y3XDW';
+
+  //return; //analytics disabled till consent resolved
+  const MEASUREMENT_ID = 'G-Q3JYTK9CNQ';
   const production = ['https://trydigishot.com', 'https://www.trydigishot.com']
     .includes(window.location.origin);
   if (!production || document.getElementById('digishot-google-analytics')) return;

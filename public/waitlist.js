@@ -72,7 +72,22 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
       }
     }
 
-    // Hero Waitlist Form Submit & Button Click -> Opens waitlist modal with email prefilled
+    function navigateToOrder(emailVal, opener) {
+      sound.playClick();
+      const trimmed = (emailVal || '').trim();
+      const target = trimmed ? `/order?email=${encodeURIComponent(trimmed)}` : '/order';
+      if (typeof window !== 'undefined' && window.location && (typeof window.location.assign === 'function' || (typeof window.location.href === 'string' && window.location.href !== ''))) {
+        if (typeof window.location.assign === 'function') {
+          window.location.assign(target);
+          return;
+        }
+        window.location.href = target;
+        return;
+      }
+      openModal(emailVal, opener);
+    }
+
+    // Hero Waitlist Form Submit & Button Click -> Navigates to /order with email prefilled
     const heroForm = document.getElementById('hero-waitlist-form');
     const heroSubmitBtn = document.getElementById('hero-submit-btn');
 
@@ -81,7 +96,7 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
         e.preventDefault();
         const hEmail = document.getElementById('hero-email-input');
         const emailVal = hEmail ? hEmail.value.trim() : '';
-        openModal(emailVal, e.submitter || hEmail || heroSubmitBtn);
+        navigateToOrder(emailVal, e.submitter || hEmail || heroSubmitBtn);
       });
     }
     if (heroSubmitBtn) {
@@ -89,12 +104,16 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
         e.preventDefault();
         const hEmail = document.getElementById('hero-email-input');
         const emailVal = hEmail ? hEmail.value.trim() : '';
-        openModal(emailVal, this);
+        navigateToOrder(emailVal, this);
       });
     }
 
     document.querySelectorAll('.open-waitlist-modal-btn').forEach(btn => {
-      btn.addEventListener('click', () => openModal(undefined, btn));
+      btn.addEventListener('click', () => {
+        const hEmail = document.getElementById('hero-email-input');
+        const emailVal = hEmail ? hEmail.value.trim() : '';
+        navigateToOrder(emailVal, btn);
+      });
     });
     if (modalCloseBtn) modalCloseBtn.addEventListener('click', closeModal);
     if (modalSuccessCloseBtn) modalSuccessCloseBtn.addEventListener('click', closeModal);
@@ -184,7 +203,7 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
       footerForm.addEventListener('submit', function(e) {
         e.preventDefault();
         const emailInput = document.getElementById('footer-email-input');
-        openModal(emailInput ? emailInput.value.trim() : '', e.submitter || emailInput);
+        navigateToOrder(emailInput ? emailInput.value.trim() : '', e.submitter || emailInput);
       });
     }
 

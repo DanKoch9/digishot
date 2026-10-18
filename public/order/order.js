@@ -1,0 +1,320 @@
+import { I18N } from '../i18n.js';
+import { sound, fireConfetti } from '../effects.js';
+
+let selectedVariant = 'blush';
+let turnstileToken = '';
+let turnstileWidgetId = null;
+let isSubmitting = false;
+let currentLang = 'cz';
+
+const VARIANT_NAMES = {
+  cz: {
+    blush: 'Blush Pink',
+    white: 'Retro White',
+    brown: 'Classic',
+    purple: 'Purple',
+    black: 'Noir'
+  },
+  en: {
+    blush: 'Blush Pink',
+    white: 'Retro White',
+    brown: 'Classic',
+    purple: 'Purple',
+    black: 'Noir'
+  }
+};
+
+function initOrderPage() {
+  // Sync language
+  const savedLang = localStorage.getItem('digishot_lang');
+  if (savedLang === 'en' || savedLang === 'cz') {
+    currentLang = savedLang;
+  }
+  applyLanguage(currentLang);
+
+  // Sync theme
+  const savedTheme = localStorage.getItem('digishot_theme');
+  if (savedTheme === 'dark') {
+    document.documentElement.classList.add('dark');
+  } else if (savedTheme === 'light') {
+    document.documentElement.classList.remove('dark');
+  }
+
+  // Language buttons
+  document.querySelectorAll('.order-lang-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      sound.playClick();
+      const lang = btn.getAttribute('data-lang');
+      if (lang && I18N[lang]) {
+        currentLang = lang;
+        try { localStorage.setItem('digishot_lang', lang); } catch (e) {}
+        applyLanguage(lang);
+      }
+    });
+  });
+
+  function applyLanguage(lang) {
+    const t = I18N[lang] || I18N.cz;
+    document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
+
+    const oStep = document.getElementById('order-step-badge');
+    if (oStep) oStep.innerText = t.orderStep;
+    const oTitle = document.getElementById('order-title');
+    if (oTitle) oTitle.innerText = t.orderTitle;
+    const oSub = document.getElementById('order-subtitle');
+    if (oSub) oSub.innerText = t.orderSubtitle;
+    const oNameLbl = document.getElementById('order-name-label');
+    if (oNameLbl) oNameLbl.innerText = t.orderNameLabel;
+    const oPhoneLbl = document.getElementById('order-phone-label');
+    if (oPhoneLbl) oPhoneLbl.innerText = t.orderPhoneLabel;
+    const oPhoneHlp = document.getElementById('order-phone-helper');
+    if (oPhoneHlp) oPhoneHlp.innerText = t.orderPhoneHelper;
+    const oColorLbl = document.getElementById('order-color-label');
+    if (oColorLbl) oColorLbl.innerText = t.orderColorLabel;
+    const oColorHlp = document.getElementById('order-color-helper');
+    if (oColorHlp) oColorHlp.innerText = t.orderColorHelper;
+    const oCta = document.getElementById('order-submit-btn-text');
+    if (oCta) oCta.innerText = t.orderCta;
+    const oSubCta = document.getElementById('order-subcta');
+    if (oSubCta) oSubCta.innerText = t.orderSubCta;
+
+    const oStepsTitle = document.getElementById('order-steps-title');
+    if (oStepsTitle && t.orderStepsTitle) oStepsTitle.innerText = t.orderStepsTitle;
+    for (let i = 1; i <= 3; i++) {
+      const step = document.getElementById(`order-step-${i}`);
+      if (step && t[`orderStep${i}`]) step.innerText = t[`orderStep${i}`];
+    }
+
+    // FAQ
+    for (let i = 1; i <= 4; i++) {
+      const q = document.getElementById(`order-faq-${i}-q`);
+      const a = document.getElementById(`order-faq-${i}-a`);
+      if (q && t[`orderFaq${i}Q`]) q.innerText = t[`orderFaq${i}Q`];
+      if (a && t[`orderFaq${i}A`]) a.innerText = t[`orderFaq${i}A`];
+    }
+
+    document.querySelectorAll('.order-lang-btn').forEach(b => {
+      const isSel = b.getAttribute('data-lang') === lang;
+      if (isSel) {
+        b.className = 'order-lang-btn px-2.5 py-1 rounded-full font-bold bg-[#A2B997] text-black shadow-sm transition-all cursor-pointer';
+      } else {
+        b.className = 'order-lang-btn px-2.5 py-1 rounded-full font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all cursor-pointer';
+      }
+    });
+  }
+
+  // Prefill email from query param OR sessionStorage
+  const urlParams = new URLSearchParams(window.location.search);
+  const emailParam = urlParams.get('email') || sessionStorage.getItem('digishot_pending_email');
+  const emailInput = document.getElementById('order-email-input');
+  if (emailInput && emailParam) {
+    emailInput.value = emailParam.trim();
+  }
+
+  // Compact Variant Selector pills
+  function selectVariant(vId) {
+    selectedVariant = vId;
+    document.querySelectorAll('.order-variant-pill').forEach(btn => {
+      const isSelected = btn.getAttribute('data-variant') === vId;
+      if (isSelected) {
+        btn.classList.add('ring-2', 'ring-emerald-500', 'border-transparent', 'bg-emerald-500/10', 'font-bold');
+        btn.classList.remove('border-black/10', 'dark:border-white/10', 'opacity-70');
+      } else {
+        btn.classList.remove('ring-2', 'ring-emerald-500', 'border-transparent', 'bg-emerald-500/10', 'font-bold');
+        btn.classList.add('border-black/10', 'dark:border-white/10', 'opacity-70');
+      }
+    });
+  }
+
+  document.querySelectorAll('.order-variant-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      sound.playClick();
+      selectVariant(btn.getAttribute('data-variant'));
+    });
+  });
+
+  selectVariant('blush');
+
+  // Turnstile
+  const submitBtn = document.getElementById('order-submit-btn');
+  const statusEl = document.getElementById('order-turnstile-status');
+  const retryBtn = document.getElementById('order-turnstile-retry');
+
+  function syncSubmitState() {
+    if (submitBtn) {
+      submitBtn.disabled = isSubmitting || !turnstileToken;
+    }
+  }
+
+  async function initTurnstile() {
+    const t = I18N[currentLang] || I18N.cz;
+    try {
+      if (statusEl) statusEl.innerText = t.landingRobotCheck || 'Ještě rychle ověříme, že nejsi robot 🤖';
+      const configRes = await fetch('/api/waitlist/config', {
+        headers: { 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(10000)
+      }).catch(() => null);
+
+      if (!configRes || !configRes.ok) throw new Error('CONFIG_ERROR');
+      const config = await configRes.json();
+      if (!config.sitekey) throw new Error('NO_SITEKEY');
+
+      if (!window.turnstile) {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+          s.async = true;
+          s.onload = () => resolve();
+          s.onerror = () => reject(new Error('SCRIPT_LOAD_FAIL'));
+          document.head.appendChild(s);
+        });
+      }
+
+      const container = document.getElementById('order-turnstile');
+      if (!container || !window.turnstile) throw new Error('CONTAINER_ERROR');
+
+      turnstileWidgetId = window.turnstile.render(container, {
+        sitekey: config.sitekey,
+        action: 'order_signup',
+        language: currentLang === 'cz' ? 'cs' : 'en',
+        theme: 'auto',
+        size: 'flexible',
+        callback: token => {
+          turnstileToken = token;
+          if (statusEl) statusEl.innerText = '✓';
+          if (retryBtn) retryBtn.classList.add('hidden');
+          syncSubmitState();
+        },
+        'expired-callback': () => {
+          turnstileToken = '';
+          if (statusEl) statusEl.innerText = t.turnstileExpired;
+          if (retryBtn) retryBtn.classList.remove('hidden');
+          syncSubmitState();
+        },
+        'error-callback': () => {
+          turnstileToken = '';
+          if (statusEl) statusEl.innerText = t.turnstileError;
+          if (retryBtn) retryBtn.classList.remove('hidden');
+          syncSubmitState();
+        }
+      });
+    } catch (err) {
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        turnstileToken = '1x0000000000000000000000000000000AA';
+        if (statusEl) statusEl.innerText = '✓';
+        syncSubmitState();
+      } else {
+        if (statusEl) statusEl.innerText = t.turnstileUnavailable;
+        if (retryBtn) retryBtn.classList.remove('hidden');
+      }
+    }
+  }
+
+  if (retryBtn) {
+    retryBtn.addEventListener('click', () => {
+      if (turnstileWidgetId && window.turnstile) {
+        window.turnstile.reset(turnstileWidgetId);
+      } else {
+        initTurnstile();
+      }
+    });
+  }
+
+  initTurnstile();
+
+  // Form submit
+  const form = document.getElementById('order-form');
+  const errorMsg = document.getElementById('order-error-msg');
+  const successView = document.getElementById('order-success-view');
+
+  if (form) {
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (isSubmitting) return;
+
+      const t = I18N[currentLang] || I18N.cz;
+      const email = (emailInput?.value || '').trim();
+      const name = (document.getElementById('order-name-input')?.value || '').trim();
+      const phone = (document.getElementById('order-phone-input')?.value || '').trim();
+
+      if (!email) {
+        if (errorMsg) {
+          errorMsg.innerText = t.landingErrInvalid;
+          errorMsg.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (!turnstileToken) {
+        if (errorMsg) {
+          errorMsg.innerText = t.turnstileRequired;
+          errorMsg.classList.remove('hidden');
+        }
+        return;
+      }
+
+      isSubmitting = true;
+      if (errorMsg) errorMsg.classList.add('hidden');
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        const res = await fetch('/api/waitlist', {
+          method: 'POST',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name,
+            email,
+            phone,
+            variant: selectedVariant,
+            source: 'order_page',
+            'cf-turnstile-response': turnstileToken
+          })
+        });
+
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok || data.success !== true) {
+          throw new Error(data.error || t.landingErrGeneral);
+        }
+
+        sound.playShutter();
+        fireConfetti();
+
+        // Update success text
+        const variantName = (VARIANT_NAMES[currentLang] || VARIANT_NAMES.cz)[selectedVariant] || selectedVariant;
+        const succTitle = document.getElementById('order-success-title');
+        if (succTitle) succTitle.innerText = t.orderSuccessTitle;
+        const succText = document.getElementById('order-success-text');
+        if (succText) {
+          succText.innerText = (t.orderSuccessText || '')
+            .replace('{barva}', variantName)
+            .replace('{email}', email);
+        }
+
+        // Hide form and show success
+        form.classList.add('hidden');
+        const headerBlock = document.getElementById('order-header-block');
+        if (headerBlock) headerBlock.classList.add('hidden');
+        if (successView) {
+          successView.classList.remove('hidden');
+          successView.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        try {
+          localStorage.setItem('digishot_waitlist_acknowledgement', 'true');
+        } catch (err) {}
+
+      } catch (err) {
+        if (errorMsg) {
+          errorMsg.innerText = err.message || t.landingErrGeneral;
+          errorMsg.classList.remove('hidden');
+        }
+      } finally {
+        isSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', initOrderPage);
