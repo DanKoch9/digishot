@@ -4,7 +4,7 @@ Rebuilt modern version of DigiShot, engineered from scratch to replace the bloat
 
 ## 🚀 Key Improvements Overview
 
-| Metric / Dimension | Legacy Original Slop | Rebuilt Modern Version (`gemini-output/`) | Improvement |
+| Metric / Dimension | Legacy Original Slop | Current Version | Improvement |
 | :--- | :--- | :--- | :--- |
 | **JavaScript Payload** | 363.7 KB monolithic React bundle | **11.2 KB** vanilla JS | **96.9% reduction** |
 | **CSS Payload** | Broken / missing external bundle | **13.4 KB** clean modern responsive CSS | Complete design system |
@@ -18,51 +18,70 @@ Rebuilt modern version of DigiShot, engineered from scratch to replace the bloat
 
 ---
 
-## 📁 Directory Structure
+## Directory structure
 
-```
+```text
 digishot/
-├── public/
-│   ├── index.html             # Single HTML document; loads app.js as a native ES module
-│   ├── assets/                # Camera/gallery artwork, generated variants, logos and fonts
-│   ├── _headers               # Cache rules for static asset responses
-│   ├── app.js                 # Startup, preferences, navigation and feature wiring
-│   ├── i18n.js                # Czech/English dictionaries and static text rendering
-│   ├── product.js             # Camera variants, synchronized selectors and pricing
-│   ├── images.js              # Generated image manifest and responsive image helper
-│   ├── dialogs.js             # Shared focus management, inert background and scroll lock
-│   ├── effects.js             # Audio, flash and confetti
-│   ├── waitlist.js            # Signup forms, POST request and response handling
-│   └── waitlist/
-│       ├── verification.js    # Lazy Turnstile loading, widget and single-use token
-│       └── vip.js             # Saved acknowledgements, signup counts and legacy VIP cards
+├── public/                       # Files served by Cloudflare
+│   ├── index.html                # Full homepage: /
+│   ├── landing/
+│   │   ├── index.html            # Short signup page: /landing/
+│   │   └── landing.js
+│   ├── order/
+│   │   ├── index.html            # Waitlist signup form: /order/ (no payment)
+│   │   └── order.js
+│   ├── privacy.html              # Privacy policy: /privacy
+│   ├── privacy.js
+│   ├── assets/                   # Served AVIF/WebP images and local fonts
+│   ├── favicon.png               # Generated from the original logo
+│   ├── styles.min.css            # Generated CSS; edit src/styles.css
+│   ├── styles.js                 # Activates the homepage's deferred stylesheet
+│   ├── _headers                  # Static security and cache headers
+│   ├── app.js                    # Homepage startup, preferences and navigation
+│   ├── analytics.js              # Production-only analytics
+│   ├── i18n.js                   # Czech/English text
+│   ├── product.js                # Camera colors, selectors and pricing
+│   ├── images.js                 # Generated image manifest and image helper
+│   ├── dialogs.js                # Shared focus management and scroll lock
+│   ├── effects.js                # Audio, flash and confetti
+│   ├── waitlist.js               # Homepage signup navigation and legacy modal
+│   └── waitlist/                 # Verification, saved acknowledgements and counts
 ├── src/
-│   ├── styles.css             # Tailwind source; builds public/styles.min.css
-│   └── server/
-│       ├── request-handler.ts # Framework-free backend routing
-│       ├── routes/waitlist.ts # GET/POST/OPTIONS waitlist handlers
-│       ├── env.ts             # Generated binding types plus internal email contract
-│       ├── confirmation-email.ts # Native EmailMessage/MIME adapter
-│       └── lib/               # D1 schema, security, confirmations, MIME and rate limiter
-├── schema.sql                 # Fresh D1 schema, counters, triggers and confirmation outbox
-├── wrangler.toml              # Workers, Static Assets, bindings, cron and environments
-├── worker.ts                  # Single deployment entrypoint: fetch, scheduled and Durable Object export
-├── migrations/
-│   ├── 0001_waitlist.sql      # Original waitlist schema
-│   └── 0002_waitlist_confirmations.sql # Counter and confirmation outbox migration
-├── tests/                     # Frontend, API, SQLite, native Worker and asset routing tests
-└── WAITLIST_CONFIRMATIONS.md   # Delivery gates, environments and outbox behavior
+│   ├── assets/                   # Original PNG artwork; never served directly
+│   │   ├── cameras/
+│   │   └── logos/
+│   ├── fonts.css                 # Local font declarations
+│   ├── styles.css                # Tailwind source
+│   └── server/                   # API routes, security, D1 and confirmation emails
+├── scripts/                      # Image generation and inline critical CSS build
+├── migrations/                   # Versioned D1 upgrades; keep historical migrations
+├── schema.sql                    # Complete schema for a fresh database
+├── tests/                        # Frontend, API, SQLite, Worker and routing checks
+├── worker.ts                     # Worker fetch/scheduled handlers and Durable Object
+├── wrangler.toml                 # Hosting, bindings and environment configuration
+└── wrangler.dev-migrations.toml   # Remote dev D1 migration target
 ```
 
-`npm run build:images` regenerates AVIF/WebP camera variants and gallery thumbnails,
-lossless WebP logos, the small PNG favicon, and their HTML/JavaScript references.
-Edit `scripts/optimize_images.py` to change candidate widths or encoding settings;
-the original PNG/JPG artwork remains the source. Gallery JPG originals are kept
-outside the public asset directory in `.workfiles/assets/gallery/shot1.JPG` through
-`shot4.JPG`. This directory is gitignored: keep a separate backup and restore these
-files locally before regenerating images in a fresh checkout. Only generated
-AVIF/WebP gallery images are served publicly. Lazy camera/gallery pictures use
-`sizes="auto, …"` with layout-based fallbacks, while lightbox photos load on demand.
+Each page has one HTML source. Homepage signup buttons and forms send visitors to
+`/order`; `/landing` provides a shorter email-first entry into the same flow.
+Only submitting `/order` registers the signup through `/api/waitlist`.
+Cloudflare's default [HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/)
+redirects `/landing` and `/order` to their directory URLs, preserving query parameters.
+No duplicate top-level `landing.html` or `order.html` files are needed.
+
+`npm run build` compiles `src/styles.css` to `public/styles.min.css` and updates
+inline critical styles in the homepage and privacy page. There is no separate
+`public/styles.css` source to maintain.
+
+`npm run build:images` reads camera/logo PNGs from `src/assets/` and regenerates
+AVIF/WebP camera variants, gallery thumbnails, WebP logos, the PNG favicon, and
+homepage image references. Install `scripts/requirements-images.txt` first.
+Gallery JPG originals remain private in the gitignored
+`.workfiles/assets/gallery/shot1.JPG` through `shot4.JPG`; restore those originals
+from a backup before rebuilding images in a fresh checkout. Generated assets are
+committed, so ordinary CSS builds do not need the image tooling or JPG originals.
+The different image sizes and AVIF/WebP formats are used by responsive images,
+browser fallbacks and the lightbox; they are intentional, not duplicate sources.
 
 ---
 

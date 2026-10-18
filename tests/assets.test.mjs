@@ -18,11 +18,15 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
     };
     mkdirSync(assets);
     for (const file of ['index.html', 'privacy.html', 'privacy.js', 'app.js', 'analytics.js', 'styles.js', '_headers']) copyFileSync(join(root, 'public', file), join(assets, file));
+    for (const page of ['landing', 'order']) {
+        mkdirSync(join(assets, page));
+        for (const file of ['index.html', `${page}.js`]) copyFileSync(join(root, 'public', page, file), join(assets, page, file));
+    }
     const font = readdirSync(join(root, 'public/assets/fonts')).find(file => file.endsWith('.woff2'));
     mkdirSync(join(assets, 'assets/fonts'), { recursive: true });
     copyFileSync(join(root, 'public/assets/fonts', font), join(assets, 'assets/fonts', font));
     mkdirSync(join(assets, 'assets/cameras'), { recursive: true });
-    copyFileSync(join(root, 'public/assets/cameras/camera-black.png'), join(assets, 'assets/cameras/camera-black.png'));
+    copyFileSync(join(root, 'public/assets/cameras/camera-black.webp'), join(assets, 'assets/cameras/camera-black.webp'));
     // Colliding files prove that Worker-first routing wins before HTML redirects.
     for (const path of ['api', 'api/waitlist', 'api/waitlist/config', 'api/health', 'api/unknown', 'health']) {
         write(`${path}/index.html`, '<h1>Must not serve this asset</h1>');
@@ -45,7 +49,11 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
             ['/app.js', /javascript/, null],
             ['/analytics.js', /javascript/, null],
             ['/styles.js', /javascript/, null],
-            ['/assets/cameras/camera-black.png', /^image\/png/, 'public, max-age=0, must-revalidate'],
+            ['/landing/', /^text\/html/, null, 'landing/index.html'],
+            ['/order/', /^text\/html/, null, 'order/index.html'],
+            ['/landing/landing.js', /javascript/, null],
+            ['/order/order.js', /javascript/, null],
+            ['/assets/cameras/camera-black.webp', /^image\/webp/, 'public, max-age=0, must-revalidate'],
             [`/assets/fonts/${font}`, /font\/woff2/, 'public, max-age=31536000, immutable'],
         ]) {
             const get = await server.fetch(path);
@@ -64,6 +72,21 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         const cached = await server.fetch('/app.js', { headers: { 'If-None-Match': first.headers.get('ETag') } });
         assert.equal(cached.status, 304);
         assert.equal(await cached.text(), '');
+    });
+
+    await t.test('signup page URLs redirect to their only HTML document and preserve email parameters', async () => {
+        for (const page of ['landing', 'order']) {
+            for (const path of [`/${page}`, `/${page}.html`, `/${page}/index.html`]) {
+                const response = await server.fetch(`${path}?email=tester%40example.com`, { redirect: 'manual' });
+                assert.ok([301, 302, 307, 308].includes(response.status), path);
+                const target = new URL(response.headers.get('Location'), 'https://trydigishot.com');
+                assert.equal(target.pathname, `/${page}/`, path);
+                assert.equal(target.searchParams.get('email'), 'tester@example.com');
+                const document = await server.fetch(`${target.pathname}${target.search}`);
+                assert.equal(document.status, 200);
+                assert.equal(await document.text(), readFileSync(join(assets, page, 'index.html'), 'utf8'));
+            }
+        }
     });
 
     await t.test('privacy links keep the requested language through the static HTML redirect', async () => {

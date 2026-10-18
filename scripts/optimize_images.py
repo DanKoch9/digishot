@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate responsive product/gallery images and update their static references.
 
-Install scripts/requirements-images.txt first. Original images are untouched;
+Install scripts/requirements-images.txt first. Original PNGs live in src/assets/;
 gallery JPG sources live in the private, gitignored .workfiles/assets/gallery/.
 Generated files are committed so ordinary CSS builds need no Python dependencies.
 """
@@ -18,6 +18,7 @@ from PIL import Image, ImageOps, features
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / 'public'
 OUTPUT = PUBLIC / 'assets'
+ORIGINALS = ROOT / 'src' / 'assets'
 GALLERY_ORIGINALS = ROOT / '.workfiles' / 'assets' / 'gallery'
 CAMERA_SIZES = (
     'auto, (min-width: 1124px) 440px, '
@@ -117,7 +118,7 @@ def update_img(tag, asset):
 def generate_logos():
     logos = {}
     for name in ['logo', 'logo-dark']:
-        with Image.open(PUBLIC / f'{name}.png') as source:
+        with Image.open(ORIGINALS / 'logos' / f'{name}.png') as source:
             image = ImageOps.exif_transpose(source).convert('RGBA')
         candidates = []
         for width in LOGO_WIDTHS:
@@ -209,7 +210,7 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     assets = {}
     for color in ['pink', 'white', 'brown', 'purple', 'black']:
-        with Image.open(PUBLIC / f'assets/cameras/camera-{color}.png') as source:
+        with Image.open(ORIGINALS / 'cameras' / f'camera-{color}.png') as source:
             image = ImageOps.exif_transpose(source).convert('RGBA')
         key = f'camera-{color}'
         assets[key] = variants(image, key, CAMERA_WIDTHS, CAMERA_SIZES, 85, 60, fallback_width=384)

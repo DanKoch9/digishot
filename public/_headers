@@ -6,12 +6,6 @@
   X-Frame-Options: DENY
 
 # Stable image filenames are cached with ETags and revalidated before reuse.
-/logo.png
-  Cache-Control: public, max-age=0, must-revalidate
-
-/logo-dark.png
-  Cache-Control: public, max-age=0, must-revalidate
-
 /favicon.png
   Cache-Control: public, max-age=0, must-revalidate
 
