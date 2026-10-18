@@ -70,11 +70,12 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const reply = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const success = () => reply(200, { success: true, message: 'If your email is registered, you will receive waitlist updates.' });
 
-async function browser({ lang = 'cz', scriptError = false, configError = false, countError = false, count = 0, stored = {} } = {}) {
+async function browser({ lang = 'cz', scriptError = false, configError = false, countError = false, count = 0, stored = {}, readyState = 'complete', idleSupported = true, autoRefreshCount = true } = {}) {
   const elements = new Map([
     'hero-waitlist-form', 'hero-email-input', 'hero-submit-btn', 'footer-newsletter-form', 'footer-email-input',
     'waitlist-modal', 'modal-waitlist-form', 'modal-success-view', 'modal-success-close-btn', 'modal-close-btn',
-    'modal-name-input', 'modal-email-input', 'modal-phone-input', 'modal-submit-btn', 'modal-submit-btn-text',
+    'modal-name-input', 'modal-email-input', 'modal-submit-btn', 'modal-submit-btn-text',
+    'footer-privacy', 'modal-privacy-prefix', 'modal-privacy-link', 'modal-privacy-suffix', 'modal-unsubscribe-note',
     'modal-error-msg', 'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-success-note',
     'modal-success-title', 'modal-success-subtitle', 'hero-success-card',
     'hero-vip-details', 'modal-vip-details', 'hero-signup-acknowledgement',
@@ -90,7 +91,15 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
   const scripts = [];
   const resets = [];
   const state = { widget: null, post: success, scriptError, configError, countError, count };
-  const window = {};
+  const backgroundTasks = [];
+  const window = Object.assign(new Element('window'), {
+    setTimeout: callback => backgroundTasks.push(callback)
+  });
+  if (idleSupported) window.requestIdleCallback = callback => backgroundTasks.push(callback);
+  const runBackgroundTasks = async () => {
+    for (const callback of backgroundTasks.splice(0)) callback();
+    await flush();
+  };
   const turnstile = {
     ready: () => {
       throw new Error('Remove async/defer from the Turnstile api.js script tag before using turnstile.ready().');
@@ -108,12 +117,13 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
     return button;
   });
   elements.get('gallery-card').dataset = { img: 'shot1-lightbox', title: 'Gallery shot' };
+  elements.get('modal-privacy-link').tabIndex = 0;
   const matches = new Map([
     ['.lang-option-btn', languageButtons], ['.btn-order-label', [elements.get('order-label')]],
     ['.open-waitlist-modal-btn', [elements.get('open-waitlist-modal-btn')]], ['.gallery-card', [elements.get('gallery-card')]]
   ]);
   const document = Object.assign(new Element('document'), {
-    readyState: 'complete',
+    readyState,
     documentElement: new Element('html'),
     body: new Element('body'),
     activeElement: null,
@@ -140,8 +150,8 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
   };
   attach(elements.get('hero-waitlist-form'), ['hero-email-input', 'hero-submit-btn']);
   attach(elements.get('modal-waitlist-form'), [
-    'modal-name-input', 'modal-email-input', 'modal-phone-input', 'modal-submit-btn',
-    'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-error-msg'
+    'modal-name-input', 'modal-email-input', 'modal-submit-btn',
+    'modal-turnstile', 'modal-turnstile-status', 'modal-turnstile-retry', 'modal-error-msg', 'modal-privacy-link'
   ]);
   attach(elements.get('modal-success-view'), ['modal-success-close-btn']);
   attach(elements.get('waitlist-modal'), ['modal-close-btn', 'modal-waitlist-form', 'modal-success-view']);
@@ -177,15 +187,15 @@ async function browser({ lang = 'cz', scriptError = false, configError = false, 
   const entry = loadModule(new URL('../public/app.js', import.meta.url));
   await entry.link((specifier, referencing) => loadModule(new URL(specifier, referencing.identifier)));
   await entry.evaluate();
+  if (autoRefreshCount) await runBackgroundTasks();
   elements.get('modal-name-input').value = 'Tester';
-  elements.get('modal-phone-input').value = '+420123456789';
   elements.get('hero-email-input').value = 'tester@example.com';
   const open = async () => {
     await elements.get('hero-waitlist-form').emit('submit');
     await flush();
   };
   return {
-    elements, storage, requests, scripts, resets, state, open, document, background, alreadyInert,
+    elements, storage, requests, scripts, resets, state, open, document, window, background, alreadyInert, runBackgroundTasks,
     setLanguage: language => elements.get(`lang-${language}-btn`).emit('click'),
     posts: () => requests.filter(request => request.options?.method === 'POST')
   };
@@ -425,6 +435,40 @@ test('a saved request acknowledgement reopens without claiming a VIP pass or loa
   assert.equal(app.scripts.length, 0);
 });
 
+test('count refresh waits for page load and idle time while cached counts render immediately', async () => {
+  const app = await browser({
+    lang: 'en', readyState: 'interactive', autoRefreshCount: false,
+    count: 74, stored: { digishot_total_signups: '42' }
+  });
+  assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, '33 spots remaining until drop');
+  await app.runBackgroundTasks();
+  assert.equal(app.requests.length, 0);
+  await app.window.emit('load');
+  assert.equal(app.requests.length, 0);
+  await app.runBackgroundTasks();
+  assert.equal(app.requests.length, 1);
+  assert.equal(app.requests[0].url, '/api/waitlist');
+  assert.equal(app.requests[0].options.priority, 'low');
+  assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, '1 spot remaining until drop');
+  assert.equal(app.storage.get('digishot_total_signups'), '74');
+});
+
+test('count refresh also runs after load without requestIdleCallback', async () => {
+  for (const readyState of ['interactive', 'complete']) {
+    const app = await browser({ readyState, idleSupported: false, autoRefreshCount: false, count: 10 });
+    assert.equal(app.requests.length, 0);
+    if (readyState === 'interactive') {
+      await app.runBackgroundTasks();
+      assert.equal(app.requests.length, 0);
+      await app.window.emit('load');
+    }
+    assert.equal(app.requests.length, 0);
+    await app.runBackgroundTasks();
+    assert.equal(app.requests.length, 1);
+    assert.match(app.elements.get('hero-remaining-drop-spots').innerText, /65/);
+  }
+});
+
 test('count failures restore the cached total and fresh counts replace the cache', async () => {
   const cached = await browser({ lang: 'en', countError: true, stored: { digishot_total_signups: '42' } });
   await flush();
@@ -484,6 +528,69 @@ test('language changes preserve and translate a successful request acknowledgeme
   assert.equal(app.posts().length, 1);
 });
 
+test('privacy links and signup notice follow the current language without losing form inputs', async () => {
+  const app = await browser();
+  await app.open();
+  const name = app.elements.get('modal-name-input');
+  const email = app.elements.get('modal-email-input');
+  name.value = 'Tester';
+  email.value = 'tester@example.com';
+  for (const lang of ['en', 'cz']) {
+    await app.setLanguage(lang);
+    for (const id of ['footer-privacy', 'modal-privacy-link']) {
+      assert.equal(app.elements.get(id).getAttribute('href'), `/privacy.html?lang=${lang}`);
+      assert.match(app.elements.get(id).innerText, lang === 'en' ? /Privacy Policy/ : /ochrany osobních údajů/);
+    }
+    assert.match(app.elements.get('modal-privacy-prefix').innerText, lang === 'en' ? /consent.*emails/ : /souhlasíš.*e-mailů/);
+    assert.match(app.elements.get('modal-privacy-suffix').innerText, lang === 'en' ? /withdraw/ : /odvolat/);
+    assert.equal(name.value, 'Tester');
+    assert.equal(email.value, 'tester@example.com');
+    assert.equal(app.elements.get('waitlist-modal').classList.contains('hidden'), false);
+  }
+  const markup = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(markup, /<a\b[^>]*href="\/privacy\.html\?lang=cz"[^>]*id="footer-privacy"/);
+  assert.match(markup, /<a\b[^>]*target="_blank"[^>]*rel="noopener"[^>]*id="modal-privacy-link"/);
+});
+
+test('privacy page uses the requested or saved language even when browser storage is unavailable', () => {
+  const script = readFileSync(new URL('../public/privacy.js', import.meta.url), 'utf8');
+  for (const [search, stored, blocked, expected] of [
+    ['?lang=en', 'cz', false, 'en'],
+    ['?lang=cz', 'en', false, 'cz'],
+    ['', 'en', false, 'en'],
+    ['?lang=unknown', 'unknown', false, 'cz'],
+    ['?lang=en', null, true, 'en'],
+  ]) {
+    const languages = ['cz', 'en'];
+    const articles = languages.map(language => Object.assign(new Element(`privacy-${language}`), { dataset: { policyLanguage: language } }));
+    const links = languages.map(language => Object.assign(new Element(language), { dataset: { policyLocale: language } }));
+    const backLink = new Element('privacy-back-link');
+    const document = {
+      documentElement: new Element('html'),
+      getElementById: () => backLink,
+      querySelectorAll: selector => selector === '[data-policy-language]' ? articles : links,
+    };
+    const storage = new Map([['digishot_lang', stored], ['digishot_theme', 'dark']]);
+    vm.runInNewContext(script, {
+      document, URLSearchParams,
+      window: { location: { search } },
+      localStorage: {
+        getItem(key) { if (blocked) throw new Error('Storage unavailable'); return storage.get(key); },
+        setItem(key, value) { if (blocked) throw new Error('Storage unavailable'); storage.set(key, value); },
+      },
+    });
+    assert.equal(document.documentElement.lang, expected === 'en' ? 'en' : 'cs');
+    assert.match(document.title, expected === 'en' ? /Privacy Policy/ : /Zásady ochrany/);
+    assert.match(backLink.textContent, expected === 'en' ? /Back to/ : /Zpět na/);
+    assert.deepEqual(articles.filter(article => !article.hidden).map(article => article.dataset.policyLanguage), [expected]);
+    assert.equal(links.find(link => link.dataset.policyLocale === expected).getAttribute('aria-current'), 'true');
+    if (!blocked) {
+      assert.equal(storage.get('digishot_lang'), expected);
+      assert.equal(document.documentElement.classList.contains('dark'), true);
+    }
+  }
+});
+
 test('both dialogs trap keyboard focus, restore the opener and restore background state', async () => {
   const app = await browser();
   const waitlist = app.elements.get('waitlist-modal');
@@ -494,7 +601,7 @@ test('both dialogs trap keyboard focus, restore the opener and restore backgroun
   assert.equal(app.background.inert, true);
   assert.equal(app.document.body.classList.contains('overflow-hidden'), true);
   const first = app.elements.get('modal-close-btn');
-  const last = app.elements.get('modal-phone-input');
+  const last = app.elements.get('modal-privacy-link');
   first.focus();
   assert.equal((await app.document.emit('keydown', { key: 'Tab', shiftKey: true })).defaultPrevented, true);
   assert.equal(app.document.activeElement, last);
@@ -556,22 +663,25 @@ test('fonts are local WOFF2 subsets with Czech support and versioned caching', (
 });
 
 test('inline critical styles stay in sync with source and full CSS has a no-script fallback', async () => {
-  const inline = html.match(/<style id="critical-styles">([\s\S]*?)<\/style>/)?.[1];
-  assert.ok(inline?.length > 0);
-  const regenerated = await generateCriticalCss({
-    html,
-    styles: readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'),
-    fonts: readFileSync(new URL('../src/fonts.css', import.meta.url), 'utf8'),
-  });
-  assert.equal(inline, regenerated);
-  assert.ok(inline.includes('.min-h-screen{'));
-  assert.ok(inline.includes('.overflow-hidden{overflow:hidden}'));
-  const withJavaScript = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
-  assert.doesNotMatch(withJavaScript, /<link\b[^>]*\brel="stylesheet"/);
-  assert.match(html, /<link id="deferred-styles" rel="preload" href="styles\.min\.css" as="style">/);
-  assert.match(html, /<script src="styles\.js" defer><\/script>/);
-  assert.doesNotMatch(html, /\son(?:load|click|error)\s*=/i);
-  assert.match(html, /<noscript><link rel="stylesheet" href="styles\.min\.css"><\/noscript>/);
+  for (const page of ['index.html', 'privacy.html']) {
+    const markup = readFileSync(new URL(`../public/${page}`, import.meta.url), 'utf8');
+    const inline = markup.match(/<style id="critical-styles">([\s\S]*?)<\/style>/)?.[1];
+    assert.ok(inline?.length > 0);
+    const regenerated = await generateCriticalCss({
+      html: markup,
+      styles: readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'),
+      fonts: readFileSync(new URL('../src/fonts.css', import.meta.url), 'utf8'),
+    });
+    assert.equal(inline, regenerated);
+    if (page === 'index.html') assert.ok(inline.includes('.min-h-screen{'));
+    assert.ok(inline.includes('.overflow-hidden{overflow:hidden}'));
+    const withJavaScript = markup.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+    assert.doesNotMatch(withJavaScript, /<link\b[^>]*\brel="stylesheet"/);
+    assert.match(markup, /<link id="deferred-styles" rel="preload" href="\/?styles\.min\.css" as="style">/);
+    assert.match(markup, /<script src="\/?styles\.js" defer><\/script>/);
+    assert.doesNotMatch(markup, /\son(?:load|click|error)\s*=/i);
+    assert.match(markup, /<noscript><link rel="stylesheet" href="\/?styles\.min\.css"><\/noscript>/);
+  }
 });
 
 test('every responsive candidate exists and preserves its original image basename', () => {

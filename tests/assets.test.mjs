@@ -17,7 +17,7 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         writeFileSync(file, content);
     };
     mkdirSync(assets);
-    for (const file of ['index.html', 'app.js', 'analytics.js', 'styles.js', '_headers']) copyFileSync(join(root, 'public', file), join(assets, file));
+    for (const file of ['index.html', 'privacy.html', 'privacy.js', 'app.js', 'analytics.js', 'styles.js', '_headers']) copyFileSync(join(root, 'public', file), join(assets, file));
     const font = readdirSync(join(root, 'public/assets/fonts')).find(file => file.endsWith('.woff2'));
     mkdirSync(join(assets, 'assets/fonts'), { recursive: true });
     copyFileSync(join(root, 'public/assets/fonts', font), join(assets, 'assets/fonts', font));
@@ -38,8 +38,10 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
     await server.listen();
 
     await t.test('GET and HEAD preserve file content, types, ETags and asset cache rules', async () => {
-        for (const [path, type, cache] of [
+        for (const [path, type, cache, filename] of [
             ['/', /^text\/html/, null],
+            ['/privacy', /^text\/html/, null, 'privacy.html'],
+            ['/privacy.js', /javascript/, null],
             ['/app.js', /javascript/, null],
             ['/analytics.js', /javascript/, null],
             ['/styles.js', /javascript/, null],
@@ -55,13 +57,26 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
             assert.equal(head.status, 200);
             assert.equal(await head.text(), '');
             for (const header of ['Content-Type', 'ETag', 'Cache-Control']) assert.equal(head.headers.get(header), get.headers.get(header));
-            const file = path === '/' ? 'index.html' : path.slice(1);
+            const file = filename || (path === '/' ? 'index.html' : path.slice(1));
             assert.deepEqual(Buffer.from(await get.arrayBuffer()), readFileSync(join(assets, file)));
         }
         const first = await server.fetch('/app.js');
         const cached = await server.fetch('/app.js', { headers: { 'If-None-Match': first.headers.get('ETag') } });
         assert.equal(cached.status, 304);
         assert.equal(await cached.text(), '');
+    });
+
+    await t.test('privacy links keep the requested language through the static HTML redirect', async () => {
+        for (const language of ['cz', 'en']) {
+            const response = await server.fetch(`/privacy.html?lang=${language}`, { redirect: 'manual' });
+            assert.ok([301, 302, 307, 308].includes(response.status));
+            const target = new URL(response.headers.get('Location'), 'https://trydigishot.com');
+            assert.equal(target.pathname, '/privacy');
+            assert.equal(target.searchParams.get('lang'), language);
+            const document = await server.fetch(`${target.pathname}${target.search}`);
+            assert.equal(document.status, 200);
+            assert.match(await document.text(), /id="privacy-en"/);
+        }
     });
 
     await t.test('static documents allow analytics and Turnstile while blocking inline scripts', async () => {

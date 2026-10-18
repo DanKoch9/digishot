@@ -9,7 +9,7 @@ const STORAGE_KEY_ACKNOWLEDGEMENT = 'digishot_waitlist_acknowledgement';
 
 export function createVip({ getLanguage }) {
   let requestAcknowledged = false;
-  let numberOfSignups = 0;
+  let numberOfSignups = getCachedCount();
   function getStoredItem(key) {
     try {
       return localStorage.getItem(key);
@@ -22,6 +22,11 @@ export function createVip({ getLanguage }) {
     try {
       localStorage.setItem(key, val);
     } catch (e) {}
+  }
+
+  function getCachedCount() {
+    const count = parseInt(getStoredItem(STORAGE_KEY_COUNT) || '0', 10);
+    return Number.isSafeInteger(count) && count >= 0 ? count : 0;
   }
 
   function getUserVipPass() {
@@ -138,7 +143,7 @@ export function createVip({ getLanguage }) {
 
   async function loadInitialCount() {
     try {
-      const res = await fetch('/api/waitlist');
+      const res = await fetch('/api/waitlist', { priority: 'low' });
       if (!res.ok) throw new Error('API_ERROR');
       const data = await res.json();
       const total = data.stats?.totalSignups;
@@ -146,10 +151,7 @@ export function createVip({ getLanguage }) {
       numberOfSignups = total;
       setStoredItem(STORAGE_KEY_COUNT, numberOfSignups.toString());
     } catch (e) {
-      const savedCount = parseInt(getStoredItem(STORAGE_KEY_COUNT) || '0', 10);
-      if (Number.isSafeInteger(savedCount) && savedCount >= 0) {
-        numberOfSignups = savedCount;
-      }
+      numberOfSignups = getCachedCount();
     }
 
     updateRemainingUI();
