@@ -146,8 +146,26 @@ function initOrderPage() {
     }
   }
 
+  function resetVerification() {
+    turnstileToken = '';
+    syncSubmitState();
+    if (statusEl) statusEl.innerText = I18N[currentLang].turnstileWaiting;
+    try {
+      if (turnstileWidgetId !== null && window.turnstile) {
+        window.turnstile.reset(turnstileWidgetId);
+        return;
+      }
+    } catch (err) {
+      turnstileWidgetId = null;
+    }
+    if (statusEl) statusEl.innerText = I18N[currentLang].turnstileUnavailable;
+    if (retryBtn) retryBtn.classList.remove('hidden');
+  }
+
   async function initTurnstile() {
     const t = I18N[currentLang] || I18N.cz;
+    turnstileToken = '';
+    syncSubmitState();
     try {
       if (statusEl) statusEl.innerText = t.landingRobotCheck || 'Ještě rychle ověříme, že nejsi robot 🤖';
       const configRes = await fetch('/api/waitlist/config', {
@@ -175,7 +193,7 @@ function initOrderPage() {
 
       turnstileWidgetId = window.turnstile.render(container, {
         sitekey: config.sitekey,
-        action: 'order_signup',
+        action: 'waitlist_signup',
         language: currentLang === 'cz' ? 'cs' : 'en',
         theme: 'auto',
         size: 'flexible',
@@ -199,21 +217,18 @@ function initOrderPage() {
         }
       });
     } catch (err) {
-      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-        turnstileToken = '1x0000000000000000000000000000000AA';
-        if (statusEl) statusEl.innerText = '✓';
-        syncSubmitState();
-      } else {
-        if (statusEl) statusEl.innerText = t.turnstileUnavailable;
-        if (retryBtn) retryBtn.classList.remove('hidden');
-      }
+      turnstileToken = '';
+      syncSubmitState();
+      if (statusEl) statusEl.innerText = t.turnstileUnavailable;
+      if (retryBtn) retryBtn.classList.remove('hidden');
     }
   }
 
   if (retryBtn) {
     retryBtn.addEventListener('click', () => {
-      if (turnstileWidgetId && window.turnstile) {
-        window.turnstile.reset(turnstileWidgetId);
+      if (isSubmitting) return;
+      if (turnstileWidgetId !== null && window.turnstile) {
+        resetVerification();
       } else {
         initTurnstile();
       }
@@ -305,13 +320,14 @@ function initOrderPage() {
         } catch (err) {}
 
       } catch (err) {
+        resetVerification();
         if (errorMsg) {
           errorMsg.innerText = err.message || t.landingErrGeneral;
           errorMsg.classList.remove('hidden');
         }
       } finally {
         isSubmitting = false;
-        if (submitBtn) submitBtn.disabled = false;
+        syncSubmitState();
       }
     });
   }

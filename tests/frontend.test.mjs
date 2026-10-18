@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { generateCriticalCss } from '../scripts/critical-css.mjs';
 import { IMAGE_ASSETS as manifest, setResponsiveImage } from '../public/images.js';
 import { VARIANTS } from '../public/product.js';
+import { I18N } from '../public/i18n.js';
 
 const controller = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 
@@ -69,6 +70,79 @@ class Element {
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const reply = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const success = () => reply(200, { success: true, message: 'If your email is registered, you will receive waitlist updates.' });
+
+async function orderBrowser({ configError = false, hostname = 'trydigishot.com' } = {}) {
+  const elements = new Map([
+    'order-form', 'order-email-input', 'order-submit-btn', 'order-error-msg',
+    'order-turnstile', 'order-turnstile-status', 'order-turnstile-retry'
+  ].map(id => [id, new Element(id)]));
+  elements.get('order-email-input').value = 'tester@example.com';
+  const state = { widget: null, resets: [], posts: [] };
+  const document = Object.assign(new Element('document'), {
+    documentElement: new Element('html'),
+    getElementById: id => elements.get(id) || null,
+    querySelectorAll: () => []
+  });
+  const context = vm.createContext({
+    document, I18N, URLSearchParams, AbortSignal,
+    sound: { playClick() {} },
+    localStorage: { getItem: () => null },
+    sessionStorage: { getItem: () => null },
+    window: {
+      location: { search: '', hostname },
+      turnstile: {
+        render: (_, options) => { state.widget = options; return 0; },
+        reset: id => state.resets.push(id)
+      }
+    },
+    fetch: async (url, options) => {
+      if (url === '/api/waitlist/config') return configError ? reply(503, {}) : reply(200, { sitekey: 'public-key' });
+      state.posts.push(JSON.parse(options.body));
+      return reply(400, { success: false, error: 'Verification expired' });
+    }
+  });
+  const source = readFileSync(new URL('../public/order/order.js', import.meta.url), 'utf8');
+  vm.runInContext(source.replace(/^import .*;$/gm, ''), context);
+  await document.emit('DOMContentLoaded');
+  await flush();
+  return { elements, state };
+}
+
+test('order signup uses the backend action and requires a fresh token after failure', async () => {
+  const { elements, state } = await orderBrowser();
+  const submit = elements.get('order-submit-btn');
+  assert.equal(state.widget.action, 'waitlist_signup');
+  assert.equal(submit.disabled, true);
+  state.widget.callback('first-token');
+  assert.equal(submit.disabled, false);
+  await elements.get('order-form').emit('submit');
+  assert.equal(state.posts[0]['cf-turnstile-response'], 'first-token');
+  assert.deepEqual(state.resets, [0]);
+  assert.equal(submit.disabled, true);
+  await elements.get('order-form').emit('submit');
+  assert.equal(state.posts.length, 1);
+  state.widget.callback('fresh-token');
+  assert.equal(submit.disabled, false);
+  await elements.get('order-form').emit('submit');
+  assert.equal(state.posts[1]['cf-turnstile-response'], 'fresh-token');
+});
+
+test('order manual retry clears the previous token even with widget ID zero', async () => {
+  const { elements, state } = await orderBrowser();
+  state.widget.callback('old-token');
+  await elements.get('order-turnstile-retry').emit('click');
+  assert.deepEqual(state.resets, [0]);
+  assert.equal(elements.get('order-submit-btn').disabled, true);
+  await elements.get('order-form').emit('submit');
+  assert.equal(state.posts.length, 0);
+});
+
+test('order config failure keeps local signup disabled instead of fabricating a token', async () => {
+  const { elements, state } = await orderBrowser({ configError: true, hostname: 'localhost' });
+  assert.equal(elements.get('order-submit-btn').disabled, true);
+  await elements.get('order-form').emit('submit');
+  assert.equal(state.posts.length, 0);
+});
 
 async function browser({ lang = 'cz', scriptError = false, configError = false, countError = false, count = 0, stored = {}, readyState = 'complete', idleSupported = true, autoRefreshCount = true } = {}) {
   const elements = new Map([
@@ -257,7 +331,7 @@ test('expired and replayed verification clears tokens; a fresh token permits a s
   assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
   assert.equal(app.storage.get('digishot_waitlist_acknowledgement'), 'true');
   assert.equal(app.storage.has('digishot_vip_pass'), false);
-  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered|We'll email your DROP20 code/);
+  assert.match(app.elements.get('modal-success-subtitle').innerText, /We\'ll let you know when the first drop is ready!/);
 });
 
 test('network failures refresh verification and simultaneous submission handlers produce one request', async () => {
@@ -316,7 +390,7 @@ test('successful submissions acknowledge the request without displaying or savin
     await flush();
     assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
     assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /Request received|already on|You're on the list/ : /Požadavek jsme přijali|Jsi na listu/);
-    assert.match(app.elements.get('modal-success-subtitle').innerText, lang === 'en' ? /If your email is registered|We'll email your DROP20 code/ : /Pokud je tvůj e-mail zaregistrovaný|Kód DROP20 a (?:nákupní odkaz|odkaz na nákup)/);
+    assert.match(app.elements.get('modal-success-subtitle').innerText, lang === 'en' ? /We\'ll let you know when the first drop is ready!/ : /Až bude první drop, dáme ti vědět!/);
     assert.equal(app.elements.get('hero-vip-details').classList.contains('hidden'), true);
     assert.equal(app.elements.get('modal-vip-details').classList.contains('hidden'), true);
     assert.equal(app.elements.get('hero-signup-acknowledgement').classList.contains('hidden'), false);
@@ -429,7 +503,7 @@ test('a saved request acknowledgement reopens without claiming a VIP pass or loa
   assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
   assert.equal(app.elements.get('modal-vip-details').classList.contains('hidden'), true);
   assert.equal(app.document.activeElement, app.elements.get('modal-success-close-btn'));
-  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered|We'll email your DROP20 code/);
+  assert.match(app.elements.get('modal-success-subtitle').innerText, /We\'ll let you know when the first drop is ready!/);
   assert.equal(app.requests.length, 1);
   assert.equal(app.requests[0].url, '/api/waitlist');
   assert.equal(app.scripts.length, 0);
@@ -515,7 +589,7 @@ test('language changes preserve and translate a successful request acknowledgeme
   assert.equal(app.document.documentElement.lang, 'en');
   assert.equal(app.storage.get('digishot_lang'), 'en');
   assert.match(app.elements.get('modal-success-title').innerText, /Request received|You're on the list/);
-  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered|We'll email your DROP20/);
+  assert.match(app.elements.get('modal-success-subtitle').innerText, /We\'ll let you know when the first drop is ready!/);
   assert.equal(app.elements.get('order-label').innerText, 'Request received ✓');
   assert.equal(app.elements.get('variant-reserve-btn-label').innerText, 'Request received ✓');
   assert.equal(app.elements.get('hero-success-remaining-spots').innerText, '75 spots remaining until drop');
