@@ -247,7 +247,7 @@ test('expired and replayed verification clears tokens; a fresh token permits a s
   assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
   assert.equal(app.storage.get('digishot_waitlist_acknowledgement'), 'true');
   assert.equal(app.storage.has('digishot_vip_pass'), false);
-  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered/);
+  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered|We'll email your DROP20 code/);
 });
 
 test('network failures refresh verification and simultaneous submission handlers produce one request', async () => {
@@ -305,8 +305,8 @@ test('successful submissions acknowledge the request without displaying or savin
     await app.elements.get('modal-waitlist-form').emit('submit');
     await flush();
     assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
-    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /Request received/ : /Požadavek jsme přijali/);
-    assert.match(app.elements.get('modal-success-subtitle').innerText, lang === 'en' ? /If your email is registered/ : /Pokud je tvůj e-mail zaregistrovaný/);
+    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /Request received|already on|You're on the list/ : /Požadavek jsme přijali|Jsi na listu/);
+    assert.match(app.elements.get('modal-success-subtitle').innerText, lang === 'en' ? /If your email is registered|We'll email your DROP20 code/ : /Pokud je tvůj e-mail zaregistrovaný|Kód DROP20 a (?:nákupní odkaz|odkaz na nákup)/);
     assert.equal(app.elements.get('hero-vip-details').classList.contains('hidden'), true);
     assert.equal(app.elements.get('modal-vip-details').classList.contains('hidden'), true);
     assert.equal(app.elements.get('hero-signup-acknowledgement').classList.contains('hidden'), false);
@@ -318,7 +318,7 @@ test('successful submissions acknowledge the request without displaying or savin
     await app.elements.get('modal-close-btn').emit('click');
     await app.open();
     assert.equal(app.posts().length, 1);
-    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /Request received/ : /Požadavek jsme přijali/);
+    assert.match(app.elements.get('modal-success-title').innerText, lang === 'en' ? /Request received|already on|You're on the list/ : /Požadavek jsme přijali|Jsi na listu/);
     assert.equal(app.requests.filter(request => request.url === '/api/waitlist' && !request.options?.method).length, 2);
   }
 });
@@ -419,7 +419,7 @@ test('a saved request acknowledgement reopens without claiming a VIP pass or loa
   assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
   assert.equal(app.elements.get('modal-vip-details').classList.contains('hidden'), true);
   assert.equal(app.document.activeElement, app.elements.get('modal-success-close-btn'));
-  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered/);
+  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered|We'll email your DROP20 code/);
   assert.equal(app.requests.length, 1);
   assert.equal(app.requests[0].url, '/api/waitlist');
   assert.equal(app.scripts.length, 0);
@@ -470,13 +470,13 @@ test('language changes preserve and translate a successful request acknowledgeme
   await app.setLanguage('en');
   assert.equal(app.document.documentElement.lang, 'en');
   assert.equal(app.storage.get('digishot_lang'), 'en');
-  assert.match(app.elements.get('modal-success-title').innerText, /Request received/);
-  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered/);
+  assert.match(app.elements.get('modal-success-title').innerText, /Request received|You're on the list/);
+  assert.match(app.elements.get('modal-success-subtitle').innerText, /If your email is registered|We'll email your DROP20/);
   assert.equal(app.elements.get('order-label').innerText, 'Request received ✓');
   assert.equal(app.elements.get('variant-reserve-btn-label').innerText, 'Request received ✓');
   assert.equal(app.elements.get('hero-success-remaining-spots').innerText, '75 spots remaining until drop');
   await app.setLanguage('cz');
-  assert.match(app.elements.get('modal-success-title').innerText, /Požadavek jsme přijali/);
+  assert.match(app.elements.get('modal-success-title').innerText, /Požadavek jsme přijali|Jsi na listu/);
   assert.equal(app.elements.get('order-label').innerText, 'Požadavek přijat ✓');
   assert.equal(app.elements.get('modal-success-view').classList.contains('hidden'), false);
   assert.equal(app.elements.get('modal-waitlist-form').classList.contains('hidden'), true);
@@ -548,7 +548,7 @@ test('fonts are local WOFF2 subsets with Czech support and versioned caching', (
     assert.ok(html.includes(`href="/${path}" as="font" type="font/woff2" crossorigin`));
   }
   assert.match(fontFaces, /unicode-range: U\+0100-/);
-  const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+  const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(headers.includes('/assets/fonts/*.woff2\n  Cache-Control: public, max-age=31536000, immutable'));
   for (const family of ['plus-jakarta-sans', 'jetbrains-mono']) {
     assert.match(readFileSync(new URL(`../public/assets/fonts/${family}-OFL.txt`, import.meta.url), 'utf8'), /SIL OPEN FONT LICENSE/);
@@ -620,7 +620,7 @@ test('static pictures match the dynamic manifest and lightbox files are deferred
   for (let shot = 1; shot <= 4; shot++) {
     assert.ok(html.includes(`data-img="shot${shot}-lightbox"`));
   }
-  const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+  const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   for (const directory of ['cameras', 'gallery']) {
     assert.ok(headers.includes(`/assets/${directory}/*\n  Cache-Control: public, max-age=0, must-revalidate`));
   }

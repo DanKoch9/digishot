@@ -1,108 +1,134 @@
-import { VARIANTS } from '../product.js';
-import { IMAGE_ASSETS, setResponsiveImage } from '../images.js';
-import { sound, triggerFlash, fireConfetti } from '../effects.js';
+import { I18N } from '../i18n.js';
+import { sound, fireConfetti } from '../effects.js';
 
 let selectedVariant = 'blush';
 let turnstileToken = '';
 let turnstileWidgetId = null;
 let isSubmitting = false;
+let currentLang = 'cz';
+
+const VARIANT_NAMES = {
+  cz: {
+    blush: 'Blush Pink',
+    white: 'Retro White',
+    brown: 'Classic',
+    purple: 'Purple',
+    black: 'Noir'
+  },
+  en: {
+    blush: 'Blush Pink',
+    white: 'Retro White',
+    brown: 'Classic',
+    purple: 'Purple',
+    black: 'Noir'
+  }
+};
 
 function initOrderPage() {
-  // 1. Sync theme from localStorage
+  // Sync language
+  const savedLang = localStorage.getItem('digishot_lang');
+  if (savedLang === 'en' || savedLang === 'cz') {
+    currentLang = savedLang;
+  }
+  applyLanguage(currentLang);
+
+  // Sync theme
   const savedTheme = localStorage.getItem('digishot_theme');
   if (savedTheme === 'dark') {
     document.documentElement.classList.add('dark');
   } else if (savedTheme === 'light') {
     document.documentElement.classList.remove('dark');
   }
-  syncThemeIcons();
 
-  const themeBtn = document.getElementById('order-theme-toggle');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
+  // Language buttons
+  document.querySelectorAll('.order-lang-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
       sound.playClick();
-      const isDark = document.documentElement.classList.toggle('dark');
-      localStorage.setItem('digishot_theme', isDark ? 'dark' : 'light');
-      syncThemeIcons();
+      const lang = btn.getAttribute('data-lang');
+      if (lang && I18N[lang]) {
+        currentLang = lang;
+        try { localStorage.setItem('digishot_lang', lang); } catch (e) {}
+        applyLanguage(lang);
+      }
+    });
+  });
+
+  function applyLanguage(lang) {
+    const t = I18N[lang] || I18N.cz;
+    document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
+
+    const oStep = document.getElementById('order-step-badge');
+    if (oStep) oStep.innerText = t.orderStep;
+    const oTitle = document.getElementById('order-title');
+    if (oTitle) oTitle.innerText = t.orderTitle;
+    const oSub = document.getElementById('order-subtitle');
+    if (oSub) oSub.innerText = t.orderSubtitle;
+    const oNameLbl = document.getElementById('order-name-label');
+    if (oNameLbl) oNameLbl.innerText = t.orderNameLabel;
+    const oPhoneLbl = document.getElementById('order-phone-label');
+    if (oPhoneLbl) oPhoneLbl.innerText = t.orderPhoneLabel;
+    const oPhoneHlp = document.getElementById('order-phone-helper');
+    if (oPhoneHlp) oPhoneHlp.innerText = t.orderPhoneHelper;
+    const oColorLbl = document.getElementById('order-color-label');
+    if (oColorLbl) oColorLbl.innerText = t.orderColorLabel;
+    const oColorHlp = document.getElementById('order-color-helper');
+    if (oColorHlp) oColorHlp.innerText = t.orderColorHelper;
+    const oCta = document.getElementById('order-submit-btn-text');
+    if (oCta) oCta.innerText = t.orderCta;
+    const oSubCta = document.getElementById('order-subcta');
+    if (oSubCta) oSubCta.innerText = t.orderSubCta;
+
+    // FAQ
+    for (let i = 1; i <= 4; i++) {
+      const q = document.getElementById(`order-faq-${i}-q`);
+      const a = document.getElementById(`order-faq-${i}-a`);
+      if (q && t[`orderFaq${i}Q`]) q.innerText = t[`orderFaq${i}Q`];
+      if (a && t[`orderFaq${i}A`]) a.innerText = t[`orderFaq${i}A`];
+    }
+
+    document.querySelectorAll('.order-lang-btn').forEach(b => {
+      const isSel = b.getAttribute('data-lang') === lang;
+      if (isSel) {
+        b.className = 'order-lang-btn px-2.5 py-1 rounded-full font-bold bg-[#A2B997] text-black shadow-sm transition-all cursor-pointer';
+      } else {
+        b.className = 'order-lang-btn px-2.5 py-1 rounded-full font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all cursor-pointer';
+      }
     });
   }
 
-  function syncThemeIcons() {
-    const isDark = document.documentElement.classList.contains('dark');
-    const moon = document.getElementById('theme-moon');
-    const sun = document.getElementById('theme-sun');
-    if (moon) moon.classList.toggle('hidden', !isDark);
-    if (sun) sun.classList.toggle('hidden', isDark);
-  }
-
-  // 2. Prefill email from URL search params
+  // Prefill email from query param OR sessionStorage
   const urlParams = new URLSearchParams(window.location.search);
-  const emailParam = urlParams.get('email');
+  const emailParam = urlParams.get('email') || sessionStorage.getItem('digishot_pending_email');
   const emailInput = document.getElementById('order-email-input');
   if (emailInput && emailParam) {
     emailInput.value = emailParam.trim();
   }
 
-  // 3. Variant selection
-  function updateSelectedVariant(variantId) {
-    if (!VARIANTS[variantId]) variantId = 'blush';
-    selectedVariant = variantId;
-    const variantData = VARIANTS[variantId];
-
-    // Update active state of selector buttons
-    document.querySelectorAll('.order-variant-btn').forEach(btn => {
-      const v = btn.getAttribute('data-variant');
-      if (v === variantId) {
+  // Compact Variant Selector pills
+  function selectVariant(vId) {
+    selectedVariant = vId;
+    document.querySelectorAll('.order-variant-pill').forEach(btn => {
+      const isSelected = btn.getAttribute('data-variant') === vId;
+      if (isSelected) {
         btn.classList.add('ring-2', 'ring-emerald-500', 'border-transparent', 'bg-emerald-500/10', 'font-bold');
-        btn.classList.remove('border-black/10', 'dark:border-white/10');
+        btn.classList.remove('border-black/10', 'dark:border-white/10', 'opacity-70');
       } else {
         btn.classList.remove('ring-2', 'ring-emerald-500', 'border-transparent', 'bg-emerald-500/10', 'font-bold');
-        btn.classList.add('border-black/10', 'dark:border-white/10');
+        btn.classList.add('border-black/10', 'dark:border-white/10', 'opacity-70');
       }
     });
-
-    // Update camera picture
-    const picture = document.getElementById('order-camera-picture');
-    if (picture) {
-      setResponsiveImage(picture, variantData.image, {
-        className: 'w-full h-full object-contain relative z-10 transition-transform duration-300 drop-shadow-[0_20px_35px_rgba(0,0,0,0.25)] dark:drop-shadow-[0_25px_45px_rgba(0,0,0,0.7)] group-hover:scale-105',
-        lazy: false,
-        alt: variantData.name
-      });
-    }
-
-    // Update text labels
-    const nameEl = document.getElementById('order-variant-name');
-    if (nameEl) nameEl.innerText = variantData.name;
-    const descEl = document.getElementById('order-variant-desc');
-    if (descEl) descEl.innerText = variantData.czDesc;
-    const badgeEl = document.getElementById('order-variant-badge');
-    if (badgeEl) badgeEl.innerText = variantData.badgeText;
-
-    // Update glow backdrop
-    const glowEl = document.getElementById('order-camera-glow');
-    if (glowEl) {
-      glowEl.className = `absolute inset-4 rounded-full blur-3xl opacity-60 animate-pulse-glow pointer-events-none transition-colors duration-500 ${variantData.glowClass}`;
-    }
   }
 
-  document.querySelectorAll('.order-variant-btn').forEach(btn => {
+  document.querySelectorAll('.order-variant-pill').forEach(btn => {
     btn.addEventListener('click', () => {
       sound.playClick();
-      updateSelectedVariant(btn.getAttribute('data-variant'));
+      selectVariant(btn.getAttribute('data-variant'));
     });
   });
 
-  // Default selection
-  updateSelectedVariant('blush');
+  selectVariant('blush');
 
-  // Flash test on camera click
-  const cameraContainer = document.getElementById('order-camera-interactive');
-  if (cameraContainer) {
-    cameraContainer.addEventListener('click', triggerFlash);
-  }
-
-  // 4. Cloudflare Turnstile setup
+  // Turnstile
   const submitBtn = document.getElementById('order-submit-btn');
   const statusEl = document.getElementById('order-turnstile-status');
   const retryBtn = document.getElementById('order-turnstile-retry');
@@ -114,8 +140,9 @@ function initOrderPage() {
   }
 
   async function initTurnstile() {
+    const t = I18N[currentLang] || I18N.cz;
     try {
-      if (statusEl) statusEl.innerText = 'Načítám bezpečnostní ověření…';
+      if (statusEl) statusEl.innerText = t.landingRobotCheck || 'Ještě rychle ověříme, že nejsi robot 🤖';
       const configRes = await fetch('/api/waitlist/config', {
         headers: { 'Accept': 'application/json' },
         signal: AbortSignal.timeout(10000)
@@ -125,7 +152,6 @@ function initOrderPage() {
       const config = await configRes.json();
       if (!config.sitekey) throw new Error('NO_SITEKEY');
 
-      // Load script if not loaded
       if (!window.turnstile) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
@@ -143,35 +169,36 @@ function initOrderPage() {
       turnstileWidgetId = window.turnstile.render(container, {
         sitekey: config.sitekey,
         action: 'order_signup',
-        language: 'cs',
+        language: currentLang === 'cz' ? 'cs' : 'en',
         theme: 'auto',
         size: 'flexible',
         callback: token => {
           turnstileToken = token;
-          if (statusEl) statusEl.innerText = 'Ověření proběhlo úspěšně ✓';
+          if (statusEl) statusEl.innerText = '✓';
           if (retryBtn) retryBtn.classList.add('hidden');
           syncSubmitState();
         },
         'expired-callback': () => {
           turnstileToken = '';
-          if (statusEl) statusEl.innerText = 'Platnost ověření vypršela. Zkuste to prosím znovu.';
+          if (statusEl) statusEl.innerText = t.turnstileExpired;
           if (retryBtn) retryBtn.classList.remove('hidden');
           syncSubmitState();
         },
         'error-callback': () => {
           turnstileToken = '';
-          if (statusEl) statusEl.innerText = 'Chyba bezpečnostního ověření.';
+          if (statusEl) statusEl.innerText = t.turnstileError;
           if (retryBtn) retryBtn.classList.remove('hidden');
           syncSubmitState();
         }
       });
     } catch (err) {
-      if (statusEl) statusEl.innerText = 'Bezpečnostní ověření se nepodařilo načíst.';
-      if (retryBtn) retryBtn.classList.remove('hidden');
-      // In local dev without strict Turnstile, fallback allow submit
       if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
         turnstileToken = '1x0000000000000000000000000000000AA';
+        if (statusEl) statusEl.innerText = '✓';
         syncSubmitState();
+      } else {
+        if (statusEl) statusEl.innerText = t.turnstileUnavailable;
+        if (retryBtn) retryBtn.classList.remove('hidden');
       }
     }
   }
@@ -188,23 +215,24 @@ function initOrderPage() {
 
   initTurnstile();
 
-  // 5. Form submission
-  const orderForm = document.getElementById('order-reservation-form');
+  // Form submit
+  const form = document.getElementById('order-form');
   const errorMsg = document.getElementById('order-error-msg');
   const successView = document.getElementById('order-success-view');
 
-  if (orderForm) {
-    orderForm.addEventListener('submit', async e => {
+  if (form) {
+    form.addEventListener('submit', async e => {
       e.preventDefault();
       if (isSubmitting) return;
 
+      const t = I18N[currentLang] || I18N.cz;
       const email = (emailInput?.value || '').trim();
       const name = (document.getElementById('order-name-input')?.value || '').trim();
       const phone = (document.getElementById('order-phone-input')?.value || '').trim();
 
       if (!email) {
         if (errorMsg) {
-          errorMsg.innerText = 'Vyplňte prosím platný e-mail.';
+          errorMsg.innerText = t.landingErrInvalid;
           errorMsg.classList.remove('hidden');
         }
         return;
@@ -212,7 +240,7 @@ function initOrderPage() {
 
       if (!turnstileToken) {
         if (errorMsg) {
-          errorMsg.innerText = 'Nejprve prosím dokončete bezpečnostní ověření níže.';
+          errorMsg.innerText = t.turnstileRequired;
           errorMsg.classList.remove('hidden');
         }
         return;
@@ -220,11 +248,7 @@ function initOrderPage() {
 
       isSubmitting = true;
       if (errorMsg) errorMsg.classList.add('hidden');
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        const btnText = document.getElementById('order-submit-btn-text');
-        if (btnText) btnText.innerText = 'Odesílám rezervaci…';
-      }
+      if (submitBtn) submitBtn.disabled = true;
 
       try {
         const res = await fetch('/api/waitlist', {
@@ -243,50 +267,44 @@ function initOrderPage() {
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok || data.success !== true) {
-          const msg = data.error || (res.status === 429
-            ? 'Příliš mnoho pokusů. Zkuste to prosím za minutu.'
-            : 'Chyba při odesílání rezervace. Zkuste to prosím znovu.');
-          throw new Error(msg);
+          throw new Error(data.error || t.landingErrGeneral);
         }
 
-        // Success!
         sound.playShutter();
         fireConfetti();
 
-        // Update success card details
-        const succVariant = document.getElementById('order-success-variant');
-        if (succVariant) succVariant.innerText = VARIANTS[selectedVariant]?.name || selectedVariant;
-        const succEmail = document.getElementById('order-success-email');
-        if (succEmail) succEmail.innerText = email;
+        // Update success text
+        const variantName = (VARIANT_NAMES[currentLang] || VARIANT_NAMES.cz)[selectedVariant] || selectedVariant;
+        const succTitle = document.getElementById('order-success-title');
+        if (succTitle) succTitle.innerText = t.orderSuccessTitle;
+        const succText = document.getElementById('order-success-text');
+        if (succText) {
+          succText.innerText = (t.orderSuccessText || '')
+            .replace('{barva}', variantName)
+            .replace('{email}', email);
+        }
 
         // Hide form and show success
-        orderForm.classList.add('hidden');
+        form.classList.add('hidden');
+        const headerBlock = document.getElementById('order-header-block');
+        if (headerBlock) headerBlock.classList.add('hidden');
         if (successView) {
           successView.classList.remove('hidden');
           successView.scrollIntoView({ behavior: 'smooth' });
         }
 
-        // Store acknowledgment
         try {
           localStorage.setItem('digishot_waitlist_acknowledgement', 'true');
-        } catch (e) {}
+        } catch (err) {}
 
       } catch (err) {
         if (errorMsg) {
-          errorMsg.innerText = err.message || 'Chyba při odesílání rezervace.';
+          errorMsg.innerText = err.message || t.landingErrGeneral;
           errorMsg.classList.remove('hidden');
-        }
-        if (turnstileWidgetId && window.turnstile) {
-          turnstileToken = '';
-          try { window.turnstile.reset(turnstileWidgetId); } catch (e) {}
         }
       } finally {
         isSubmitting = false;
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          const btnText = document.getElementById('order-submit-btn-text');
-          if (btnText) btnText.innerText = 'Dokončit rezervaci se slevou 20 % →';
-        }
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
   }
