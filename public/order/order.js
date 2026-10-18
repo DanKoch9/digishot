@@ -78,6 +78,13 @@ function initOrderPage() {
     const oSubCta = document.getElementById('order-subcta');
     if (oSubCta) oSubCta.innerText = t.orderSubCta;
 
+    const oStepsTitle = document.getElementById('order-steps-title');
+    if (oStepsTitle && t.orderStepsTitle) oStepsTitle.innerText = t.orderStepsTitle;
+    for (let i = 1; i <= 3; i++) {
+      const step = document.getElementById(`order-step-${i}`);
+      if (step && t[`orderStep${i}`]) step.innerText = t[`orderStep${i}`];
+    }
+
     // FAQ
     for (let i = 1; i <= 4; i++) {
       const q = document.getElementById(`order-faq-${i}-q`);
