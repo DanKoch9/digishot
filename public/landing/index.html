@@ -24,11 +24,12 @@
 
   <!-- Sticky Glassmorphism Top Bar (Centered Logo) -->
   <header class="sticky top-0 z-50 w-full bg-white/85 dark:bg-[#0B0B0C]/85 backdrop-blur-md border-b border-gray-100/80 dark:border-white/10 transition-all">
-    <div class="py-2.5 px-6 max-w-7xl mx-auto flex justify-center items-center overflow-visible">
+    <div class="landing-header-row py-2.5 px-6 max-w-7xl mx-auto flex justify-center items-center overflow-visible">
       <a href="/" class="flex items-center justify-center no-underline select-none flex-shrink-0 relative overflow-visible" aria-label="DigiShot Domů">
         <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:center;" src="/assets/logos/144/logo.webp" srcset="/assets/logos/144/logo.webp 144w, /assets/logos/288/logo.webp 288w, /assets/logos/432/logo.webp 432w" sizes="135px" width="669" height="373" decoding="async">
         <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:center;" src="/assets/logos/144/logo-dark.webp" srcset="/assets/logos/144/logo-dark.webp 144w, /assets/logos/288/logo-dark.webp 288w, /assets/logos/432/logo-dark.webp 432w" sizes="135px" width="669" height="373" decoding="async">
       </a>
+      <div id="site-preferences"></div>
     </div>
   </header>
 
@@ -69,19 +70,20 @@
       <!-- Form: E-mail + CTA -->
       <div class="max-w-md mx-auto pt-2">
         <form id="landing-form" action="/order" novalidate class="space-y-2.5">
+          <label id="landing-email-label" for="landing-email-input" class="block text-left text-xs font-bold font-mono">Tvůj e-mail:</label>
           <div class="flex flex-col sm:flex-row gap-2">
             <input 
               type="email" 
               id="landing-email-input" 
               required 
               placeholder="Tvůj e-mail" 
-              class="ds-input flex-1 rounded-2xl px-4 py-3.5 text-base font-medium shadow-md"
-              autofocus
+              autocomplete="email" aria-describedby="landing-error-msg"
+              class="ds-input flex-1 rounded-xl px-4 py-3 text-base font-medium shadow-md"
             >
             <button 
               type="submit" 
               id="landing-submit-btn" 
-              class="bg-emerald-500 hover:bg-emerald-400 text-black font-black px-6 py-3.5 rounded-2xl transition whitespace-nowrap cursor-pointer text-sm sm:text-base shadow-lg active:scale-95"
+              class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-6 py-3 rounded-xl transition whitespace-nowrap cursor-pointer text-sm sm:text-base shadow-lg active:scale-95"
             >
               <span id="landing-cta-text">Zabrat si místo ✦</span>
             </button>
@@ -104,7 +106,7 @@
 
       <!-- Mini kroky -->
       <div class="pt-2 max-w-md mx-auto">
-        <div class="p-3 sm:p-3.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/10 dark:border-white/10 flex items-center justify-between text-[11px] font-mono text-zinc-600 dark:text-zinc-300">
+        <div class="landing-steps p-3 sm:p-3.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/10 dark:border-white/10 flex items-center justify-between text-xs font-mono text-zinc-600 dark:text-zinc-300">
           <span id="landing-step-1" class="font-bold text-emerald-600 dark:text-emerald-400">Dnes: e-mail</span>
           <span class="text-zinc-400">→</span>
           <span id="landing-step-2">Před dropem: 2h náskok</span>
@@ -120,11 +122,6 @@
   <footer class="py-4 px-4 text-center text-xs font-mono text-zinc-500 dark:text-zinc-400">
     <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
       <span>© DigiShot 2026</span>
-      <!-- Discrete Language Switcher -->
-      <div class="flex items-center p-0.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-xs">
-        <button class="landing-lang-btn px-2.5 py-1 rounded-full font-bold bg-[#A2B997] text-black shadow-sm" data-lang="cz">CZ</button>
-        <button class="landing-lang-btn px-2.5 py-1 rounded-full font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white" data-lang="en">EN</button>
-      </div>
       <a href="https://instagram.com/trydigishot" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-900 dark:hover:text-white transition-colors">@trydigishot</a>
     </div>
   </footer>

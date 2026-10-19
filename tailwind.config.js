@@ -3,6 +3,8 @@ export default {
   content: {
     files: [
       './public/**/*.{html,js}',
+      './public/order/*.{html,js}',
+      './public/landing/*.{html,js}',
       './src/**/*.{html,js,css}',
       './*.{html,js}'
     ],

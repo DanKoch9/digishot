@@ -325,6 +325,15 @@ export function renderTranslations(lang) {
   if (!I18N[lang]) lang = 'cz';
   document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
   const t = I18N[lang];
+  document.title = lang === 'en' ? 'DigiShot | Retro camera without a screen' : 'DigiShot | Retro foťák bez displeje';
+  for (const id of ['hero-email-label', 'footer-email-label']) {
+    const label = document.getElementById(id);
+    if (label) label.innerText = t.orderEmailLabel;
+  }
+  for (const [id, text] of [['modal-name-label', t.orderNameLabel], ['modal-email-label', t.orderEmailLabel], ['modal-phone-label', t.orderPhoneLabel]]) {
+    const label = document.getElementById(id);
+    if (label) label.innerText = text;
+  }
 
   // Announcement & Header
   const ann = document.getElementById('announcement-text');
@@ -343,6 +352,7 @@ export function renderTranslations(lang) {
 
   document.querySelectorAll('.lang-option-btn').forEach(b => {
     const isSelected = b.getAttribute('data-lang') === lang;
+    b.setAttribute('aria-pressed', String(isSelected));
     const chk = b.querySelector('.check-icon');
     if (isSelected) {
       b.className = 'lang-option-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer bg-[#A2B997]/25 text-[#5A734F] dark:text-[#A2B997] font-bold border border-[#A2B997]/30';
@@ -355,6 +365,7 @@ export function renderTranslations(lang) {
 
   document.querySelectorAll('.mobile-lang-btn').forEach(b => {
     const isSelected = b.getAttribute('data-lang') === lang;
+    b.setAttribute('aria-pressed', String(isSelected));
     if (isSelected) {
       b.className = 'mobile-lang-btn py-2 px-2 rounded-xl text-xs flex items-center justify-center space-x-2 border cursor-pointer bg-[#A2B997]/25 border-[#7B9370] dark:border-[#A2B997] text-slate-900 dark:text-white font-bold';
     } else {

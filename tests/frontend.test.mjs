@@ -6,6 +6,7 @@ import { generateCriticalCss } from '../scripts/critical-css.mjs';
 import { IMAGE_ASSETS as manifest, setResponsiveImage } from '../public/images.js';
 import { VARIANTS } from '../public/product.js';
 import { I18N } from '../public/i18n.js';
+import { isValidEmail, showEmailError, priceText } from '../public/signup.js';
 
 const controller = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 
@@ -71,25 +72,34 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const reply = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const success = () => reply(200, { success: true, message: 'If your email is registered, you will receive waitlist updates.' });
 
-async function orderBrowser({ configError = false, hostname = 'trydigishot.com' } = {}) {
+async function orderBrowser({ configError = false, hostname = 'trydigishot.com', search = '', stored = {}, succeeds = false } = {}) {
   const elements = new Map([
     'order-form', 'order-email-input', 'order-submit-btn', 'order-error-msg',
-    'order-turnstile', 'order-turnstile-status', 'order-turnstile-retry'
+    'order-turnstile', 'order-turnstile-status', 'order-turnstile-retry', 'order-phone-input',
+    'order-submit-btn-text', 'order-success-view', 'order-success-title', 'order-success-text', 'order-header-block'
   ].map(id => [id, new Element(id)]));
   elements.get('order-email-input').value = 'tester@example.com';
   const state = { widget: null, resets: [], posts: [] };
+  const storage = new Map(Object.entries(stored));
   const document = Object.assign(new Element('document'), {
     documentElement: new Element('html'),
     getElementById: id => elements.get(id) || null,
     querySelectorAll: () => []
   });
+  for (const element of elements.values()) {
+    element.ownerDocument = document;
+    element.scrollIntoView = () => {};
+  }
   const context = vm.createContext({
-    document, I18N, URLSearchParams, AbortSignal,
-    sound: { playClick() {} },
-    localStorage: { getItem: () => null },
+    document, I18N, URLSearchParams, AbortSignal, isValidEmail, showEmailError, priceText,
+    getPreference: key => storage.get(key) || null,
+    hasAcknowledgement: () => storage.get('digishot_waitlist_acknowledgement') === 'true',
+    initPreferences: callbacks => { state.preferences = callbacks; },
+    sound: { playClick() {}, playShutter() {} }, fireConfetti() {},
+    localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) },
     sessionStorage: { getItem: () => null },
     window: {
-      location: { search: '', hostname },
+      location: { search, hostname },
       turnstile: {
         render: (_, options) => { state.widget = options; return 0; },
         reset: id => state.resets.push(id)
@@ -98,6 +108,7 @@ async function orderBrowser({ configError = false, hostname = 'trydigishot.com' 
     fetch: async (url, options) => {
       if (url === '/api/waitlist/config') return configError ? reply(503, {}) : reply(200, { sitekey: 'public-key' });
       state.posts.push(JSON.parse(options.body));
+      if (succeeds) return success();
       return reply(400, { success: false, error: 'Verification expired' });
     }
   });
@@ -105,8 +116,44 @@ async function orderBrowser({ configError = false, hostname = 'trydigishot.com' 
   vm.runInContext(source.replace(/^import .*;$/gm, ''), context);
   await document.emit('DOMContentLoaded');
   await flush();
-  return { elements, state };
+  return { elements, state, storage, document };
 }
+
+test('signup validation rejects malformed domains consistently and currency stays independent of language', () => {
+  for (const value of ['', 'not-an-email', 'person@.com', 'person@host', 'person@host..com', `${'a'.repeat(250)}@example.com`]) {
+    assert.equal(isValidEmail(value), false, value);
+  }
+  assert.equal(isValidEmail(' tester+drop@example.com '), true);
+  assert.equal(priceText(I18N.cz.orderDiscountBadge, 'EUR'), 'Sleva 20 % (60 €)');
+  assert.equal(priceText(I18N.en.orderDiscountBadge, 'CZK'), '20% OFF (1 490 Kč)');
+});
+
+test('order validates before posting, preserves color and phone, and translates success after signup', async () => {
+  const { elements, state, storage, document } = await orderBrowser({ search: '?variant=purple', succeeds: true });
+  state.widget.callback('token');
+  const email = elements.get('order-email-input');
+  email.value = 'person@.com';
+  await elements.get('order-form').emit('submit');
+  assert.equal(state.posts.length, 0);
+  assert.equal(document.activeElement, email);
+  assert.equal(email.getAttribute('aria-invalid'), 'true');
+  email.value = 'tester@example.com';
+  elements.get('order-phone-input').value = '+420 777 123 456';
+  await elements.get('order-form').emit('submit');
+  assert.equal(state.posts[0].variant, 'purple');
+  assert.equal(state.posts[0].phone, '+420 777 123 456');
+  assert.equal(storage.get('digishot_waitlist_acknowledgement'), 'true');
+  assert.equal(document.activeElement, elements.get('order-success-title'));
+  state.preferences.onLanguage('en');
+  assert.equal(elements.get('order-success-text').innerText, I18N.en.orderSuccessText.replace('{barva}', 'Purple').replace('{email}', 'tester@example.com'));
+});
+
+test('order restores an acknowledged request without opening signup or verification', async () => {
+  const { elements, state } = await orderBrowser({ stored: { digishot_waitlist_acknowledgement: 'true' } });
+  assert.equal(elements.get('order-form').classList.contains('hidden'), true);
+  assert.equal(elements.get('order-success-view').classList.contains('hidden'), false);
+  assert.equal(state.widget, null);
+});
 
 test('order signup uses the backend action and requires a fresh token after failure', async () => {
   const { elements, state } = await orderBrowser();

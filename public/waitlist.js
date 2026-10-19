@@ -2,6 +2,7 @@ import { I18N } from './i18n.js';
 import { sound, fireConfetti } from './effects.js';
 import { createVerification } from './waitlist/verification.js';
 import { createVip } from './waitlist/vip.js';
+import { isValidEmail, showEmailError } from './signup.js';
 
 export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant }) {
   const { showDialog, hideDialog } = dialogs;
@@ -73,9 +74,13 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
     }
 
     function navigateToOrder(emailVal, opener) {
+      if (vip.getPass()) {
+        openModal('', opener);
+        return;
+      }
       sound.playClick();
       const trimmed = (emailVal || '').trim();
-      const target = trimmed ? `/order?email=${encodeURIComponent(trimmed)}` : '/order';
+      const target = `/order?from=home&variant=${encodeURIComponent(getVariant())}${trimmed ? `&email=${encodeURIComponent(trimmed)}` : ''}`;
       if (typeof window !== 'undefined' && window.location && (typeof window.location.assign === 'function' || (typeof window.location.href === 'string' && window.location.href !== ''))) {
         if (typeof window.location.assign === 'function') {
           window.location.assign(target);
@@ -96,6 +101,10 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
         e.preventDefault();
         const hEmail = document.getElementById('hero-email-input');
         const emailVal = hEmail ? hEmail.value.trim() : '';
+        if (!isValidEmail(emailVal)) {
+          showEmailError(hEmail, I18N[getLanguage()].landingErrInvalid, document.getElementById('hero-error-msg'));
+          return;
+        }
         navigateToOrder(emailVal, e.submitter || hEmail || heroSubmitBtn);
       });
     }
@@ -104,6 +113,10 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
         e.preventDefault();
         const hEmail = document.getElementById('hero-email-input');
         const emailVal = hEmail ? hEmail.value.trim() : '';
+        if (!isValidEmail(emailVal)) {
+          showEmailError(hEmail, I18N[getLanguage()].landingErrInvalid, document.getElementById('hero-error-msg'));
+          return;
+        }
         navigateToOrder(emailVal, this);
       });
     }
@@ -111,7 +124,7 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
     document.querySelectorAll('.open-waitlist-modal-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const hEmail = document.getElementById('hero-email-input');
-        const emailVal = hEmail ? hEmail.value.trim() : '';
+        const emailVal = hEmail && isValidEmail(hEmail.value) ? hEmail.value.trim() : '';
         navigateToOrder(emailVal, btn);
       });
     });
@@ -139,6 +152,10 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
         const subText = document.getElementById('modal-submit-btn-text');
         const errorMsg = document.getElementById('modal-error-msg');
 
+        if (!isValidEmail(email)) {
+          showEmailError(document.getElementById('modal-email-input'), I18N[getLanguage()].landingErrInvalid, errorMsg);
+          return;
+        }
         if (errorMsg) errorMsg.classList.add('hidden');
         waitlistSubmitting = true;
         verification.render();
@@ -152,6 +169,7 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
             body: JSON.stringify({
               name: name,
               email: email,
+              phone: (document.getElementById('modal-phone-input')?.value || '').trim(),
               variant: getVariant(),
               source: 'modal',
               'cf-turnstile-response': verification.getToken()
@@ -203,6 +221,10 @@ export function createWaitlist({ dialogs, getLanguage, getVariant, renderVariant
       footerForm.addEventListener('submit', function(e) {
         e.preventDefault();
         const emailInput = document.getElementById('footer-email-input');
+        if (!isValidEmail(emailInput?.value)) {
+          showEmailError(emailInput, I18N[getLanguage()].landingErrInvalid, document.getElementById('footer-error-msg'));
+          return;
+        }
         navigateToOrder(emailInput ? emailInput.value.trim() : '', e.submitter || emailInput);
       });
     }

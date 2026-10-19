@@ -107,8 +107,23 @@ test('simultaneous same-email signups insert one signup/job and return identical
     const signup = one.sqlite.prepare('SELECT email, name, phone, vip_number FROM waitlist_signups').get();
     assert.equal(signup.email, 'same@example.com');
     assert.equal(signup.name, 'Honza');
-    assert.equal(signup.phone, null); // Legacy clients cannot store phone numbers.
+    assert.equal(signup.phone, '+420123456789');
     assert.equal(signup.vip_number, 1);
+});
+
+test('optional phones are bounded, stored and never overwrite an existing contact on duplicate signup', async t => {
+    const db = createDatabase();
+    t.after(() => db.close());
+    siteverify(t);
+    const env = environment(db.DB);
+    await handleWaitlistRequest(request({ phone: '  +420 777 123 456  ' }), env);
+    assert.equal(db.sqlite.prepare('SELECT phone FROM waitlist_signups').get().phone, '+420 777 123 456');
+    await handleWaitlistRequest(request({ phone: '+420 111 222 333' }), env);
+    assert.equal(db.sqlite.prepare('SELECT phone FROM waitlist_signups').get().phone, '+420 777 123 456');
+    await handleWaitlistRequest(request({ email: 'empty@example.com', phone: ' ' }), env);
+    assert.equal(db.sqlite.prepare('SELECT phone FROM waitlist_signups WHERE email = ?').get('empty@example.com').phone, null);
+    await handleWaitlistRequest(request({ email: 'bounded@example.com', phone: '1'.repeat(100) }), env);
+    assert.equal(db.sqlite.prepare('SELECT phone FROM waitlist_signups WHERE email = ?').get('bounded@example.com').phone.length, 40);
 });
 
 test('existing and new emails have identical POST responses without private details or membership totals', async t => {

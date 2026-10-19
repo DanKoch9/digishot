@@ -85,8 +85,9 @@ export function renderVariant(variantId, lang) {
   // 3. Update Hero Color Pills Active State
   document.querySelectorAll('.variant-pill-btn').forEach(btn => {
     const isMatch = btn.getAttribute('data-variant') === variantId;
+    btn.setAttribute('aria-pressed', String(isMatch));
     if (isMatch) {
-      btn.className = 'variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 border-transparent shadow-sm font-semibold scale-105 ring-2 ring-emerald-500/40';
+      btn.className = 'variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border-emerald-500 shadow-sm font-semibold scale-105 ring-2 ring-emerald-500/40';
     } else {
       btn.className = 'variant-pill-btn px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer border bg-white/80 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500';
     }
@@ -95,9 +96,10 @@ export function renderVariant(variantId, lang) {
   // 4. Update Variants Selector Grid Cards Active State
   document.querySelectorAll('.variant-select-card').forEach(card => {
     const isMatch = card.getAttribute('data-variant') === variantId;
+    card.setAttribute('aria-pressed', String(isMatch));
     const check = card.querySelector('.active-check');
     if (isMatch) {
-      card.className = 'variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-pink-500/15 dark:bg-pink-500/20 border-pink-500 dark:border-pink-400 shadow-sm dark:shadow-[0_0_15px_rgba(255,183,197,0.3)] ring-1 ring-pink-400';
+      card.className = 'variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-emerald-500/10 border-emerald-500 shadow-sm ring-1 ring-emerald-500';
       if (check) check.classList.remove('hidden');
     } else {
       card.className = 'variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/20 text-slate-600 dark:text-slate-400';
@@ -108,8 +110,9 @@ export function renderVariant(variantId, lang) {
   // 5. Update Modal Variant Buttons Active State
   document.querySelectorAll('.modal-variant-btn').forEach(btn => {
     const isMatch = btn.getAttribute('data-variant') === variantId;
+    btn.setAttribute('aria-pressed', String(isMatch));
     if (isMatch) {
-      btn.className = 'modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-pink-500/20 border-pink-500 dark:border-pink-400 text-slate-900 dark:text-white font-bold shadow-sm';
+      btn.className = 'modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-emerald-500/10 border-emerald-500 text-slate-900 dark:text-white font-bold shadow-sm';
     } else {
       btn.className = 'modal-variant-btn p-2.5 rounded-xl border text-xs text-left transition-all cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
     }
@@ -118,8 +121,9 @@ export function renderVariant(variantId, lang) {
   // 6. Update Mobile Sticky Bottom Dots Active State
   document.querySelectorAll('.mobile-bottom-dot').forEach(dot => {
     const isMatch = dot.getAttribute('data-variant') === variantId;
+    dot.setAttribute('aria-pressed', String(isMatch));
     if (isMatch) {
-      dot.className = 'mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-pink-500 dark:border-pink-400 scale-110 shadow-sm';
+      dot.className = 'mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-emerald-500 scale-110 shadow-sm';
     } else {
       dot.className = 'mobile-bottom-dot w-7 h-7 rounded-full border-2 transition-all cursor-pointer border-transparent opacity-60';
     }

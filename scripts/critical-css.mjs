@@ -42,7 +42,7 @@ export async function generateCriticalCss({ html, styles, fonts }) {
     }),
     autoprefixer(),
     compact,
-  ]).process(`${fonts}\n${styles}`, { from: undefined, map: false });
+  ]).process(`${fonts}\n${styles.replace(/@import ['"]\.\/fonts\.css['"];\s*/, '')}`, { from: undefined, map: false });
   if (/<\/style/i.test(result.css)) throw new Error('Critical CSS contains an HTML closing style tag');
   return result.css;
 }

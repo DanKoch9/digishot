@@ -4,6 +4,8 @@ import { setResponsiveImage } from './images.js';
 import { createDialogManager } from './dialogs.js';
 import { sound, triggerFlash } from './effects.js';
 import { createWaitlist } from './waitlist.js';
+import { initPreferences } from './preferences.js';
+import { priceText } from './signup.js';
 
 // App State
 let currentLang = 'cz';
@@ -46,6 +48,8 @@ function updateVariant(variantId) {
 
 function updatePricing() {
   renderPricing(currentCurrency);
+  const step = document.getElementById('hero-step-3');
+  if (step) step.innerText = priceText(I18N[currentLang].heroStep3, currentCurrency);
 }
 
 function updateLanguage(lang) {
@@ -54,6 +58,7 @@ function updateLanguage(lang) {
   renderTranslations(currentLang);
   renderVariant(selectedVariant, currentLang);
   waitlist.render();
+  updatePricing();
 }
 
 function init() {
@@ -267,6 +272,15 @@ function init() {
   }
 
   updateLanguage(currentLang);
+
+  initPreferences({ onLanguage: updateLanguage, onCurrency: syncCurrencyUI });
+  const mobileBar = document.getElementById('mobile-bottom-bar');
+  const hero = document.getElementById('hero-waitlist-form');
+  if (mobileBar && hero && typeof IntersectionObserver !== 'undefined') {
+    new IntersectionObserver(([entry]) => {
+      mobileBar.dataset.visible = String(!entry.isIntersecting && entry.boundingClientRect.bottom < 0);
+    }).observe(hero);
+  }
 
   waitlist.init();
 }

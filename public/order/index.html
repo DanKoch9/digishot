@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DigiShot | Krok 2: Dokončení rezervace</title>
+  <title>DigiShot | Registrace na waitlist</title>
   <meta name="description" content="Tvoje místo v Dropu #1 je skoro jisté. Zvol si barvu a získej 20% slevu.">
 
   <link rel="icon" type="image/png" href="/favicon.png">
@@ -25,7 +25,7 @@
 
   <!-- Sticky Glassmorphism Top Bar -->
   <header class="sticky top-0 z-50 w-full bg-white/85 dark:bg-[#0B0B0C]/85 backdrop-blur-md border-b border-gray-100/80 dark:border-white/10 transition-all">
-    <div class="py-2.5 px-6 max-w-7xl mx-auto grid grid-cols-[1fr_auto_1fr] items-center overflow-visible">
+    <div class="flow-header-row py-2.5 px-6 max-w-7xl mx-auto grid grid-cols-[1fr_auto_1fr] items-center overflow-visible">
       <a href="/" id="order-back-link" class="justify-self-start text-xs font-mono font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors">
         ← Zpět
       </a>
@@ -36,11 +36,8 @@
         <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:center;" src="/assets/logos/144/logo-dark.webp" srcset="/assets/logos/144/logo-dark.webp 144w, /assets/logos/288/logo-dark.webp 288w, /assets/logos/432/logo-dark.webp 432w" sizes="135px" width="669" height="373" decoding="async">
       </a>
 
-      <!-- Language Toggle -->
-      <div class="justify-self-end flex items-center p-0.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/15 text-xs font-mono">
-        <button class="order-lang-btn px-2.5 py-1 rounded-full font-bold bg-[#A2B997] text-black shadow-sm transition-all cursor-pointer" data-lang="cz">CZ</button>
-        <button class="order-lang-btn px-2.5 py-1 rounded-full font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all cursor-pointer" data-lang="en">EN</button>
-      </div>
+      <div id="site-preferences"></div>
+
     </div>
   </header>
 
@@ -51,7 +48,7 @@
       <!-- Header Block -->
       <div id="order-header-block" class="text-center space-y-3">
         <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
-          <span id="order-step-badge">Krok 2 ze 2</span>
+          <span id="order-step-badge">Drop #1 · Waitlist</span>
           <span>•</span>
           <span id="order-discount-badge">Sleva 20 % (1 490 Kč / 60 €)</span>
         </div>
@@ -80,7 +77,8 @@
               id="order-email-input" 
               required 
               placeholder="tvuj.email@gmail.com" 
-              class="ds-input w-full px-4 py-3 rounded-xl text-sm font-medium"
+              autocomplete="email" aria-describedby="order-error-msg"
+              class="ds-input w-full px-4 py-3 rounded-xl text-base font-medium"
             >
           </div>
 
@@ -93,7 +91,8 @@
               type="text" 
               id="order-name-input" 
               placeholder="např. Jan Novák" 
-              class="ds-input w-full px-4 py-3 rounded-xl text-sm font-medium"
+              autocomplete="name"
+              class="ds-input w-full px-4 py-3 rounded-xl text-base font-medium"
             >
           </div>
 
@@ -108,7 +107,8 @@
               type="tel" 
               id="order-phone-input" 
               placeholder="+420 777 123 456" 
-              class="ds-input w-full px-4 py-3 rounded-xl text-sm font-medium"
+              autocomplete="tel" maxlength="40"
+              class="ds-input w-full px-4 py-3 rounded-xl text-base font-medium"
             >
             <p id="order-phone-helper" class="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
               Kdyby se něco změnilo s dropem, ozveme se. Nic jiného.
@@ -117,7 +117,7 @@
 
           <!-- 4. Výběr barvy foťáku (kompaktní widget přímo pod telefonním číslem) -->
           <div class="pt-2 space-y-2 border-t border-black/5 dark:border-white/5">
-            <div class="flex items-center justify-between">
+            <div class="order-color-heading flex items-center justify-between">
               <span id="order-color-label" class="text-xs font-bold text-zinc-800 dark:text-zinc-200 font-mono">
                 Vyber si svůj vibe
               </span>
@@ -134,7 +134,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #FFB7C5;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Blush</div>
-                  <div id="order-variant-blush-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">pastel & glitter</div>
+                  <div id="order-variant-blush-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">pastel & glitter</div>
                 </div>
               </button>
 
@@ -143,7 +143,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #E2E8F0;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Retro White</div>
-                  <div id="order-variant-white-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">čistý Y2K</div>
+                  <div id="order-variant-white-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">čistý Y2K</div>
                 </div>
               </button>
 
@@ -152,7 +152,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #8D4F28;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Classic</div>
-                  <div id="order-variant-brown-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">vintage koňak</div>
+                  <div id="order-variant-brown-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">vintage koňak</div>
                 </div>
               </button>
 
@@ -161,7 +161,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #9333EA;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Purple</div>
-                  <div id="order-variant-purple-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">neonový rave</div>
+                  <div id="order-variant-purple-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">neonový rave</div>
                 </div>
               </button>
 
@@ -170,7 +170,7 @@
                 <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #27272A;"></span>
                 <div class="truncate">
                   <div class="text-zinc-900 dark:text-white leading-tight">Noir</div>
-                  <div id="order-variant-black-desc" class="text-[9px] text-zinc-500 dark:text-zinc-400 font-normal">matná noc</div>
+                  <div id="order-variant-black-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">matná noc</div>
                 </div>
               </button>
 
@@ -214,7 +214,7 @@
           </div>
 
           <div class="space-y-1">
-            <h2 id="order-success-title" class="text-2xl font-black text-zinc-950 dark:text-white">
+            <h2 id="order-success-title" tabindex="-1" class="text-2xl font-black text-zinc-950 dark:text-white">
               Jsi v Dropu #1! 🎉
             </h2>
             <p id="order-success-text" class="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-sm mx-auto">
