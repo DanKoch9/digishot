@@ -1,6 +1,38 @@
 import { handleWaitlistRequest } from './routes/waitlist.ts';
-import { checkNativeRateLimit, corsHeaders, getClientIp, isProduction } from './lib/security.ts';
+import {
+    checkDailyRateLimit, checkNativeRateLimit, corsHeaders, getClientIp, hasApprovedRequestHost, isProduction,
+    DAILY_LIMIT_ERROR, DailyLimitExceededError,
+} from './lib/security.ts';
 import type { ServerEnv } from './env.ts';
+
+const DOCUMENT_PATHS = new Set([
+    '/', '/index.html', '/privacy', '/privacy.html', '/privacy/',
+    '/landing', '/landing/', '/landing/index.html', '/order', '/order/', '/order/index.html',
+]);
+
+async function serveDocument(request: Request, env: ServerEnv): Promise<Response> {
+    // A fresh nonce must accompany a fresh document. Do not return a 304 that
+    // would pair an old injected script with a new CSP nonce in the browser.
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.delete('If-None-Match');
+    requestHeaders.delete('If-Modified-Since');
+    const response = await env.ASSETS.fetch(new Request(request, { headers: requestHeaders }));
+    if (response.status !== 200 || !response.headers.get('Content-Type')?.startsWith('text/html')) return response;
+
+    const headers = new Headers(response.headers);
+    const policy = headers.get('Content-Security-Policy');
+    if (!policy || !/(^|;)\s*script-src\s/.test(policy)) {
+        return new Response('Service temporarily unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+    headers.set('Content-Security-Policy', policy.replace(/(^|;)\s*script-src\s+/, `$1 script-src 'nonce-${nonce}' `));
+    headers.set('Cache-Control', 'no-store');
+    headers.delete('ETag');
+    headers.delete('Last-Modified');
+    // Cloudflare reads this origin response's nonce and attaches it to its
+    // JavaScript Detections bootstrap. Existing external scripts keep their CSP.
+    return new Response(response.body, { status: response.status, headers });
+}
 
 function jsonResponse(data: unknown, status: number, env: ServerEnv, request: Request): Response {
     return new Response(JSON.stringify(data), {
@@ -27,6 +59,9 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
 
     // Only the public widget key is exposed. Secrets never leave the Worker.
     if (path === '/api/waitlist/config' && method === 'GET') {
+        if (!hasApprovedRequestHost(request, env)) {
+            return jsonResponse({ success: false, error: 'Host is not allowed' }, 403, env, request);
+        }
         try {
             const allowed = await checkNativeRateLimit(env.WAITLIST_GET_LIMITER,
                 `get:${getClientIp(request, env)}`, env);
@@ -35,7 +70,13 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
                 response.headers.set('Retry-After', '60');
                 return response;
             }
-        } catch {
+            await checkDailyRateLimit('GET', env);
+        } catch (error) {
+            if (error instanceof DailyLimitExceededError) {
+                const response = jsonResponse(DAILY_LIMIT_ERROR, 503, env, request);
+                response.headers.set('Retry-After', String(error.retryAfter));
+                return response;
+            }
             return jsonResponse({ success: false, error: 'Verification is temporarily unavailable' }, 503, env, request);
         }
         if (!env.TURNSTILE_SITEKEY || (isProduction(env) && /^[123]x0+(?:AA|AB|BB|FF)$/.test(env.TURNSTILE_SITEKEY))) {
@@ -62,6 +103,10 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
         return jsonResponse({ success: false, error: `Route not found: ${path}` }, 404, env, request);
     }
 
-    // Cloudflare serves existing public/ files before invoking this handler.
+    if ((method === 'GET' || method === 'HEAD') && DOCUMENT_PATHS.has(url.pathname) && env.ASSETS) {
+        return serveDocument(request, env);
+    }
+
+    // Other existing files retain asset-first routing without a Worker hop.
     return new Response('Not Found', { status: 404 });
 }

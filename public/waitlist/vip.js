@@ -50,8 +50,7 @@ export function createVip({ getLanguage }) {
       if (x === 1) return '1 spot remaining until drop';
       return `${x} spots remaining until drop`;
     } else {
-      if (x === 0) return '0 lidí (kapacita dropu naplněna)';
-      return `zbývá ${x} lidí do dropu`;
+      return `Už nás je ${count}`;
     }
   }
 
@@ -60,7 +59,7 @@ export function createVip({ getLanguage }) {
     if (lang === 'en') {
       return `${x} spots left`;
     } else {
-      return `zbývá ${x} lidí`;
+      return `Už nás je ${count}`;
     }
   }
 

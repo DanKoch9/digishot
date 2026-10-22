@@ -41,7 +41,7 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
     t.after(() => server.close());
     await server.listen();
 
-    await t.test('GET and HEAD preserve file content, types, ETags and asset cache rules', async () => {
+    await t.test('GET and HEAD preserve content/types and asset caches; documents carry uncached fresh nonces', async () => {
         for (const [path, type, cache, filename] of [
             ['/', /^text\/html/, null],
             ['/privacy', /^text\/html/, null, 'privacy.html'],
@@ -59,7 +59,13 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
             const get = await server.fetch(path);
             assert.equal(get.status, 200, path);
             assert.match(get.headers.get('Content-Type'), type);
-            assert.ok(get.headers.get('ETag'), path);
+            if (get.headers.get('Content-Type').startsWith('text/html')) {
+                assert.equal(get.headers.get('ETag'), null);
+                assert.equal(get.headers.get('Cache-Control'), 'no-store');
+                assert.match(get.headers.get('Content-Security-Policy'), /'nonce-[A-Za-z0-9+/]{22}=='/);
+            } else {
+                assert.ok(get.headers.get('ETag'), path);
+            }
             if (cache) assert.equal(get.headers.get('Cache-Control'), cache);
             const head = await server.fetch(path, { method: 'HEAD' });
             assert.equal(head.status, 200);
@@ -72,6 +78,10 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         const cached = await server.fetch('/app.js', { headers: { 'If-None-Match': first.headers.get('ETag') } });
         assert.equal(cached.status, 304);
         assert.equal(await cached.text(), '');
+        const firstDocument = await server.fetch('/');
+        const nextDocument = await server.fetch('/', { headers: { 'If-None-Match': 'old-document', 'If-Modified-Since': new Date().toUTCString() } });
+        assert.equal(nextDocument.status, 200);
+        assert.notEqual(firstDocument.headers.get('Content-Security-Policy'), nextDocument.headers.get('Content-Security-Policy'));
     });
 
     await t.test('signup page URLs redirect to their only HTML document and preserve email parameters', async () => {

@@ -13,8 +13,8 @@ import { BOOTSTRAP_STATEMENTS } from '../lib/schema.ts';
 import { processSignupConfirmation } from '../lib/confirmations.ts';
 import type { ServerEnv } from '../env.ts';
 import {
-    checkNativeRateLimit, corsHeaders, getClientIp, hasApprovedOrigin,
-    SecurityUnavailableError, verifyTurnstile,
+    checkDailyRateLimit, checkNativeRateLimit, corsHeaders, getClientIp, hasApprovedOrigin, hasApprovedRequestHost,
+    DAILY_LIMIT_ERROR, DailyLimitExceededError, SecurityUnavailableError, verifyTurnstile,
 } from '../lib/security.ts';
 
 export interface WaitlistRequestBody {
@@ -328,7 +328,11 @@ export async function handleWaitlistGet(request: Request, env: ServerEnv, ctx?: 
     let allowed: boolean;
     try {
         allowed = await checkRateLimit(env.WAITLIST_GET_LIMITER, `get:${clientIp}`, 30, 60, env);
+        if (allowed) await checkDailyRateLimit('GET', env);
     } catch (error) {
+        if (error instanceof DailyLimitExceededError) {
+            return jsonResponse(DAILY_LIMIT_ERROR, 503, env, { 'Retry-After': String(error.retryAfter) });
+        }
         if (!(error instanceof SecurityUnavailableError)) throw error;
         return errorResponse('Security service unavailable. Please try again later.', 503, null, env);
     }
@@ -378,7 +382,11 @@ export async function handleWaitlistPost(request: Request, env: ServerEnv, ctx?:
     let allowed: boolean;
     try {
         allowed = await checkRateLimit(env.WAITLIST_POST_LIMITER, `post:${clientIp}`, 5, 60, env);
+        if (allowed) await checkDailyRateLimit('POST', env);
     } catch (error) {
+        if (error instanceof DailyLimitExceededError) {
+            return jsonResponse(DAILY_LIMIT_ERROR, 503, env, { 'Retry-After': String(error.retryAfter) });
+        }
         if (!(error instanceof SecurityUnavailableError)) throw error;
         return jsonResponse({ success: false, error: 'Ochrana formuláře je dočasně nedostupná. Form security is temporarily unavailable.', code: 'SECURITY_UNAVAILABLE' }, 503, env);
     }
@@ -493,7 +501,8 @@ export async function handleWaitlistPost(request: Request, env: ServerEnv, ctx?:
 export async function handleWaitlistRequest(request: Request, env: ServerEnv, ctx?: ExecutionContext): Promise<Response> {
     const method = request.method.toUpperCase();
     let response: Response;
-    if (method === 'OPTIONS') response = await handleWaitlistOptions(request, env);
+    if (!hasApprovedRequestHost(request, env)) response = errorResponse('Host is not allowed', 403, null, env);
+    else if (method === 'OPTIONS') response = await handleWaitlistOptions(request, env);
     else if (method === 'GET') response = await handleWaitlistGet(request, env, ctx);
     else if (method === 'POST') response = await handleWaitlistPost(request, env, ctx);
     else response = errorResponse(`Method ${method} Not Allowed`, 405, null, env);

@@ -37,6 +37,12 @@ export function hasApprovedOrigin(request: Request, env: SecurityEnv): boolean {
     return origin !== null && approvedOrigins(env).includes(origin);
 }
 
+export function hasApprovedRequestHost(request: Request, env: SecurityEnv): boolean {
+    // Zone bot protections do not cover workers.dev. Remote API requests must
+    // arrive on a configured site origin; local test listeners use random ports.
+    return env.ENVIRONMENT === 'local' || approvedOrigins(env).includes(new URL(request.url).origin);
+}
+
 export function corsHeaders(request: Request, env: SecurityEnv): Record<string, string> {
     const headers: Record<string, string> = {
         'Vary': 'Origin',
@@ -49,6 +55,40 @@ export function corsHeaders(request: Request, env: SecurityEnv): Record<string, 
 }
 
 export class SecurityUnavailableError extends Error {}
+
+export class DailyLimitExceededError extends Error {
+    readonly retryAfter: number;
+    constructor(retryAfter: number) {
+        super('DAILY_LIMIT_EXCEEDED');
+        this.retryAfter = retryAfter;
+    }
+}
+
+export const DAILY_LIMIT_ERROR = {
+    success: false,
+    code: 'DAILY_LIMIT_EXCEEDED',
+    error: 'Daily request limit reached. Please try again after midnight UTC.',
+} as const;
+
+export async function checkDailyRateLimit(method: 'GET' | 'POST', env: SecurityEnv): Promise<void> {
+    if (!env.WAITLIST_RATE_LIMITER) {
+        if (env.ENVIRONMENT === 'local') return;
+        throw new SecurityUnavailableError('DAILY_LIMIT_UNAVAILABLE');
+    }
+    let result: { success: boolean; retryAfter: number };
+    try {
+        // Stable names ensure all IPs, PoPs, hostnames and Worker instances in
+        // this environment share one budget per method, including at midnight.
+        result = await env.WAITLIST_RATE_LIMITER.getByName(`daily:v1:${method}`).limitDaily(method);
+        if (typeof result?.success !== 'boolean' || !Number.isSafeInteger(result.retryAfter)
+            || result.retryAfter < 1 || result.retryAfter > 86400) {
+            throw new Error('Invalid daily budget result');
+        }
+    } catch {
+        throw new SecurityUnavailableError('DAILY_LIMIT_UNAVAILABLE');
+    }
+    if (!result.success) throw new DailyLimitExceededError(result.retryAfter);
+}
 
 export async function checkNativeRateLimit(binding: RateLimit | undefined, key: string, env: SecurityEnv): Promise<boolean> {
     // Native counters are permissive; a Durable Object enforces the shared budget.

@@ -25,7 +25,10 @@ function request(body = {}, options = {}) {
 }
 
 const limiter = { limit: async () => ({ success: true }) };
-const sharedLimiter = { getByName: () => ({ limit: async () => ({ success: true }) }) };
+const sharedLimiter = { getByName: () => ({
+    limit: async () => ({ success: true }),
+    limitDaily: async () => ({ success: true, retryAfter: 3600 }),
+}) };
 const acknowledgement = {
     success: true,
     message: 'If your email is registered, you will receive waitlist updates.',
@@ -67,7 +70,7 @@ test('GET and config share an uncached budget; missing or broken remote counters
         WAITLIST_RATE_LIMITER: { getByName: key => { keys.push(key); return { limit: async max => { assert.equal(max, 30); return { success: false }; } }; } },
     });
     for (const path of ['/api/waitlist', '/api/waitlist/config']) {
-        const response = await handleRequest(request({}, { method: 'GET', url: 'https://dev.trydigishot.com' + path, headers: { 'cf-connecting-ip': '192.0.2.240' } }), env, {});
+        const response = await handleRequest(request({}, { method: 'GET', url: 'https://trydigishot.com' + path, headers: { 'cf-connecting-ip': '192.0.2.240' } }), env, {});
         assert.equal(response.status, 429);
         assert.equal(response.headers.get('Retry-After'), '60');
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
@@ -86,6 +89,88 @@ test('preview clients cannot rotate their budget with spoofed proxy headers', ()
     const req = new Request('https://dev.trydigishot.com/api/waitlist', { headers: { 'x-real-ip': 'attacker-chosen', 'x-forwarded-for': 'another-key' } });
     assert.equal(getClientIp(req, { ENVIRONMENT: 'preview' }), 'unknown');
     assert.equal(getClientIp(req, { ENVIRONMENT: 'production' }), 'unknown');
+});
+
+test('alternate Worker hosts cannot bypass zone bot protection or consume daily budgets', async t => {
+    const untouched = () => assert.fail('Unapproved API hosts must not call D1, rate limits or Siteverify');
+    t.mock.method(globalThis, 'fetch', untouched);
+    const env = environment({ prepare: untouched, batch: untouched }, {
+        WAITLIST_RATE_LIMITER: { getByName: untouched },
+        WAITLIST_GET_LIMITER: { limit: untouched }, WAITLIST_POST_LIMITER: { limit: untouched },
+    });
+    for (const host of ['digishot.example.workers.dev', 'trydigishot.com.evil.example', 'dev.trydigishot.com']) {
+        for (const [method, path] of [['GET', '/api/waitlist'], ['POST', '/api/waitlist'], ['GET', '/api/waitlist/config']]) {
+            const response = await handleRequest(request({}, { method, url: `https://${host}${path}` }), env);
+            assert.equal(response.status, 403);
+            assert.equal((await response.json()).error, 'Host is not allowed');
+        }
+    }
+    const preview = { ...env, ENVIRONMENT: 'preview', ALLOWED_ORIGINS: 'https://dev.trydigishot.com' };
+    assert.equal((await handleRequest(request({}, { method: 'GET', url: 'https://trydigishot.com/api/waitlist' }), preview)).status, 403);
+    assert.equal((await handleRequest(request({}, { method: 'GET', url: 'https://digishot.example.workers.dev/health' }), env)).status, 200);
+});
+
+test('exhausted daily budgets return 503 with Retry-After before D1 or Siteverify', async t => {
+    const DB = { prepare: () => assert.fail('Daily rejection must not read D1'), batch: () => assert.fail('Daily rejection must not bootstrap D1') };
+    t.mock.method(globalThis, 'fetch', () => assert.fail('Daily rejection must not call Siteverify'));
+    const calls = [];
+    const env = environment(DB, { WAITLIST_RATE_LIMITER: { getByName: key => ({
+        limit: async () => ({ success: true }),
+        limitDaily: async method => { calls.push([key, method]); return { success: false, retryAfter: 1234 }; },
+    }) } });
+    for (const [method, path] of [['GET', '/api/waitlist'], ['GET', '/api/waitlist/config'], ['POST', '/api/waitlist']]) {
+        const response = await handleRequest(request({}, { method, url: 'https://trydigishot.com' + path }), env);
+        assert.equal(response.status, 503);
+        assert.equal((await response.json()).code, 'DAILY_LIMIT_EXCEEDED');
+        assert.equal(response.headers.get('Retry-After'), '1234');
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://trydigishot.com');
+    }
+    assert.deepEqual(calls, [['daily:v1:GET', 'GET'], ['daily:v1:GET', 'GET'], ['daily:v1:POST', 'POST']]);
+    assert.equal((await handleRequest(request({}, { method: 'GET', url: 'https://trydigishot.com/health' }), env)).status, 200);
+    assert.equal(calls.length, 3, 'health is independent of the waitlist budget');
+});
+
+test('GET config and stats share a daily counter across hosts/IPs while POST has its own budget', async () => {
+    const DB = { prepare: () => assert.fail('Rejected requests must not query D1'), batch: () => assert.fail('Rejected requests must not bootstrap D1') };
+    const counters = new Map();
+    const env = environment(DB, { WAITLIST_RATE_LIMITER: { getByName: key => ({
+        limit: async () => ({ success: true }),
+        limitDaily: async () => {
+            const count = counters.get(key) || 0;
+            counters.set(key, count + 1);
+            return { success: count < 2, retryAfter: 60 };
+        },
+    }) } });
+    for (const host of ['trydigishot.com', 'www.trydigishot.com']) {
+        const response = await handleRequest(request({}, { method: 'GET', url: `https://${host}/api/waitlist/config` }), env);
+        assert.equal(response.status, 200);
+    }
+    const get = await handleRequest(request({}, { method: 'GET' }), env);
+    assert.equal(get.status, 503);
+    const post = await handleRequest(request({ 'cf-turnstile-response': '' }), env);
+    assert.equal(post.status, 400, 'independent POST budget admits the request to token validation');
+    assert.equal((await post.json()).code, 'TURNSTILE_REQUIRED');
+    assert.deepEqual([...counters], [['daily:v1:GET', 3], ['daily:v1:POST', 1]]);
+});
+
+test('unavailable or malformed daily counters fail closed in production and preview', async () => {
+    const DB = { prepare: () => assert.fail('Unavailable counter must not read D1'), batch: () => assert.fail('Unavailable counter must not bootstrap D1') };
+    for (const ENVIRONMENT of ['production', 'preview']) {
+        for (const limitDaily of [undefined, async () => { throw new Error('offline'); },
+            ...[{}, { success: true }, { success: 'true', retryAfter: 1 },
+                { success: true, retryAfter: 0 }, { success: false, retryAfter: 86401 },
+                { success: false, retryAfter: 1.5 }].map(value => async () => value)]) {
+            const env = environment(DB, { ENVIRONMENT, WAITLIST_RATE_LIMITER: {
+                getByName: () => ({ limit: async () => ({ success: true }), limitDaily }),
+            } });
+            for (const [method, path] of [['GET', '/api/waitlist'], ['GET', '/api/waitlist/config'], ['POST', '/api/waitlist']]) {
+                const response = await handleRequest(request({}, { method, url: 'https://trydigishot.com' + path }), env);
+                assert.equal(response.status, 503);
+                assert.equal(response.headers.get('Cache-Control'), 'no-store');
+            }
+        }
+    }
 });
 
 test('simultaneous same-email signups insert one signup/job and return identical acknowledgements', async t => {

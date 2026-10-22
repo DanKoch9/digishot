@@ -445,7 +445,7 @@ test('successful submissions acknowledge the request without displaying or savin
     assert.equal(app.storage.get('digishot_waitlist_acknowledgement'), 'true');
     assert.equal(app.storage.has('digishot_vip_pass'), false);
     assert.equal(app.storage.get('digishot_total_signups'), '10');
-    assert.match(app.elements.get('hero-remaining-drop-spots').innerText, /65/);
+    assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, lang === 'en' ? '65 spots remaining until drop' : 'Už nás je 10');
     await app.elements.get('modal-close-btn').emit('click');
     await app.open();
     assert.equal(app.posts().length, 1);
@@ -586,7 +586,7 @@ test('count refresh also runs after load without requestIdleCallback', async () 
     assert.equal(app.requests.length, 0);
     await app.runBackgroundTasks();
     assert.equal(app.requests.length, 1);
-    assert.match(app.elements.get('hero-remaining-drop-spots').innerText, /65/);
+    assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, 'Už nás je 10');
   }
 });
 
@@ -596,7 +596,8 @@ test('count failures restore the cached total and fresh counts replace the cache
   assert.equal(cached.elements.get('hero-remaining-drop-spots').innerText, '33 spots remaining until drop');
   assert.equal(cached.elements.get('mobile-remaining-spots').innerText, '33 spots left');
   await cached.setLanguage('cz');
-  assert.equal(cached.elements.get('modal-remaining-spots').innerText, 'zbývá 33 lidí do dropu');
+  assert.equal(cached.elements.get('modal-remaining-spots').innerText, 'Už nás je 42');
+  assert.equal(cached.elements.get('mobile-remaining-spots').innerText, 'Už nás je 42');
   assert.equal(cached.storage.get('digishot_total_signups'), '42');
 
   const fresh = await browser({ lang: 'en', count: 74, stored: { digishot_total_signups: '42' } });

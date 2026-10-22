@@ -62,3 +62,36 @@ test('unknown API paths return JSON while other missing paths return an ordinary
         assert.match(response.headers.get('Content-Type'), /^text\/plain/);
     }
 });
+
+test('document CSP nonces are fresh, preserve the policy, and cannot pair with cached HTML', async () => {
+    const assetRequests = [];
+    const policy = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; script-src-attr 'none'; frame-ancestors 'none'";
+    const assets = { async fetch(request) {
+        assetRequests.push(request);
+        return new Response('<!doctype html><p>Unchanged document</p>', { headers: {
+            'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy,
+            'ETag': 'old-document', 'Last-Modified': 'Mon, 19 Oct 2026 00:00:00 GMT', 'Cache-Control': 'public',
+        } });
+    } };
+    const request = () => new Request('http://localhost:8787/order/', { headers: {
+        'If-None-Match': 'old-document', 'If-Modified-Since': 'Mon, 19 Oct 2026 00:00:00 GMT',
+    } });
+    const one = await handleRequest(request(), { ...env, ASSETS: assets });
+    const two = await handleRequest(request(), { ...env, ASSETS: assets });
+    for (const response of [one, two]) {
+        assert.equal(response.status, 200);
+        assert.equal(await response.text(), '<!doctype html><p>Unchanged document</p>');
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        assert.equal(response.headers.get('ETag'), null);
+        assert.equal(response.headers.get('Last-Modified'), null);
+        const csp = response.headers.get('Content-Security-Policy');
+        assert.match(csp, /'nonce-[A-Za-z0-9+/]{22}=='/);
+        assert.equal(csp.replace(/script-src 'nonce-[^']+' /, 'script-src '), policy);
+        assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
+    }
+    assert.notEqual(one.headers.get('Content-Security-Policy'), two.headers.get('Content-Security-Policy'));
+    for (const request of assetRequests) {
+        assert.equal(request.headers.get('If-None-Match'), null);
+        assert.equal(request.headers.get('If-Modified-Since'), null);
+    }
+});
