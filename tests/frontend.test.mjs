@@ -445,7 +445,7 @@ test('successful submissions acknowledge the request without displaying or savin
     assert.equal(app.storage.get('digishot_waitlist_acknowledgement'), 'true');
     assert.equal(app.storage.has('digishot_vip_pass'), false);
     assert.equal(app.storage.get('digishot_total_signups'), '10');
-    assert.match(app.elements.get('hero-remaining-drop-spots').innerText, /65/);
+    assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, lang === 'en' ? '10 people already waiting' : 'Už nás je 10');
     await app.elements.get('modal-close-btn').emit('click');
     await app.open();
     assert.equal(app.posts().length, 1);
@@ -561,7 +561,7 @@ test('count refresh waits for page load and idle time while cached counts render
     lang: 'en', readyState: 'interactive', autoRefreshCount: false,
     count: 74, stored: { digishot_total_signups: '42' }
   });
-  assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, '33 spots remaining until drop');
+  assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, '42 people already waiting');
   await app.runBackgroundTasks();
   assert.equal(app.requests.length, 0);
   await app.window.emit('load');
@@ -570,7 +570,7 @@ test('count refresh waits for page load and idle time while cached counts render
   assert.equal(app.requests.length, 1);
   assert.equal(app.requests[0].url, '/api/waitlist');
   assert.equal(app.requests[0].options.priority, 'low');
-  assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, '1 spot remaining until drop');
+  assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, '74 people already waiting');
   assert.equal(app.storage.get('digishot_total_signups'), '74');
 });
 
@@ -586,22 +586,22 @@ test('count refresh also runs after load without requestIdleCallback', async () 
     assert.equal(app.requests.length, 0);
     await app.runBackgroundTasks();
     assert.equal(app.requests.length, 1);
-    assert.match(app.elements.get('hero-remaining-drop-spots').innerText, /65/);
+    assert.equal(app.elements.get('hero-remaining-drop-spots').innerText, 'Už nás je 10');
   }
 });
 
 test('count failures restore the cached total and fresh counts replace the cache', async () => {
   const cached = await browser({ lang: 'en', countError: true, stored: { digishot_total_signups: '42' } });
   await flush();
-  assert.equal(cached.elements.get('hero-remaining-drop-spots').innerText, '33 spots remaining until drop');
-  assert.equal(cached.elements.get('mobile-remaining-spots').innerText, '33 spots left');
+  assert.equal(cached.elements.get('hero-remaining-drop-spots').innerText, '42 people already waiting');
+  assert.equal(cached.elements.get('mobile-remaining-spots').innerText, '42 people already waiting');
   await cached.setLanguage('cz');
-  assert.equal(cached.elements.get('modal-remaining-spots').innerText, 'zbývá 33 lidí do dropu');
+  assert.equal(cached.elements.get('modal-remaining-spots').innerText, 'Už nás je 42');
   assert.equal(cached.storage.get('digishot_total_signups'), '42');
 
   const fresh = await browser({ lang: 'en', count: 74, stored: { digishot_total_signups: '42' } });
   await flush();
-  assert.equal(fresh.elements.get('hero-remaining-drop-spots').innerText, '1 spot remaining until drop');
+  assert.equal(fresh.elements.get('hero-remaining-drop-spots').innerText, '74 people already waiting');
   assert.equal(fresh.storage.get('digishot_total_signups'), '74');
 });
 
@@ -639,7 +639,7 @@ test('language changes preserve and translate a successful request acknowledgeme
   assert.match(app.elements.get('modal-success-subtitle').innerText, /We\'ll let you know when the first drop is ready!/);
   assert.equal(app.elements.get('order-label').innerText, 'Request received ✓');
   assert.equal(app.elements.get('variant-reserve-btn-label').innerText, 'Request received ✓');
-  assert.equal(app.elements.get('hero-success-remaining-spots').innerText, '75 spots remaining until drop');
+  assert.equal(app.elements.get('hero-success-remaining-spots').innerText, '0 people already waiting');
   await app.setLanguage('cz');
   assert.match(app.elements.get('modal-success-title').innerText, /Požadavek jsme přijali|Jsi na listu/);
   assert.equal(app.elements.get('order-label').innerText, 'Požadavek přijat ✓');
