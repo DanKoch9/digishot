@@ -242,10 +242,13 @@ video{max-width:100%;height:auto}[hidden]:where(:not([hidden="until-found"])){di
         <span id="hero-chip-4" class="text-xs px-3 py-1.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 font-mono text-zinc-700 dark:text-zinc-300">💾 Karta na ~500 fotek už v balení</span>
       </div>
 
-      <!-- Drop Countdown / Spots Remaining Badge -->
-      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 dark:bg-amber-400/10 border border-amber-500/30 dark:border-amber-400/30 text-xs font-mono font-bold text-amber-800 dark:text-amber-300 mb-6 shadow-sm">
-        <span class="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse"></span>
-        <span id="hero-remaining-drop-spots">zbývá 75 lidí do dropu</span>
+      <!-- Waitlist Count & First Drop Goal -->
+      <div class="mb-6">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 dark:bg-amber-400/10 border border-amber-500/30 dark:border-amber-400/30 text-xs font-mono font-bold text-amber-800 dark:text-amber-300 shadow-sm">
+          <span class="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse"></span>
+          <span id="hero-remaining-drop-spots">Už nás je 0</span>
+        </div>
+        <p id="hero-drop-goal" class="mt-2 text-xs font-mono text-zinc-500 dark:text-zinc-400">Na první drop potřebujeme 75 lidí.</p>
       </div>
 
       <!-- Waitlist Form Container -->
@@ -301,7 +304,7 @@ video{max-width:100%;height:auto}[hidden]:where(:not([hidden="until-found"])){di
             </div>
             <div class="flex items-center justify-between">
               <span class="text-zinc-600 dark:text-zinc-400" id="hero-success-status-label">Stav dropu:</span>
-              <span id="hero-success-remaining-spots" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">zbývá 75 lidí do dropu</span>
+              <span id="hero-success-remaining-spots" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">Už nás je 0</span>
             </div>
           </div>
 
@@ -785,7 +788,7 @@ video{max-width:100%;height:auto}[hidden]:where(:not([hidden="until-found"])){di
             </div>
             <div class="flex items-center justify-between text-xs">
               <span class="text-slate-600 dark:text-slate-400" id="modal-remaining-label">Stav dropu:</span>
-              <span id="modal-remaining-spots" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">zbývá 75 lidí do dropu</span>
+              <span id="modal-remaining-spots" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">Už nás je 0</span>
             </div>
             <div class="pt-2 flex items-center justify-between bg-white dark:bg-black/60 border border-zinc-200 dark:border-zinc-700 rounded-xl p-2.5 px-3">
               <span class="font-mono text-base font-bold tracking-widest text-emerald-600 dark:text-emerald-400">DROP20</span>
@@ -853,7 +856,7 @@ video{max-width:100%;height:auto}[hidden]:where(:not([hidden="until-found"])){di
       <div class="flex items-center space-x-3">
         <div class="text-right">
           <span class="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 font-bold block uppercase" id="mobile-remaining-label">LIMITOVANÁ SÉRIE</span>
-          <span class="text-[11px] font-bold font-mono text-pink-600 dark:text-pink-400" id="mobile-remaining-spots">zbývá 75 lidí</span>
+          <span class="text-[11px] font-bold font-mono text-pink-600 dark:text-pink-400" id="mobile-remaining-spots">Už nás je 0</span>
         </div>
         <button class="open-waitlist-modal-btn ds-primary px-4 py-2.5 rounded-xl text-black font-black text-xs font-sans shadow-md flex items-center space-x-1.5 active:scale-95 transition-transform cursor-pointer">
           <svg class="w-3.5 h-3.5 fill-black" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3.8 6l1.5-2h13.4l1.5 2z"/></svg>
