@@ -1,0 +1,45 @@
+[
+  {
+    "path": "zone",
+    "success": true,
+    "status": 200,
+    "result": {
+      "name": "trydigishot.com",
+      "plan": {
+        "id": "0feeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "name": "Free Website",
+        "price": 0,
+        "currency": "USD",
+        "frequency": "",
+        "is_subscribed": false,
+        "can_subscribe": false,
+        "legacy_id": "free",
+        "legacy_discount": false,
+        "externally_managed": false
+      },
+      "status": "active"
+    },
+    "errors": []
+  },
+  {
+    "path": "/bot_management",
+    "success": true,
+    "status": 200,
+    "result": {
+      "enable_js": true,
+      "fight_mode": false,
+      "ai_bots_protection": "disabled",
+      "content_bots_protection": "disabled",
+      "crawler_protection": "enabled",
+      "ai_training": "block",
+      "ai_search": "disabled",
+      "ai_user": "disabled",
+      "is_robots_txt_managed": false,
+      "bot_preference_sync_enabled": true,
+      "cf_robots_variant": "policy_only",
+      "ai_bots_migration_opt_out": false,
+      "using_latest_model": true
+    },
+    "errors": []
+  }
+]

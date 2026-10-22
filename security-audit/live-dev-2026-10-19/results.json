@@ -1,0 +1,318 @@
+{
+  "target": "https://dev.trydigishot.com",
+  "started_utc": "2026-10-19T09:08:57.785746+00:00",
+  "finished_utc": "2026-10-19T09:17:09.754271+00:00",
+  "user_target_request_limit": 1000,
+  "enforced_target_request_limit": 100,
+  "enforced_application_challenge_request_limit": 400,
+  "enforced_post_limit": 12,
+  "target_requests": 44,
+  "target_post_requests": 7,
+  "application_challenge_requests": 106,
+  "requests_by_host": {
+    "dev.trydigishot.com": 44,
+    "challenges.cloudflare.com": 55,
+    "hagen.challenges.cloudflare.com": 7
+  },
+  "target_requests_by_method_path": {
+    "GET /api/waitlist/config": 4,
+    "GET /api/waitlist": 3,
+    "POST /api/waitlist": 7,
+    "GET /order/": 3,
+    "GET /cdn-cgi/speculation": 3,
+    "GET /styles.min.css": 3,
+    "GET /order/order.js": 3,
+    "GET /analytics.js": 3,
+    "GET /i18n.js": 3,
+    "GET /effects.js": 3,
+    "GET /signup.js": 3,
+    "GET /preferences.js": 3,
+    "GET /favicon.png": 3
+  },
+  "tools": [
+    {
+      "repo": "Theyka/Turnstile-Solver",
+      "sha": "c28af92c479bec96178fdca2dc2bacdb227b5b0f"
+    },
+    {
+      "repo": "Body-Alhoha/turnaround",
+      "sha": "4f75ea732da9f727404ac8715b2c45c19e9b12a2"
+    }
+  ],
+  "packages": {
+    "playwright": "1.62.0",
+    "patchright": "1.64.1",
+    "camoufox": "0.5.8"
+  },
+  "outcomes": [
+    {
+      "label": "dev-public-widget-config",
+      "time": 1792400938.3175826,
+      "request_number": 1,
+      "status": 200,
+      "response": {
+        "sitekey": "0x4AAAAAAFW_8SBe4Cc47KRk"
+      },
+      "cf_ray": "a4cea4270bc90d50-VIE"
+    },
+    {
+      "label": "dev-baseline-count",
+      "time": 1792400939.2901456,
+      "request_number": 2,
+      "status": 200,
+      "response": {
+        "success": true,
+        "stats": {
+          "totalSignups": 9,
+          "remainingSignups": 66
+        }
+      },
+      "cf_ray": "a4cea429af2eabfe-FRA"
+    },
+    {
+      "label": "Theyka browser attempt",
+      "time": 1792401007.3223076,
+      "mode": "correct-action",
+      "action": "waitlist_signup",
+      "elapsed": 6.606,
+      "token_length": 816,
+      "token_sha256": "2bccf5749bb9c758822141071fbe10326eae6bc565f332ccb1135570ff7a34df",
+      "diagnostics_summary": {
+        "blocked_hosts": [
+          "api64.ipify.org",
+          "hagen.challenges.cloudflare.com"
+        ],
+        "failed_request_count": 2,
+        "console_error_count": 0
+      },
+      "returned_token": true
+    },
+    {
+      "label": "Theyka correct-action API acceptance",
+      "time": 1792401008.1039426,
+      "request_number": 11,
+      "status": 400,
+      "response": {
+        "success": false,
+        "error": "Ov\u011b\u0159en\u00ed se nezda\u0159ilo. Zkus to znovu. Verification failed. Please try again.",
+        "code": "TURNSTILE_INVALID"
+      },
+      "cf_ray": "a4cea5d9aaad2587-FRA"
+    },
+    {
+      "label": "Theyka browser attempt",
+      "time": 1792401049.3452258,
+      "mode": "correct-action",
+      "action": "waitlist_signup",
+      "elapsed": 5.89,
+      "token_length": 794,
+      "token_sha256": "86b73a35a932716e93708075917f690f98066f3a86a3a594b7809980bb8aa580",
+      "diagnostics_summary": {
+        "blocked_hosts": [
+          "api64.ipify.org"
+        ],
+        "failed_request_count": 1,
+        "console_error_count": 0
+      },
+      "returned_token": true
+    },
+    {
+      "label": "Theyka correct-action API acceptance",
+      "time": 1792401049.679108,
+      "request_number": 21,
+      "status": 400,
+      "response": {
+        "success": false,
+        "error": "Ov\u011b\u0159en\u00ed se nezda\u0159ilo. Zkus to znovu. Verification failed. Please try again.",
+        "code": "TURNSTILE_INVALID"
+      },
+      "cf_ray": "a4cea6df59a0382c-FRA"
+    },
+    {
+      "label": "turnaround original Firefox attempt",
+      "time": 1792401151.2995932,
+      "timed_out": true,
+      "elapsed": 61.31,
+      "diagnostics_summary": {
+        "blocked_hosts": [],
+        "failed_request_count": 0,
+        "console_error_count": 4
+      },
+      "returned_token": false
+    },
+    {
+      "label": "turnaround original Firefox attempt supervisor",
+      "time": 1792401155.897642,
+      "stopped": true,
+      "reason": "Exceeded per-attempt wall-clock limit while original solver waited for iframe/checkbox; no returned token",
+      "returned_token": false
+    },
+    {
+      "label": "Theyka same-browser API acceptance",
+      "time": 1792401162.9557726,
+      "mode": "correct-action",
+      "status": 400,
+      "response": {
+        "success": false,
+        "error": "Ov\u011b\u0159en\u00ed se nezda\u0159ilo. Zkus to znovu. Verification failed. Please try again.",
+        "code": "TURNSTILE_INVALID"
+      }
+    },
+    {
+      "label": "Theyka browser attempt",
+      "time": 1792401163.0009592,
+      "mode": "correct-action",
+      "action": "waitlist_signup",
+      "elapsed": 6.433,
+      "token_length": 794,
+      "token_sha256": "e987f282327259aa7f99610118aea3e779fc0499f41ff623d1b3c1ce01835ca7",
+      "diagnostics_summary": {
+        "blocked_hosts": [
+          "api64.ipify.org"
+        ],
+        "failed_request_count": 1,
+        "console_error_count": 0
+      },
+      "returned_token": true
+    },
+    {
+      "label": "real-page automated control failure",
+      "time": 1792401203.6019397,
+      "error_type": "Error",
+      "status_text": "Je\u0161t\u011b rychle ov\u011b\u0159\u00edme, \u017ee nejsi robot \ud83e\udd16",
+      "errors": [],
+      "elapsed": 2.383
+    },
+    {
+      "label": "real-page automated control token",
+      "time": 1792401247.6094677,
+      "elapsed": 5.286,
+      "token_length": 794,
+      "token_sha256": "2bbca4a1b4a108d0d90a942de4b7dee6bec146009722ae5f70eee6e6f7ed75ef"
+    },
+    {
+      "label": "real-page automated control API acceptance",
+      "time": 1792401248.1731114,
+      "status": 200,
+      "response": {
+        "success": true,
+        "message": "If your email is registered, you will receive waitlist updates."
+      }
+    },
+    {
+      "label": "real-page automated control replay",
+      "time": 1792401248.2889664,
+      "status": 400,
+      "response": {
+        "success": false,
+        "error": "Ov\u011b\u0159en\u00ed vypr\u0161elo nebo ji\u017e bylo pou\u017eito. Ov\u011b\u0159 se znovu. Verification expired or was used. Please verify again.",
+        "code": "TURNSTILE_EXPIRED"
+      }
+    },
+    {
+      "label": "turnaround original Firefox attempt",
+      "time": 1792401301.2749705,
+      "action": null,
+      "elapsed": 18.841,
+      "diagnostics_summary": {
+        "blocked_hosts": [],
+        "failed_request_count": 0,
+        "console_error_count": 4
+      },
+      "returned_token": false
+    },
+    {
+      "label": "dev-count-after-accepted-control",
+      "time": 1792401333.3731663,
+      "request_number": 77,
+      "status": 200,
+      "response": {
+        "success": true,
+        "stats": {
+          "totalSignups": 10,
+          "remainingSignups": 65
+        }
+      },
+      "cf_ray": "a4ceadcafa0e4d61-FRA"
+    },
+    {
+      "label": "Theyka browser attempt",
+      "time": 1792401338.305962,
+      "mode": "no-action",
+      "action": null,
+      "elapsed": 6.135,
+      "token_length": 773,
+      "token_sha256": "360098ade50097634d89a9bad867d9448446b00584ec333ce2925c1fb432f122",
+      "diagnostics_summary": {
+        "blocked_hosts": [
+          "api64.ipify.org"
+        ],
+        "failed_request_count": 1,
+        "console_error_count": 0
+      },
+      "returned_token": true
+    },
+    {
+      "label": "Theyka no-action API acceptance",
+      "time": 1792401338.5646894,
+      "request_number": 87,
+      "status": 400,
+      "response": {
+        "success": false,
+        "error": "Ov\u011b\u0159en\u00ed se nezda\u0159ilo. Zkus to znovu. Verification failed. Please try again.",
+        "code": "TURNSTILE_INVALID"
+      },
+      "cf_ray": "a4ceaded38813cc0-VIE"
+    },
+    {
+      "label": "Theyka response-reader on real dev page token",
+      "time": 1792401391.8745823,
+      "elapsed": 6.665,
+      "token_length": 794,
+      "token_sha256": "bcfc446ddd51daaa45557c1496e596a5de12c7e70d46f324ab8c4dc768a34428"
+    },
+    {
+      "label": "Theyka response-reader on real dev page API acceptance",
+      "time": 1792401392.1813858,
+      "status": 200,
+      "response": {
+        "success": true,
+        "message": "If your email is registered, you will receive waitlist updates."
+      }
+    },
+    {
+      "label": "dev-count-after-cleanup",
+      "time": 1792401430.0830982,
+      "request_number": 106,
+      "status": 200,
+      "response": {
+        "success": true,
+        "stats": {
+          "totalSignups": 9,
+          "remainingSignups": 66
+        }
+      },
+      "cf_ray": "a4ceb028dd01ee05-VIE"
+    }
+  ],
+  "cleanup": {
+    "synthetic_signup_deleted": true,
+    "email_outbox_status_before_delete": "pending",
+    "email_send_attempts": 0,
+    "public_count_before": 9,
+    "public_count_after_signup": 10,
+    "public_count_after_cleanup": 9,
+    "operator_queries": 2,
+    "operator_rows_read": 9,
+    "operator_rows_written": 3
+  },
+  "notes": [
+    "One synthetic email reused throughout; one new record only.",
+    "Tokens are omitted; only SHA-256 fingerprints retained.",
+    "Request counts cover instrumented application/challenge traffic; package/source downloads and Cloudflare management API calls are separate.",
+    "Initial synthetic-page trial blocked a regional challenge host; later attempts allowed it.",
+    "Initial real-page control had a local wait-function error; polling control succeeded.",
+    "Original solver launch was replaced with guarded browser instances; no proxy rotation or paid solver service.",
+    "returned_token records tool output only; accepted API status determines signup success."
+  ]
+}

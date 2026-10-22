@@ -114,12 +114,34 @@ routing and services; the backend uses no routing framework or Pages contexts.
 The runtime boundary adapts structured confirmation messages to native
 `EmailMessage` objects, and both handlers retain `ctx.waitUntil()` background work.
 
-Cloudflare serves existing `public/` files directly with asset-first routing.
-`/api`, `/api/*`, `/health` and `/health/` run the Worker first, including browser
-navigations and requests that match a static file. Unknown API paths return JSON
-404s; other missing paths return plain-text 404s. SPA fallback is disabled and
-there is no `ASSETS` binding. Static cache rules live in `public/_headers`; backend
-responses attach their own security, CORS and `Cache-Control: no-store` headers.
+Cloudflare serves scripts, styles and binary assets directly with asset-first
+routing. `/api`, `/api/*`, health endpoints and the known HTML page URLs run the
+Worker first. Documents are fetched through the `ASSETS` binding, receive a fresh
+128-bit CSP nonce for Cloudflare's JavaScript Detections bootstrap, and use
+`Cache-Control: no-store` without validators. Their content is unchanged. Other
+assets retain ETags and their existing cache rules. Unknown API paths return JSON
+404s; other missing paths return plain-text 404s. SPA fallback is disabled.
+Static policy/cache rules live in `public/_headers`; backend responses attach
+their own security, CORS and `Cache-Control: no-store` headers. Remote waitlist
+API URLs must match `ALLOWED_ORIGINS`, so alternate Worker hosts cannot bypass
+the custom domain's bot protection. Health endpoints remain available there.
+
+Waitlist requests have shared daily admission caps of **1,000 POSTs** and
+**10,000 GETs** per environment, resetting at **00:00 UTC**. Stats and public
+widget-config GETs share the GET cap across all client IPs and hostnames. After
+the existing per-IP minute checks, atomic Durable Object counters reserve each
+admitted request before parsing POST bodies, calling Siteverify, or accessing D1.
+Admitted malformed/duplicate submissions also consume the daily POST allowance.
+Exhaustion returns HTTP **503**, code `DAILY_LIMIT_EXCEEDED`, and `Retry-After`
+until midnight. Missing or broken remote counters fail closed with 503. Health,
+preflight, unsupported methods and static assets do not consume these budgets.
+Local development without a Durable Object binding skips the global check.
+The existing per-IP minute limits retain their 429 responses.
+
+Cloudflare's Free-plan Bot Fight Mode is enabled separately at the zone level;
+it covers the custom domains and is not configured by `wrangler.toml`.
+See [security hardening operations](security-audit/hardening/README.md) for the
+verified setting, plan limitations, tests and rollback instructions.
 
 ## Development and verification
 

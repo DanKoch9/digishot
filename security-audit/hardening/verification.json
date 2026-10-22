@@ -1,0 +1,120 @@
+{
+  "production_version": "656bc4a4-1960-47dd-83ba-256367fa58b7",
+  "preview_deployment": "64b5d474-a116-414a-899b-666e9b4df383",
+  "daily_limits": {
+    "POST": 1000,
+    "GET": 10000,
+    "reset": "00:00 UTC",
+    "exceeded_status": 503
+  },
+  "browser_production": {
+    "document_status": 200,
+    "title": "DigiShot | Registrace na waitlist",
+    "signup_form_present": true,
+    "config": {
+      "status": 200,
+      "content_type": "application/json; charset=utf-8"
+    },
+    "turnstile_response_available": true,
+    "cloudflare_script_paths": [
+      "/cdn-cgi/challenge-platform/scripts/precursor/main.js"
+    ],
+    "cookie_names": [
+      "__cf_ob",
+      "cf_clearance"
+    ],
+    "signup_posts": 0,
+    "detector_responses": [],
+    "csp_nonce_present": true,
+    "main_page_inline_csp_errors": [],
+    "provider_frame_csp_probe_count": 3
+  },
+  "http_checks": [
+    {
+      "host": "trydigishot.com",
+      "method": "GET",
+      "path": "/health",
+      "status": 200,
+      "cache_control": "no-store",
+      "has_nonce": false,
+      "response": {
+        "status": "ok",
+        "service": "digishot-waitlist-api",
+        "timestamp": "2026-10-19T09:54:42.524Z"
+      }
+    },
+    {
+      "host": "trydigishot.com",
+      "method": "GET",
+      "path": "/api/waitlist/config",
+      "status": 200,
+      "cache_control": "no-store",
+      "has_nonce": false,
+      "response": {
+        "sitekey": "0x4AAAAAAFW_3XQvVBM5dyW1"
+      }
+    },
+    {
+      "host": "trydigishot.com",
+      "method": "HEAD",
+      "path": "/order/",
+      "status": 200,
+      "cache_control": "no-store",
+      "has_nonce": true
+    },
+    {
+      "host": "trydigishot.com",
+      "method": "HEAD",
+      "path": "/order/",
+      "status": 200,
+      "cache_control": "no-store",
+      "has_nonce": true
+    },
+    {
+      "host": "digishot.dany-koch-9.workers.dev",
+      "method": "GET",
+      "path": "/api/waitlist/config",
+      "status": 403,
+      "cache_control": "no-store",
+      "has_nonce": false,
+      "response": {
+        "success": false,
+        "error": "Host is not allowed"
+      }
+    },
+    {
+      "host": "dev.trydigishot.com",
+      "method": "GET",
+      "path": "/api/waitlist/config",
+      "status": 200,
+      "cache_control": "no-store",
+      "has_nonce": false,
+      "response": {
+        "sitekey": "0x4AAAAAAFW_8SBe4Cc47KRk"
+      }
+    }
+  ],
+  "test_results": {
+    "unit": 83,
+    "runtime": 12,
+    "schema": 14,
+    "audit": 23,
+    "typecheck": "passed"
+  },
+  "cumulative_instrumented_requests_including_earlier_audit": {
+    "dev.trydigishot.com": 83,
+    "challenges.cloudflare.com": 75,
+    "hagen.challenges.cloudflare.com": 11,
+    "trydigishot.com": 18,
+    "digishot.dany-koch-9.workers.dev": 1
+  },
+  "cumulative_application_challenge_requests": 188,
+  "hardening_signup_posts": 0,
+  "bot_fight_mode_enabled": true,
+  "javascript_detections_enabled": true,
+  "notes": [
+    "Remote budgets were not exhausted; boundary/concurrency testing used local Workers.",
+    "Cumulative request counts include the earlier solver audit and intermediate browser smoke checks.",
+    "No production signup POST was sent by hardening validation."
+  ]
+}
