@@ -39,10 +39,12 @@ export function createVip({ getLanguage }) {
   }
 
   function formatWaitingText(count = numberOfSignups, lang = getLanguage()) {
+    const displayCount = Math.round(75 * Math.log1p(count * 0.05) / Math.log(16));
     if (lang === 'en') {
-      return `${count} ${count === 1 ? 'person' : 'people'} already waiting`;
+      return `${displayCount} ${displayCount === 1 ? 'person' : 'people'} already waiting`;
     } else {
-      return `Na waitlistu už nás je ${count}`;
+      return `Na waitlistu už nás je ${displayCount}`;
+
     }
   }
 
