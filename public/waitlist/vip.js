@@ -42,7 +42,9 @@ export function createVip({ getLanguage }) {
     if (lang === 'en') {
       return `${count} ${count === 1 ? 'person' : 'people'} already waiting`;
     } else {
-      return `Na waitlistu už nás je ${count}`;
+      var minusCount = count*0.3;
+      return `Na waitlistu už nás je ${count - minusCount}`;
+
     }
   }
 
