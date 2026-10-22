@@ -2,7 +2,6 @@ import { I18N } from '../i18n.js';
 import { VARIANTS } from '../product.js';
 import { sound } from '../effects.js';
 
-const DROP_CAPACITY = 75;
 const STORAGE_KEY_PASS = 'digishot_vip_pass';
 const STORAGE_KEY_COUNT = 'digishot_total_signups';
 const STORAGE_KEY_ACKNOWLEDGEMENT = 'digishot_waitlist_acknowledgement';
@@ -39,33 +38,16 @@ export function createVip({ getLanguage }) {
     }
   }
 
-  function getRemainingSpots(count = numberOfSignups) {
-    return Math.max(0, DROP_CAPACITY - (count || 0));
-  }
-
-  function formatRemainingText(count = numberOfSignups, lang = getLanguage()) {
-    const x = getRemainingSpots(count);
+  function formatWaitingText(count = numberOfSignups, lang = getLanguage()) {
     if (lang === 'en') {
-      if (x === 0) return '0 spots remaining (Drop capacity reached)';
-      if (x === 1) return '1 spot remaining until drop';
-      return `${x} spots remaining until drop`;
+      return `${count} ${count === 1 ? 'person' : 'people'} already waiting`;
     } else {
-      return `Už nás je ${count}`;
-    }
-  }
-
-  function formatMobileRemainingText(count = numberOfSignups, lang = getLanguage()) {
-    const x = getRemainingSpots(count);
-    if (lang === 'en') {
-      return `${x} spots left`;
-    } else {
-      return `Už nás je ${count}`;
+      return `Na waitlistu už nás je ${count}`;
     }
   }
 
   function updateRemainingUI() {
-    const remainingText = formatRemainingText(numberOfSignups, getLanguage());
-    const mobileText = formatMobileRemainingText(numberOfSignups, getLanguage());
+    const remainingText = formatWaitingText(numberOfSignups, getLanguage());
 
     const heroSpots = document.getElementById('hero-remaining-drop-spots');
     if (heroSpots) heroSpots.innerText = remainingText;
@@ -77,7 +59,7 @@ export function createVip({ getLanguage }) {
     if (heroSuccessSpots) heroSuccessSpots.innerText = remainingText;
 
     const mobileSpots = document.getElementById('mobile-remaining-spots');
-    if (mobileSpots) mobileSpots.innerText = mobileText;
+    if (mobileSpots) mobileSpots.innerText = remainingText;
   }
 
   function applyUserVipPass(pass) {
