@@ -5,7 +5,6 @@ export const I18N = {
     navGallery: 'Galerie fotek',
     navCta: 'Waitlist Drop →',
     heroBadge: '📸 DIGICAM COMEBACK JE TADY',
-    heroDropGoal: 'Na první drop potřebujeme 75 lidí.',
     heroTitle: 'Fotky jako z roku 2005. Párty jako dnes.',
     heroSubtitle: 'Retro foťák s ostrým bleskem pro ten nefalšovaný Y2K vibe. Nevidíš, co jsi vyfotil – a přesně v tom je to kouzlo.',
     heroChooseColor: 'Vyber si svůj styl:',
@@ -166,7 +165,6 @@ export const I18N = {
     navGallery: 'Photo Gallery',
     navCta: 'Waitlist Drop →',
     heroBadge: '📸 THE DIGICAM COMEBACK IS HERE',
-    heroDropGoal: 'We need 75 people for the first drop.',
     heroTitle: 'Photos like it\'s 2005. Parties like it\'s now.',
     heroSubtitle: 'A retro camera with a harsh flash for that genuine Y2K vibe. You can\'t see what you shot – and that\'s the magic.',
     heroChooseColor: 'Pick your style:',
@@ -388,8 +386,6 @@ export function renderTranslations(lang) {
   // Hero
   const hBadge = document.getElementById('hero-badge-pill');
   if (hBadge) hBadge.innerText = t.heroBadge;
-  const hDropGoal = document.getElementById('hero-drop-goal');
-  if (hDropGoal) hDropGoal.innerText = t.heroDropGoal;
   const hTitle = document.getElementById('hero-title');
   if (hTitle) hTitle.innerText = t.heroTitle;
   const hSub = document.getElementById('hero-subtitle');
