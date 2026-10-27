@@ -53,7 +53,7 @@ function initLanding() {
     const lBen3 = document.getElementById('landing-benefit-3');
     if (lBen3) lBen3.innerText = t.landingBenefit3;
     const emailLabel = document.getElementById('landing-email-label');
-    if (emailLabel) emailLabel.innerText = t.orderEmailLabel;
+    if (emailLabel) emailLabel.innerText = t.landingFormTitle || t.orderEmailLabel;
     const lEmail = document.getElementById('landing-email-input');
     if (lEmail) lEmail.placeholder = t.landingPlaceholder;
     const lCta = document.getElementById('landing-cta-text');
@@ -61,6 +61,13 @@ function initLanding() {
     const lMicro = document.getElementById('landing-microcopy');
     if (lMicro) lMicro.innerText = t.landingMicrocopy;
   }
+
+  // Desktop only: put the caret in the email field so it is the first thing you see.
+  // (Not on touch devices, where focusing would pop up the keyboard.)
+  try {
+    const field = document.getElementById('landing-email-input');
+    if (field && window.matchMedia('(pointer: fine)').matches && !hasAcknowledgement()) field.focus({ preventScroll: true });
+  } catch (err) {}
 
   // Form submission
   const form = document.getElementById('landing-form');
