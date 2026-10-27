@@ -57,6 +57,8 @@ function initLanding() {
     if (lStep2) lStep2.innerText = t.landingStep2;
     const lStep3 = document.getElementById('landing-step-3');
     if (lStep3) lStep3.innerText = t.landingStep3;
+    const sFollow = document.getElementById('social-follow-label');
+    if (sFollow && t.socialFollow) sFollow.innerText = t.socialFollow;
   }
 
   // Form submission

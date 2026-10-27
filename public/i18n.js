@@ -49,6 +49,7 @@ export const I18N = {
     galleryTag: 'SHOT ON DIGISHOT',
     galleryHeading: 'Žádný displej. Čistá nostalgie.',
     gallerySubheading: 'Reálné momenty pořízené přímo fotoaparátem DigiShot.',
+    socialFollow: 'Sleduj nás',
     footerTagline: 'Tajemství noci zachycené v retro stylu. Žádné displeje, žádné přetvářky.',
     footerNewsletterTitle: 'Chceš vědět o tajných festivalových dropech?',
     footerNewsletterDesc: 'Zadej svůj e-mail a přidej se na VIP waitlist s 20% slevou na Drop #1.',
@@ -209,6 +210,7 @@ export const I18N = {
     galleryTag: 'SHOT ON DIGISHOT',
     galleryHeading: 'No screen. Pure nostalgia.',
     gallerySubheading: 'Real chaotic moments captured directly with DigiShot.',
+    socialFollow: 'Follow us',
     footerTagline: 'The secret of the night captured in lo-fi retro style. No screens, no faking.',
     footerNewsletterTitle: 'Want access to secret festival drops?',
     footerNewsletterDesc: 'Enter your email to join the VIP waitlist with 20% off Drop #1.',
@@ -518,6 +520,8 @@ export function renderTranslations(lang) {
   // Footer
   const fTag = document.getElementById('footer-tagline');
   if (fTag) fTag.innerText = t.footerTagline;
+  const sFollow = document.getElementById('social-follow-label');
+  if (sFollow && t.socialFollow) sFollow.innerText = t.socialFollow;
   const fNewsT = document.getElementById('footer-newsletter-title');
   if (fNewsT) fNewsT.innerText = t.footerNewsletterTitle;
   const fNewsD = document.getElementById('footer-newsletter-desc');
