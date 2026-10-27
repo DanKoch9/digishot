@@ -53,21 +53,6 @@ function initLanding() {
     if (lMicro) lMicro.innerText = t.landingMicrocopy;
   }
 
-  // Camera preview: swatches swap the product render (preview only)
-  const camera = document.getElementById('lp-camera');
-  const cameraName = document.getElementById('lp-camera-name');
-  document.querySelectorAll('.lp-swatch').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const color = btn.dataset.color;
-      document.querySelectorAll('.lp-swatch').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-      if (camera) {
-        camera.src = `/assets/cameras/480/camera-${color}.webp`;
-        camera.srcset = [320, 480, 640, 768].map(w => `/assets/cameras/${w}/camera-${color}.webp ${w}w`).join(', ');
-      }
-      if (cameraName) cameraName.textContent = btn.dataset.name || '';
-    });
-  });
-
   // Form submission
   const form = document.getElementById('landing-form');
   const emailInput = document.getElementById('landing-email-input');
