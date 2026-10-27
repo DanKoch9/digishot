@@ -57,6 +57,8 @@ function initLanding() {
     if (lStep2) lStep2.innerText = t.landingStep2;
     const lStep3 = document.getElementById('landing-step-3');
     if (lStep3) lStep3.innerText = t.landingStep3;
+    const lHint = document.getElementById('landing-logo-hint');
+    if (lHint && t.landingLogoHint) lHint.innerText = t.landingLogoHint;
   }
 
   // Form submission
