@@ -36,7 +36,7 @@ function initLanding() {
     const lTitle = document.getElementById('landing-title');
     if (lTitle) lTitle.innerText = t.landingTitle;
     const lSub = document.getElementById('landing-subtitle');
-    if (lSub) lSub.innerText = priceText(t.landingSubtitle, getPreference('digishot_currency') || 'CZK');
+    if (lSub) lSub.innerText = priceText(t.landingSubtitle, getPreference('digishot_currency') || 'CZK').replace(/(\d) (\d{3}) Kč/g, '$1\u00a0$2\u00a0Kč').replace(/(\d) (Kč|€)/g, '$1\u00a0$2');
     const lBen1 = document.getElementById('landing-benefit-1');
     if (lBen1) lBen1.innerText = t.landingBenefit1;
     const lBen2 = document.getElementById('landing-benefit-2');
@@ -51,13 +51,22 @@ function initLanding() {
     if (lCta) lCta.innerText = t.landingCta;
     const lMicro = document.getElementById('landing-microcopy');
     if (lMicro) lMicro.innerText = t.landingMicrocopy;
-    const lStep1 = document.getElementById('landing-step-1');
-    if (lStep1) lStep1.innerText = t.landingStep1;
-    const lStep2 = document.getElementById('landing-step-2');
-    if (lStep2) lStep2.innerText = t.landingStep2;
-    const lStep3 = document.getElementById('landing-step-3');
-    if (lStep3) lStep3.innerText = t.landingStep3;
   }
+
+  // Camera preview: swatches swap the product render (preview only)
+  const camera = document.getElementById('lp-camera');
+  const cameraName = document.getElementById('lp-camera-name');
+  document.querySelectorAll('.lp-swatch').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const color = btn.dataset.color;
+      document.querySelectorAll('.lp-swatch').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      if (camera) {
+        camera.src = `/assets/cameras/480/camera-${color}.webp`;
+        camera.srcset = [320, 480, 640, 768].map(w => `/assets/cameras/${w}/camera-${color}.webp ${w}w`).join(', ');
+      }
+      if (cameraName) cameraName.textContent = btn.dataset.name || '';
+    });
+  });
 
   // Form submission
   const form = document.getElementById('landing-form');
