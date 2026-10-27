@@ -37,15 +37,8 @@ function initLanding() {
     if (lTitle) lTitle.innerText = t.landingTitle;
     const lSub = document.getElementById('landing-subtitle');
     if (lSub) lSub.innerText = priceText(t.landingSubtitle, getPreference('digishot_currency') || 'CZK').replace(/(\d) (\d{3}) Kč/g, '$1\u00a0$2\u00a0Kč').replace(/(\d) (Kč|€)/g, '$1\u00a0$2');
-    const currency = getPreference('digishot_currency') || 'CZK';
-    const nb = text => text.replace(/(\d) (\d{3})/g, '$1\u00a0$2').replace(/(\d) (Kč|€)/g, '$1\u00a0$2');
     const setText = (id, value) => { const el = document.getElementById(id); if (el && value) el.innerText = value; };
-    setText('landing-lede', t.landingLede);
-    setText('landing-perk-discount', t.landingPerkDiscount);
-    setText('landing-perk-early', t.landingPerkEarly);
-    setText('landing-limited', t.landingLimited);
-    setText('landing-price-regular', nb(priceText('1 890 Kč', currency)));
-    setText('landing-price-vip', nb(priceText('1 490 Kč', currency)));
+    setText('landing-lede', t.landingLedeShort);
     const lBen1 = document.getElementById('landing-benefit-1');
     if (lBen1) lBen1.innerText = t.landingBenefit1;
     const lBen2 = document.getElementById('landing-benefit-2');
@@ -53,13 +46,13 @@ function initLanding() {
     const lBen3 = document.getElementById('landing-benefit-3');
     if (lBen3) lBen3.innerText = t.landingBenefit3;
     const emailLabel = document.getElementById('landing-email-label');
-    if (emailLabel) emailLabel.innerText = t.landingFormTitle || t.orderEmailLabel;
+    if (emailLabel) emailLabel.innerText = t.orderEmailLabel;
     const lEmail = document.getElementById('landing-email-input');
     if (lEmail) lEmail.placeholder = t.landingPlaceholder;
     const lCta = document.getElementById('landing-cta-text');
     if (lCta) lCta.innerText = t.landingCta;
     const lMicro = document.getElementById('landing-microcopy');
-    if (lMicro) lMicro.innerText = t.landingMicrocopy;
+    if (lMicro) lMicro.innerText = t.landingMicroShort || t.landingMicrocopy;
   }
 
   // Desktop only: put the caret in the email field so it is the first thing you see.

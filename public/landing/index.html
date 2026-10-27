@@ -20,42 +20,13 @@
   <script src="/analytics.js" defer></script>
 
   <style>
-    /* Landing: one column, phone first. The signup lives inside the brand's VIP Drop Pass (same look as the homepage pass card). */
-    .lp-main{position:relative;flex:1;display:flex;align-items:center;justify-content:center;padding:18px 16px calc(24px + env(safe-area-inset-bottom))}
-    .lp-ambient{position:absolute;inset:0;pointer-events:none;background:radial-gradient(60% 40% at 85% 12%,rgba(255,112,166,.16),transparent 70%),radial-gradient(55% 38% at 10% 92%,rgba(16,185,129,.12),transparent 70%)}
-    .lp-grid{position:relative;width:100%;max-width:34rem;text-align:center}
+    /* Landing: one job — the waitlist email. Same visual language as the homepage. */
+    .lp-main{position:relative;flex:1;display:flex;align-items:center;justify-content:center;padding:24px 16px calc(32px + env(safe-area-inset-bottom))}
+    .lp-ambient{position:absolute;inset:0;pointer-events:none;background:radial-gradient(55% 38% at 50% 62%,rgba(16,185,129,.14),transparent 72%),radial-gradient(60% 40% at 85% 10%,rgba(255,112,166,.12),transparent 70%)}
+    .lp-grid{position:relative;width:100%;max-width:30rem;text-align:center}
     #landing-title,#landing-lede{text-wrap:balance}
-
-    /* Pass */
-    .lp-pass{position:relative;width:100%;max-width:27rem;margin:22px auto 0;text-align:left;--edge:rgba(162,185,151,.40);--from:#1A1E1C;--to:#12141C;--notch:11px}
-    html:not(.dark) .lp-pass{--edge:rgba(0,0,0,.10);--from:#F8FAFC;--to:#EEF2F5}
-    .lp-pass::before{content:"";position:absolute;inset:6px;border-radius:26px;z-index:0;pointer-events:none;box-shadow:0 18px 50px rgba(0,0,0,.35)}
-    html:not(.dark) .lp-pass::before{box-shadow:0 10px 30px rgba(15,23,42,.10)}
-    @keyframes lp-breathe{0%,100%{opacity:.55}50%{opacity:1}}
-    .lp-pass-top,.lp-pass-bottom{position:relative;z-index:1;background:linear-gradient(160deg,var(--from),var(--to));border:1px solid var(--edge)}
-    .lp-pass-top{border-bottom:0;border-radius:24px 24px 0 0;padding:18px 20px 16px;
-      -webkit-mask:radial-gradient(circle var(--notch) at 0 100%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--notch) at 100% 100%,#0000 98%,#000) right/51% 100% no-repeat;
-              mask:radial-gradient(circle var(--notch) at 0 100%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--notch) at 100% 100%,#0000 98%,#000) right/51% 100% no-repeat}
-    .lp-pass-bottom{border-top:0;border-radius:0 0 24px 24px;padding:16px 20px 18px;
-      -webkit-mask:radial-gradient(circle var(--notch) at 0 0,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--notch) at 100% 0,#0000 98%,#000) right/51% 100% no-repeat;
-              mask:radial-gradient(circle var(--notch) at 0 0,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--notch) at 100% 0,#0000 98%,#000) right/51% 100% no-repeat}
-    .lp-pass-bottom::before{content:"";position:absolute;left:var(--notch);right:var(--notch);top:0;border-top:2px dashed var(--edge)}
-    .lp-pass-label{font-family:'JetBrains Mono',monospace;font-size:.68rem;font-weight:700;letter-spacing:.08em;color:#A2B997}
-    html:not(.dark) .lp-pass-label{color:#5A734F}
-    .lp-price{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-family:'JetBrains Mono',monospace}
-    .lp-price s{font-size:.95rem;color:#71717a}
-    .lp-price strong{font-size:1.6rem;line-height:1;font-weight:800;letter-spacing:-.02em;color:#FF70A6}
-    html:not(.dark) .lp-price strong{color:#e11d48}
-    .lp-perks{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:.88rem;font-weight:600}
-    .lp-perks li{display:flex;align-items:center;gap:10px}
-    .lp-perks li::before{content:"✓";flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:.72rem;font-weight:800;color:#052e1f;background:#10b981}
-    .lp-stamp{position:absolute;z-index:2;top:-14px;right:-6px;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:#FF70A6;color:#121212;font-weight:800;font-size:.95rem;letter-spacing:-.03em;transform:rotate(12deg);box-shadow:0 8px 20px rgba(255,112,166,.35)}
-    .lp-stamp::after{content:"";position:absolute;inset:4px;border-radius:50%;border:1.5px dashed rgba(18,18,18,.45)}
-    #landing-submit-btn{min-height:60px;box-shadow:0 6px 20px rgba(16,185,129,.35)}
-    .lp-limited{margin-top:10px;font-family:'JetBrains Mono',monospace;font-size:.72rem;color:#71717a;text-align:center}
-
-
-    /* The email field is the brightest thing on the page. */
+    .lp-form{margin-top:28px}
+    .lp-row{display:flex;flex-direction:column;gap:12px}
     .lp-field{position:relative;display:block;flex:1;min-width:0}
     .lp-field::after{content:"";position:absolute;inset:-4px;border-radius:18px;pointer-events:none;box-shadow:0 0 0 2px rgba(52,211,153,.35),0 0 22px 2px rgba(16,185,129,.55),0 0 54px 6px rgba(16,185,129,.25);animation:lp-ring 2.4s ease-in-out infinite}
     @keyframes lp-ring{0%,100%{opacity:.4}50%{opacity:1}}
@@ -68,11 +39,9 @@
     html:not(.dark) .lp-input{color:#0f172a;background:radial-gradient(120% 140% at 0% 50%,rgba(16,185,129,.12),rgba(16,185,129,.03) 60%),#fff;border-color:#10b981;box-shadow:none}
     html:not(.dark) .lp-input::placeholder{color:#047857;opacity:.7}
     html:not(.dark) .lp-field svg{color:#059669}
-    .lp-form-title{font-size:1.05rem;font-weight:800;line-height:1.3;margin:6px 0 12px}
-    .lp-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:20px}
-    .lp-chips span{opacity:.85}
-    @media (max-width:420px){.lp-pass{margin-top:16px}.lp-pass-top{padding:16px 16px 16px}.lp-pass-bottom{padding:14px 18px 16px}.lp-perks{font-size:.85rem}}
-    @media (min-width:640px){.lp-main{padding-top:32px;padding-bottom:48px}.lp-pass{margin-top:28px}.lp-stamp{right:-22px}}
+    #landing-submit-btn{min-height:60px;box-shadow:0 6px 20px rgba(16,185,129,.35)}
+    .sr-only-lp{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    @media (min-width:640px){.lp-row{flex-direction:row;gap:10px}.lp-form{margin-top:32px}}
     @media (prefers-reduced-motion:reduce){.lp-field::after{animation:none;opacity:.9}}
   </style>
   <script type="module" src="/landing/landing.js"></script>
@@ -94,57 +63,24 @@
     <div class="lp-ambient" aria-hidden="true"></div>
     <div class="lp-grid">
 
-      <div>
-        <h1 id="landing-title" class="text-3xl sm:text-5xl font-extrabold tracking-tight text-zinc-950 dark:text-white mb-2">
-          Cvak. Blesk. Hotovo.
-        </h1>
-        <p id="landing-lede" class="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed">
-          Foťák bez displeje, který fotí jako v roce 2005.
-        </p>
-      </div>
+      <h1 id="landing-title" class="text-4xl sm:text-5xl font-extrabold tracking-tight text-zinc-950 dark:text-white mb-2">Cvak. Blesk. Hotovo.</h1>
+      <p id="landing-lede" class="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed">Zapiš se na waitlist a buď u Dropu #1 mezi prvními.</p>
 
-      <div class="lp-pass">
-        <span class="lp-stamp" aria-hidden="true">−20&nbsp;%</span>
-
-        <div class="lp-pass-top">
-          <span class="lp-pass-label">★ VIP DROP PASS #1</span>
-          <form id="landing-form" action="/order" novalidate class="space-y-2.5">
-            <label id="landing-email-label" for="landing-email-input" class="lp-form-title block text-zinc-950 dark:text-white">Zapiš e-mail a získej −20 %</label>
-            <div class="flex flex-col sm:flex-row gap-3 sm:gap-2">
-              <span class="lp-field">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
-                <input type="email" id="landing-email-input" required placeholder="Tvůj e-mail" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="landing-error-msg" class="lp-input">
-              </span>
-              <button type="submit" id="landing-submit-btn"
-                class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-6 py-3 rounded-xl transition whitespace-nowrap cursor-pointer text-base active:scale-95">
-                <span id="landing-cta-text">Zabrat si místo ✦</span>
-              </button>
-            </div>
-            <div id="landing-error-msg" role="alert" class="hidden text-xs text-rose-500 font-mono text-left pl-2"></div>
-            <div id="landing-toast" role="status" class="hidden text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold animate-pulse text-center">Máš to! ✓ Ještě jeden krok…</div>
-            <p id="landing-microcopy" class="text-xs text-zinc-500 dark:text-zinc-400 font-mono">Bez platby předem. Bez spamu. Odhlásíš se jedním klikem.</p>
-          </form>
+      <form id="landing-form" action="/order" novalidate class="lp-form text-left">
+        <label id="landing-email-label" for="landing-email-input" class="sr-only-lp">Tvůj e-mail</label>
+        <div class="lp-row">
+          <span class="lp-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+            <input type="email" id="landing-email-input" required placeholder="Tvůj e-mail" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="landing-error-msg" class="lp-input">
+          </span>
+          <button type="submit" id="landing-submit-btn" class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-6 py-3 rounded-xl transition whitespace-nowrap cursor-pointer text-base active:scale-95">
+            <span id="landing-cta-text">Zabrat si místo ✦</span>
+          </button>
         </div>
-
-        <div class="lp-pass-bottom">
-          <p class="lp-price">
-            <s id="landing-price-regular">1&nbsp;890&nbsp;Kč</s>
-            <strong id="landing-price-vip">1&nbsp;490&nbsp;Kč</strong>
-          </p>
-          <ul class="lp-perks text-zinc-900 dark:text-white">
-            <li id="landing-perk-discount">Sleva 20 % jen pro waitlist</li>
-            <li id="landing-perk-early">Přednostní nákup 2 hodiny před ostatními</li>
-          </ul>
-        </div>
-      </div>
-
-      <p id="landing-limited" class="lp-limited">Drop #1 · limitovaná série 75 kusů</p>
-
-      <div class="lp-chips">
-        <span id="landing-benefit-1" class="text-xs px-3 py-1.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 font-mono text-zinc-700 dark:text-zinc-300">🚫 Žádný displej</span>
-        <span id="landing-benefit-2" class="text-xs px-3 py-1.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 font-mono text-zinc-700 dark:text-zinc-300">✨ Fotky s glow efektem</span>
-        <span id="landing-benefit-3" class="text-xs px-3 py-1.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 font-mono text-zinc-700 dark:text-zinc-300">🔌 USB-C do iPhonu i Androidu</span>
-      </div>
+        <div id="landing-error-msg" role="alert" class="hidden mt-3 text-xs text-rose-500 font-mono text-left pl-2"></div>
+        <div id="landing-toast" role="status" class="hidden mt-3 text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold animate-pulse text-center">Máš to! ✓ Ještě jeden krok…</div>
+        <p id="landing-microcopy" class="mt-4 text-xs text-zinc-500 dark:text-zinc-400 font-mono text-center">Waitlist má −20 % a přednostní nákup. Bez platby předem.</p>
+      </form>
 
     </div>
   </main>
