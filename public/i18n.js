@@ -5,7 +5,6 @@ export const I18N = {
     navGallery: 'Galerie fotek',
     navCta: 'Waitlist Drop →',
     heroBadge: '📸 DIGICAM COMEBACK JE TADY',
-    heroDropGoal: 'Na první drop potřebujeme 75 lidí.',
     heroTitle: 'Fotky jako z roku 2005. Párty jako dnes.',
     heroSubtitle: 'Retro foťák s ostrým bleskem pro ten nefalšovaný Y2K vibe. Nevidíš, co jsi vyfotil – a přesně v tom je to kouzlo.',
     heroChooseColor: 'Vyber si svůj styl:',
@@ -107,6 +106,8 @@ export const I18N = {
     landingStep1: 'Dnes: e-mail',
     landingStep2: 'Před dropem: 2h náskok',
     landingStep3: 'Platíš, až je foťák ready',
+    landingLedeShort: 'Zapiš se na waitlist a buď u Dropu #1 mezi prvními.',
+    landingMicroShort: 'Waitlist má −20 % a přednostní nákup. Bez platby předem.',
     landingToast: 'Máš to! ✓ Ještě jeden krok…',
     landingErrInvalid: 'Hmm, tenhle e-mail nevypadá úplně dobře. Mrkneš na to?',
     landingErrGeneral: 'Něco se zaseklo. Zkus to prosím ještě jednou.',
@@ -166,7 +167,6 @@ export const I18N = {
     navGallery: 'Photo Gallery',
     navCta: 'Waitlist Drop →',
     heroBadge: '📸 THE DIGICAM COMEBACK IS HERE',
-    heroDropGoal: 'We need 75 people for the first drop.',
     heroTitle: 'Photos like it\'s 2005. Parties like it\'s now.',
     heroSubtitle: 'A retro camera with a harsh flash for that genuine Y2K vibe. You can\'t see what you shot – and that\'s the magic.',
     heroChooseColor: 'Pick your style:',
@@ -268,6 +268,8 @@ export const I18N = {
     landingStep1: 'Today: email',
     landingStep2: 'Before drop: 2h head start',
     landingStep3: 'Pay when it\'s ready',
+    landingLedeShort: 'Join the waitlist and be first in line for Drop #1.',
+    landingMicroShort: 'Waitlist gets 20% off and early access. No upfront payment.',
     landingToast: 'Got it! ✓ One more step…',
     landingErrInvalid: 'Hmm, that email doesn\'t look quite right. Mind checking?',
     landingErrGeneral: 'Something got stuck. Please try again.',
@@ -388,8 +390,6 @@ export function renderTranslations(lang) {
   // Hero
   const hBadge = document.getElementById('hero-badge-pill');
   if (hBadge) hBadge.innerText = t.heroBadge;
-  const hDropGoal = document.getElementById('hero-drop-goal');
-  if (hDropGoal) hDropGoal.innerText = t.heroDropGoal;
   const hTitle = document.getElementById('hero-title');
   if (hTitle) hTitle.innerText = t.heroTitle;
   const hSub = document.getElementById('hero-subtitle');

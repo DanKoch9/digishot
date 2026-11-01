@@ -36,7 +36,9 @@ function initLanding() {
     const lTitle = document.getElementById('landing-title');
     if (lTitle) lTitle.innerText = t.landingTitle;
     const lSub = document.getElementById('landing-subtitle');
-    if (lSub) lSub.innerText = priceText(t.landingSubtitle, getPreference('digishot_currency') || 'CZK');
+    if (lSub) lSub.innerText = priceText(t.landingSubtitle, getPreference('digishot_currency') || 'CZK').replace(/(\d) (\d{3}) Kč/g, '$1\u00a0$2\u00a0Kč').replace(/(\d) (Kč|€)/g, '$1\u00a0$2');
+    const setText = (id, value) => { const el = document.getElementById(id); if (el && value) el.innerText = value; };
+    setText('landing-lede', t.landingLedeShort);
     const lBen1 = document.getElementById('landing-benefit-1');
     if (lBen1) lBen1.innerText = t.landingBenefit1;
     const lBen2 = document.getElementById('landing-benefit-2');
@@ -50,14 +52,15 @@ function initLanding() {
     const lCta = document.getElementById('landing-cta-text');
     if (lCta) lCta.innerText = t.landingCta;
     const lMicro = document.getElementById('landing-microcopy');
-    if (lMicro) lMicro.innerText = t.landingMicrocopy;
-    const lStep1 = document.getElementById('landing-step-1');
-    if (lStep1) lStep1.innerText = t.landingStep1;
-    const lStep2 = document.getElementById('landing-step-2');
-    if (lStep2) lStep2.innerText = t.landingStep2;
-    const lStep3 = document.getElementById('landing-step-3');
-    if (lStep3) lStep3.innerText = t.landingStep3;
+    if (lMicro) lMicro.innerText = t.landingMicroShort || t.landingMicrocopy;
   }
+
+  // Desktop only: put the caret in the email field so it is the first thing you see.
+  // (Not on touch devices, where focusing would pop up the keyboard.)
+  try {
+    const field = document.getElementById('landing-email-input');
+    if (field && window.matchMedia('(pointer: fine)').matches && !hasAcknowledgement()) field.focus({ preventScroll: true });
+  } catch (err) {}
 
   // Form submission
   const form = document.getElementById('landing-form');

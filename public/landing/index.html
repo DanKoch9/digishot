@@ -18,6 +18,32 @@
 
   <link rel="stylesheet" href="/styles.min.css">
   <script src="/analytics.js" defer></script>
+
+  <style>
+    /* Landing: one job — the waitlist email. Same visual language as the homepage. */
+    .lp-main{position:relative;flex:1;display:flex;align-items:center;justify-content:center;padding:24px 16px calc(32px + env(safe-area-inset-bottom))}
+    .lp-ambient{position:absolute;inset:0;pointer-events:none;background:radial-gradient(55% 38% at 50% 62%,rgba(16,185,129,.14),transparent 72%),radial-gradient(60% 40% at 85% 10%,rgba(255,112,166,.12),transparent 70%)}
+    .lp-grid{position:relative;width:100%;max-width:30rem;text-align:center}
+    #landing-title,#landing-lede{text-wrap:balance}
+    .lp-form{margin-top:28px}
+    .lp-row{display:flex;flex-direction:column;gap:12px}
+    .lp-field{position:relative;display:block;flex:1;min-width:0}
+    .lp-field::after{content:"";position:absolute;inset:-4px;border-radius:18px;pointer-events:none;box-shadow:0 0 0 2px rgba(52,211,153,.35),0 0 22px 2px rgba(16,185,129,.55),0 0 54px 6px rgba(16,185,129,.25);animation:lp-ring 2.4s ease-in-out infinite}
+    @keyframes lp-ring{0%,100%{opacity:.4}50%{opacity:1}}
+    .lp-field svg{position:absolute;left:16px;top:50%;width:20px;height:20px;transform:translateY(-50%);color:#34d399;pointer-events:none}
+    .lp-input{display:block;width:100%;min-height:60px;padding:14px 16px 14px 46px;border-radius:14px;border:2px solid #34d399;font:inherit;font-size:17px;font-weight:600;color:#f8fafc;
+      background:radial-gradient(120% 140% at 0% 50%,rgba(16,185,129,.22),rgba(16,185,129,.06) 60%),#0f1a16;box-shadow:inset 0 0 18px rgba(16,185,129,.18)}
+    .lp-input::placeholder{color:#a7f3d0;opacity:.75;font-weight:500}
+    .lp-input:focus{outline:none;border-color:#6ee7b7;box-shadow:inset 0 0 22px rgba(16,185,129,.28)}
+    .lp-input[aria-invalid="true"]{border-color:#f43f5e}
+    html:not(.dark) .lp-input{color:#0f172a;background:radial-gradient(120% 140% at 0% 50%,rgba(16,185,129,.12),rgba(16,185,129,.03) 60%),#fff;border-color:#10b981;box-shadow:none}
+    html:not(.dark) .lp-input::placeholder{color:#047857;opacity:.7}
+    html:not(.dark) .lp-field svg{color:#059669}
+    #landing-submit-btn{min-height:60px;box-shadow:0 6px 20px rgba(16,185,129,.35)}
+    .sr-only-lp{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    @media (min-width:640px){.lp-row{flex-direction:row;gap:10px}.lp-form{margin-top:32px}}
+    @media (prefers-reduced-motion:reduce){.lp-field::after{animation:none;opacity:.9}}
+  </style>
   <script type="module" src="/landing/landing.js"></script>
 </head>
 <body class="bg-[#F8FAF7] dark:bg-[#090A0E] text-slate-900 dark:text-slate-100 min-h-screen flex flex-col justify-between relative grain-overlay transition-colors duration-300">
@@ -33,87 +59,28 @@
     </div>
   </header>
 
-  <!-- Main Hero Content: Badge → H1 → Podnadpis → 3 Benefity → E-mail + CTA → Mikrocopy → Mini kroky -->
-  <main class="flex-grow flex items-center justify-center px-4 py-4 sm:py-8 w-full">
-    <div class="max-w-xl w-full text-center space-y-5 sm:space-y-6">
+  <main class="lp-main">
+    <div class="lp-ambient" aria-hidden="true"></div>
+    <div class="lp-grid">
 
-      <!-- Badge -->
-      <div>
-        <span id="landing-badge" class="inline-block px-3.5 py-1 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-xs font-mono font-bold tracking-wider text-zinc-700 dark:text-zinc-300 shadow-sm">
-          📼 DIGICAM COMEBACK · DROP #1
-        </span>
-      </div>
+      <h1 id="landing-title" class="text-4xl sm:text-5xl font-extrabold tracking-tight text-zinc-950 dark:text-white mb-2">Cvak. Blesk. Hotovo.</h1>
+      <p id="landing-lede" class="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed">Zapiš se na waitlist a buď u Dropu #1 mezi prvními.</p>
 
-      <!-- H1 Headline -->
-      <h1 id="landing-title" class="text-4xl sm:text-6xl font-black tracking-tight text-zinc-950 dark:text-white leading-[1.08]">
-        Cvak. Blesk. Hotovo.
-      </h1>
-
-      <!-- Podnadpis -->
-      <p id="landing-subtitle" class="text-sm sm:text-base text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-lg mx-auto">
-        Foťák bez displeje, který fotí jako v roce 2005. Zapiš se a získej ho za 1 490 Kč místo 1 890 Kč.
-      </p>
-
-      <!-- 3 Benefity -->
-      <div class="flex flex-wrap items-center justify-center gap-2 max-w-md mx-auto">
-        <span id="landing-benefit-1" class="text-xs px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 font-mono font-semibold text-emerald-800 dark:text-emerald-300">
-          🚫 Žádný displej
-        </span>
-        <span id="landing-benefit-2" class="text-xs px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 font-mono font-semibold text-emerald-800 dark:text-emerald-300">
-          ✨ Fotky s glow efektem
-        </span>
-        <span id="landing-benefit-3" class="text-xs px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 font-mono font-semibold text-emerald-800 dark:text-emerald-300">
-          🔌 USB-C do iPhonu i Androidu
-        </span>
-      </div>
-
-      <!-- Form: E-mail + CTA -->
-      <div class="max-w-md mx-auto pt-2">
-        <form id="landing-form" action="/order" novalidate class="space-y-2.5">
-          <label id="landing-email-label" for="landing-email-input" class="block text-left text-xs font-bold font-mono">Tvůj e-mail:</label>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input 
-              type="email" 
-              id="landing-email-input" 
-              required 
-              placeholder="Tvůj e-mail" 
-              autocomplete="email" aria-describedby="landing-error-msg"
-              class="ds-input flex-1 rounded-xl px-4 py-3 text-base font-medium shadow-md"
-            >
-            <button 
-              type="submit" 
-              id="landing-submit-btn" 
-              class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-6 py-3 rounded-xl transition whitespace-nowrap cursor-pointer text-sm sm:text-base shadow-lg active:scale-95"
-            >
-              <span id="landing-cta-text">Zabrat si místo ✦</span>
-            </button>
-          </div>
-
-          <!-- Error Alert -->
-          <div id="landing-error-msg" role="alert" class="hidden text-xs text-rose-500 font-mono text-left pl-2"></div>
-
-          <!-- Toast Transition State -->
-          <div id="landing-toast" role="status" class="hidden text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold animate-pulse text-center">
-            Máš to! ✓ Ještě jeden krok…
-          </div>
-
-          <!-- Mikrocopy -->
-          <p id="landing-microcopy" class="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 font-mono">
-            Bez platby předem. Bez spamu. Odhlásíš se jedním klikem.
-          </p>
-        </form>
-      </div>
-
-      <!-- Mini kroky -->
-      <div class="pt-2 max-w-md mx-auto">
-        <div class="landing-steps p-3 sm:p-3.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/10 dark:border-white/10 flex items-center justify-between text-xs font-mono text-zinc-600 dark:text-zinc-300">
-          <span id="landing-step-1" class="font-bold text-emerald-600 dark:text-emerald-400">Dnes: e-mail</span>
-          <span class="text-zinc-400">→</span>
-          <span id="landing-step-2">Před dropem: 2h náskok</span>
-          <span class="text-zinc-400">→</span>
-          <span id="landing-step-3">Platíš, až je foťák ready</span>
+      <form id="landing-form" action="/order" novalidate class="lp-form text-left">
+        <label id="landing-email-label" for="landing-email-input" class="sr-only-lp">Tvůj e-mail</label>
+        <div class="lp-row">
+          <span class="lp-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+            <input type="email" id="landing-email-input" required placeholder="Tvůj e-mail" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="landing-error-msg" class="lp-input">
+          </span>
+          <button type="submit" id="landing-submit-btn" class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-6 py-3 rounded-xl transition whitespace-nowrap cursor-pointer text-base active:scale-95">
+            <span id="landing-cta-text">Zabrat si místo ✦</span>
+          </button>
         </div>
-      </div>
+        <div id="landing-error-msg" role="alert" class="hidden mt-3 text-xs text-rose-500 font-mono text-left pl-2"></div>
+        <div id="landing-toast" role="status" class="hidden mt-3 text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold animate-pulse text-center">Máš to! ✓ Ještě jeden krok…</div>
+        <p id="landing-microcopy" class="mt-4 text-xs text-zinc-500 dark:text-zinc-400 font-mono text-center">Waitlist má −20 % a přednostní nákup. Bez platby předem.</p>
+      </form>
 
     </div>
   </main>
