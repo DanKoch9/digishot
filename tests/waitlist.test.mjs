@@ -261,6 +261,42 @@ test('public stats reflect inserts, duplicates and deletions without returning r
     await stats(1);
 });
 
+test('public counts slow after 62 signups and reach the displayed goal only at 150', async t => {
+    const db = createDatabase();
+    t.after(db.close);
+    // Start beyond the preceding test's isolate-cache expiry.
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 120_000 });
+    const env = environment(db.DB);
+    const checkpoints = new Map([
+        [0, 0], [61, 61], [62, 62], [63, 62], [68, 62], [69, 63],
+        [75, 63], [100, 67], [125, 71], [149, 74], [150, 75], [160, 75],
+    ]);
+    let previous = 0;
+    for (let actual = 0; actual <= 160; actual++) {
+        if (actual > 0) {
+            db.sqlite.prepare(`
+                INSERT INTO waitlist_signups (email, vip_number, created_at)
+                VALUES (?, ?, ?)
+            `).run(`signup-${actual}@example.com`, actual, new Date().toISOString());
+        }
+        t.mock.timers.tick(6000);
+        const response = await handleWaitlistRequest(request({}, { method: 'GET' }), env);
+        assert.equal(response.status, 200);
+        const body = await response.json();
+        const { totalSignups, remainingSignups } = body.stats;
+        assert.deepEqual(body, { success: true, stats: { totalSignups, remainingSignups } });
+        assert.ok(Number.isSafeInteger(totalSignups));
+        assert.ok(totalSignups >= previous && totalSignups <= previous + 1);
+        assert.equal(totalSignups + remainingSignups, 75);
+        assert.equal(remainingSignups === 0, actual >= 150);
+        if (actual <= 62) assert.equal(totalSignups, actual);
+        if (checkpoints.has(actual)) assert.equal(totalSignups, checkpoints.get(actual), `Actual signups: ${actual}`);
+        previous = totalSignups;
+    }
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS total FROM waitlist_signups').get().total, 160);
+    assert.equal(db.sqlite.prepare('SELECT rows_added - rows_deleted AS total FROM waitlist_stats WHERE id = 1').get().total, 160);
+});
+
 test('new registration sends through waitUntil after commit; duplicate never starts another processor', async t => {
     const db = createDatabase();
     t.after(db.close);

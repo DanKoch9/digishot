@@ -32,8 +32,19 @@ interface UpsertRow {
 }
 
 const DROP_CAPACITY = 75;
+const SLOWDOWN_START = DROP_CAPACITY - 13;
+const SIGNUP_TARGET = 150;
 const MAX_REQUEST_BODY_BYTES = 4096;
 const EDGE_CACHE_KEY = 'https://cache.digishot.internal/api/waitlist/total-count-v4';
+
+function publicSignupCount(total: number): number {
+    if (total <= SLOWDOWN_START) return total;
+    // Spread the final 13 displayed places over real signups 63–150.
+    // Round down so the displayed goal is reached only at the real target.
+    return Math.min(DROP_CAPACITY, SLOWDOWN_START + Math.floor(
+        (total - SLOWDOWN_START) * (DROP_CAPACITY - SLOWDOWN_START) / (SIGNUP_TARGET - SLOWDOWN_START)
+    ));
+}
 
 // =============================================================================
 // 1. Auto-Bootstrap Schema, Counters & Triggers (Runs once per Worker Isolate)
@@ -347,7 +358,7 @@ export async function handleWaitlistGet(request: Request, env: ServerEnv, ctx?: 
     }
 
     try {
-        const total = await getTotalSignupsCached(env, ctx);
+        const total = publicSignupCount(await getTotalSignupsCached(env, ctx));
         const remaining = Math.max(0, DROP_CAPACITY - total);
 
         return jsonResponse(
