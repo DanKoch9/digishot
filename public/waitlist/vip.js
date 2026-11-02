@@ -3,7 +3,7 @@ import { VARIANTS } from '../product.js';
 import { sound } from '../effects.js';
 
 const STORAGE_KEY_PASS = 'digishot_vip_pass';
-const STORAGE_KEY_COUNT = 'digishot_total_signups';
+const STORAGE_KEY_COUNT = 'digishot_waitlist_display_count_v1';
 const STORAGE_KEY_ACKNOWLEDGEMENT = 'digishot_waitlist_acknowledgement';
 
 export function createVip({ getLanguage }) {
@@ -39,11 +39,11 @@ export function createVip({ getLanguage }) {
   }
 
   function formatWaitingText(count = numberOfSignups, lang = getLanguage()) {
-    const remaining = Math.max(0, 75 - count);
     if (lang === 'en') {
-      return `${remaining} ${remaining === 1 ? 'person' : 'people'} left until the drop`;
+      return `${count} ${count === 1 ? 'person' : 'people'} already waiting`;
     } else {
-      return `Zbývá ${remaining} lidí do dropu`;
+      return `Na waitlistu už nás je ${count}`;
+
     }
   }
 
