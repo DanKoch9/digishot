@@ -35,7 +35,7 @@ function reject(code, message = 'provider explanation') {
     return Object.assign(new Error(message), { code });
 }
 
-test('two processors on independent connections claim once and make one provider call', async t => {
+test('two processors on independent connections claim once and make one provider call', { timeout: 5000 }, async t => {
     const file = join(mkdtempSync(join(tmpdir(), 'digishot-confirmations-')), 'db.sqlite');
     const one = createDatabase({ path: file });
     const two = createDatabase({ path: file, bootstrap: false });
@@ -44,10 +44,12 @@ test('two processors on independent connections claim once and make one provider
     let calls = 0;
     let release;
     const accepted = new Promise(resolve => { release = resolve; });
-    const send = async () => { calls++; return accepted; };
+    let signalStarted;
+    const started = new Promise(resolve => { signalStarted = resolve; });
+    const send = async () => { calls++; signalStarted(); return accepted; };
     const first = processSignupConfirmation(env(one.DB, send), id);
     const second = processSignupConfirmation(env(two.DB, send), id);
-    await setImmediate();
+    await started;
     assert.equal(calls, 1);
     assert.equal(job(one.sqlite, id).attempts, 1);
     release({ messageId: 'provider-accepted' });

@@ -6,6 +6,8 @@ node_modules/
 __pycache__/
 *.md
 !README.md
+!EMAIL_CAMPAIGNS.md
 *.pyc
 .wrangler/
 .workfiles/
+/.env.email-admin
