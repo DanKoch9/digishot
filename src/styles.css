@@ -1,4 +1,5 @@
 @import './fonts.css';
+@import './admin-email.css';
 
 @tailwind base;
 @tailwind components;

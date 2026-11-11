@@ -1,9 +1,12 @@
 import { handleWaitlistRequest } from './routes/waitlist.ts';
+import { handleCampaignRequest } from './routes/campaigns.ts';
 import {
     checkDailyRateLimit, checkNativeRateLimit, corsHeaders, getClientIp, hasApprovedRequestHost, isProduction,
     DAILY_LIMIT_ERROR, DailyLimitExceededError,
 } from './lib/security.ts';
 import type { ServerEnv } from './env.ts';
+import { ADMIN_ORIGIN, DEV_ADMIN_ORIGIN, hasAdminRequestHost } from './lib/admin.ts';
+import { handleCampaignUnsubscribe } from './lib/campaign-delivery.ts';
 
 const DOCUMENT_PATHS = new Set([
     '/', '/index.html', '/privacy', '/privacy.html', '/privacy/',
@@ -52,6 +55,39 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = request.method.toUpperCase();
+
+    if (path === '/api/email/unsubscribe') return handleCampaignUnsubscribe(request, env);
+
+    if (path === '/api/admin/emails' || path.startsWith('/api/admin/emails/')) {
+        return handleCampaignRequest(request, env);
+    }
+
+    const emailPage = path === '/email' || path === '/email.html' || path === '/admin/email' || path === '/admin/email.html';
+    if (emailPage || path.startsWith('/admin/')) {
+        if (!hasAdminRequestHost(request, env) || !['GET', 'HEAD'].includes(method) || !env.ASSETS) {
+            return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        }
+        if (emailPage && url.pathname !== '/email') {
+            return new Response(null, { status: 302, headers: { Location: '/email', 'Cache-Control': 'no-store' } });
+        }
+        const assetUrl = new URL(request.url);
+        if (emailPage) assetUrl.pathname = '/admin/email';
+        const asset = await env.ASSETS.fetch(new Request(assetUrl, request));
+        const headers = new Headers(asset.headers);
+        // Replace the public-page policy: its frame-src would block srcdoc previews.
+        // Static _headers rules combine duplicate CSPs instead of overriding them.
+        headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+        headers.set('Cache-Control', 'no-store');
+        headers.set('X-Robots-Tag', 'noindex, nofollow');
+        return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+    }
+
+    if (url.origin === ADMIN_ORIGIN || url.origin === DEV_ADMIN_ORIGIN) {
+        if (hasAdminRequestHost(request, env) && url.pathname === '/' && ['GET', 'HEAD'].includes(method)) {
+            return new Response(null, { status: 302, headers: { Location: '/email', 'Cache-Control': 'no-store' } });
+        }
+        return new Response('Not Found', { status: 404 });
+    }
 
     if (path === '/api/waitlist') {
         return handleWaitlistRequest(request, env, ctx);

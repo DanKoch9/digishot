@@ -12,6 +12,7 @@ binding = "ASSETS"
 # HTML passes through the Worker for fresh CSP nonces; other assets stay direct.
 run_worker_first = [
   "/api", "/api/*", "/health", "/health/",
+  "/admin/*", "/email", "/email/", "/email.html",
   "/", "/index.html", "/privacy", "/privacy.html", "/privacy/",
   "/landing", "/landing/", "/landing/index.html",
   "/order", "/order/", "/order/index.html"
