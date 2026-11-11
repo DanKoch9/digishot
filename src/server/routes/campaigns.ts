@@ -1,6 +1,6 @@
 import type { ServerEnv } from '../env.ts';
 import { timingSafeEqual } from 'node:crypto';
-import { hasApprovedRequestHost } from '../lib/security.ts';
+import { hasAdminRequestHost } from '../lib/admin.ts';
 
 interface Campaign {
     id: string; subject: string; html: string; text: string;
@@ -62,8 +62,8 @@ function content(body: Record<string, unknown>) {
 
 /** No automatic retries of a send with an ambiguous outcome. */
 export async function handleCampaignRequest(request: Request, env: ServerEnv): Promise<Response> {
+    if (!hasAdminRequestHost(request, env)) return json({ error: 'Host is not allowed' }, 403);
     if (!env.EMAIL_ADMIN_TOKEN || !env.RESEND_API_KEY) return json({ error: 'Email admin is not configured' }, 503);
-    if (!hasApprovedRequestHost(request, env)) return json({ error: 'Host is not allowed' }, 403);
     if (!await authorized(request, env.EMAIL_ADMIN_TOKEN)) return json({ error: 'Unauthorized' }, 401);
     if (request.method === 'POST' && request.headers.get('Origin') !== new URL(request.url).origin) {
         return json({ error: 'Same-origin request required' }, 403);

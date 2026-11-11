@@ -5,7 +5,7 @@ import { handleRequest } from '../src/server/request-handler.ts';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
 
 const draft = { subject: 'Next drop 📸', html: '<html><body><h1>Coming soon</h1></body></html>', text: 'Coming soon' };
-const origin = 'https://trydigishot.com';
+const origin = 'https://admin.trydigishot.com';
 
 function setup(t) {
     const db = createDatabase();
@@ -32,6 +32,33 @@ test('campaign endpoints fail closed before touching D1/provider', async t => {
     db.env.RESEND_API_KEY = '';
     assert.equal((await db.request()).status, 503);
     assert.equal(calls, 0);
+});
+
+test('campaign API only accepts the HTTPS admin origin remotely, even with the correct token', async t => {
+    const db = setup(t);
+    for (const host of [
+        'https://trydigishot.com', 'https://www.trydigishot.com', 'https://dev.trydigishot.com',
+        'https://digishot.example.workers.dev', 'https://admin.trydigishot.com.attacker.example',
+        'http://admin.trydigishot.com', 'https://admin.trydigishot.com:8443',
+    ]) {
+        const response = await handleRequest(new Request(`${host}/api/admin/emails`, {
+            headers: { Authorization: `Bearer ${db.env.EMAIL_ADMIN_TOKEN}` },
+        }), db.env);
+        assert.equal(response.status, 403, host);
+    }
+    for (const method of ['GET', 'POST']) {
+        const response = await handleRequest(new Request(`${origin}/api/admin/emails`, {
+            method, headers: { Authorization: `Bearer ${db.env.EMAIL_ADMIN_TOKEN}`, Origin: 'https://trydigishot.com' },
+            ...(method === 'POST' ? { body: '{}' } : {}),
+        }), db.env);
+        assert.equal(response.status, method === 'POST' ? 403 : 200);
+        assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+    }
+    db.env.ENVIRONMENT = 'local';
+    for (const host of ['http://localhost:8787', 'http://127.0.0.1:8787', 'http://[::1]:8787']) {
+        assert.equal((await handleRequest(new Request(`${host}/api/admin/emails`), db.env)).status, 401);
+    }
+    assert.equal((await handleRequest(new Request('http://attacker.example/api/admin/emails'), db.env)).status, 403);
 });
 
 test('draft creation snapshots all addresses once and freezes its content on retry', async t => {

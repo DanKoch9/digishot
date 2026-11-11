@@ -44,7 +44,7 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
     await server.listen();
 
     await t.test('email studio has an uncached shell and permits its sandboxed preview', async () => {
-        const response = await server.fetch('/admin/email');
+        const response = await server.fetch('/email');
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
         assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow');
@@ -52,6 +52,14 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         assert.match(csp, /frame-src 'self'/);
         assert.ok(!csp.includes(','), 'Multiple CSP policies must not block the preview');
         assert.match(await response.text(), /sandbox=""/);
+        for (const path of ['/email/', '/email.html', '/admin/email', '/admin/email.html']) {
+            const redirect = await server.fetch(path, { redirect: 'manual' });
+            assert.equal(redirect.status, 302, path);
+            assert.equal(redirect.headers.get('Location'), '/email');
+        }
+        const script = await server.fetch('/admin/email.js');
+        assert.equal(script.status, 200);
+        assert.match(script.headers.get('Content-Type'), /javascript/);
     });
 
     await t.test('GET and HEAD preserve content/types and asset caches; documents carry uncached fresh nonces', async () => {

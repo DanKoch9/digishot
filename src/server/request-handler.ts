@@ -5,6 +5,7 @@ import {
     DAILY_LIMIT_ERROR, DailyLimitExceededError,
 } from './lib/security.ts';
 import type { ServerEnv } from './env.ts';
+import { ADMIN_ORIGIN, hasAdminRequestHost } from './lib/admin.ts';
 
 const DOCUMENT_PATHS = new Set([
     '/', '/index.html', '/privacy', '/privacy.html', '/privacy/',
@@ -58,8 +59,17 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
         return handleCampaignRequest(request, env);
     }
 
-    if (path.startsWith('/admin/') && (method === 'GET' || method === 'HEAD') && env.ASSETS) {
-        const asset = await env.ASSETS.fetch(request);
+    const emailPage = path === '/email' || path === '/email.html' || path === '/admin/email' || path === '/admin/email.html';
+    if (emailPage || path.startsWith('/admin/')) {
+        if (!hasAdminRequestHost(request, env) || !['GET', 'HEAD'].includes(method) || !env.ASSETS) {
+            return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        }
+        if (emailPage && url.pathname !== '/email') {
+            return new Response(null, { status: 302, headers: { Location: '/email', 'Cache-Control': 'no-store' } });
+        }
+        const assetUrl = new URL(request.url);
+        if (emailPage) assetUrl.pathname = '/admin/email';
+        const asset = await env.ASSETS.fetch(new Request(assetUrl, request));
         const headers = new Headers(asset.headers);
         // Replace the public-page policy: its frame-src would block srcdoc previews.
         // Static _headers rules combine duplicate CSPs instead of overriding them.
@@ -67,6 +77,13 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
         headers.set('Cache-Control', 'no-store');
         headers.set('X-Robots-Tag', 'noindex, nofollow');
         return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+    }
+
+    if (url.origin === ADMIN_ORIGIN) {
+        if (url.pathname === '/' && ['GET', 'HEAD'].includes(method)) {
+            return new Response(null, { status: 302, headers: { Location: '/email', 'Cache-Control': 'no-store' } });
+        }
+        return new Response('Not Found', { status: 404 });
     }
 
     if (path === '/api/waitlist') {

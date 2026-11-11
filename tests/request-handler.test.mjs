@@ -7,6 +7,40 @@ const env = {
     DB: { prepare() { assert.fail('Routing must not query D1'); }, batch() { assert.fail('Routing must not bootstrap D1'); } },
 };
 
+test('admin email page rewrites /email internally and blocks public aliases before fetching assets', async () => {
+    const requests = [];
+    const adminEnv = { ...env, ENVIRONMENT: 'production', ASSETS: { async fetch(request) {
+        requests.push(request);
+        return new Response(request.method === 'HEAD' ? null : '<p>Email studio</p>', { headers: {
+            'Content-Type': 'text/html', 'Content-Security-Policy': "frame-src https://challenges.cloudflare.com",
+        } });
+    } } };
+    for (const method of ['GET', 'HEAD']) {
+        const response = await handleRequest(new Request('https://admin.trydigishot.com/email', { method }), adminEnv);
+        assert.equal(response.status, 200);
+        assert.equal(new URL(requests.at(-1).url).pathname, '/admin/email');
+        assert.equal(requests.at(-1).method, method);
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        assert.match(response.headers.get('Content-Security-Policy'), /frame-src 'self'/);
+    }
+    for (const path of ['/', '/email/', '/email.html', '/admin/email', '/admin/email.html']) {
+        const response = await handleRequest(new Request(`https://admin.trydigishot.com${path}`), adminEnv);
+        assert.equal(response.status, 302, path);
+        assert.equal(response.headers.get('Location'), '/email');
+    }
+    requests.length = 0;
+    for (const host of ['trydigishot.com', 'www.trydigishot.com', 'dev.trydigishot.com', 'digishot.example.workers.dev']) {
+        for (const path of ['/email', '/email/', '/email.html', '/admin/email', '/admin/email.html', '/admin/email.js']) {
+            assert.equal((await handleRequest(new Request(`https://${host}${path}`), adminEnv)).status, 404, `${host}${path}`);
+        }
+    }
+    assert.equal(requests.length, 0);
+    const script = await handleRequest(new Request('https://admin.trydigishot.com/admin/email.js'), adminEnv);
+    assert.equal(script.status, 200);
+    assert.equal(new URL(requests[0].url).pathname, '/admin/email.js');
+    assert.equal((await handleRequest(new Request('https://admin.trydigishot.com/api/waitlist'), adminEnv)).status, 404);
+});
+
 test('health paths normalize trailing slashes and retain supported methods and response headers', async () => {
     for (const path of ['/health', '/health/', '/health///', '/api/health', '/api/health///']) {
         for (const method of ['GET', 'HEAD', 'POST', 'OPTIONS']) {

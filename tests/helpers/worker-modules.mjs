@@ -10,7 +10,7 @@ export function workerModules() {
         'src/server/request-handler.ts',
         'src/server/routes/waitlist.ts',
         'src/server/routes/campaigns.ts',
-        ...['confirmation-template', 'confirmation-mime', 'confirmations', 'schema', 'security', 'rate-limiter']
+        ...['admin', 'confirmation-template', 'confirmation-mime', 'confirmations', 'schema', 'security', 'rate-limiter']
             .map(name => `src/server/lib/${name}.ts`),
     ].map(file => {
         const url = new URL(`../../${file}`, import.meta.url);
