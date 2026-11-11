@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>DigiShot — Email studio</title>
+    <link rel="stylesheet" href="/styles.min.css">
+    <script type="module" src="/admin/email.js"></script>
+</head>
+<body class="email-admin">
+<main>
+    <header><p>DIGISHOT / ADMIN</p><h1>Email studio</h1><p>Product announcements for your waitlist.</p></header>
+    <section aria-labelledby="access-title">
+        <h2 id="access-title">Connect</h2>
+        <label>Admin token <input id="token" type="password" autocomplete="off" spellcheck="false"></label>
+        <button id="connect" type="button">Connect / refresh</button>
+        <p id="audience">Connect to view your audience and campaigns. The token stays in this tab’s memory.</p>
+    </section>
+    <section aria-labelledby="compose-title">
+        <h2 id="compose-title">Compose</h2>
+        <p>From: DigiShot &lt;jan.michalek@trydigishot.com&gt;</p>
+        <p>Paste your email HTML. An unsubscribe link is included automatically.</p>
+        <label>Subject <input id="subject" maxlength="200" required></label>
+        <label>HTML <textarea id="html" rows="14" maxlength="150000" spellcheck="false" placeholder="<h1>Hello from DigiShot</h1><p>Our next drop is almost here.</p>"></textarea></label>
+        <label>Plain text alternative <textarea id="text" rows="5" maxlength="30000"></textarea></label>
+        <button id="preview-button" type="button">Preview HTML</button>
+        <iframe id="preview" title="Email preview" sandbox="" referrerpolicy="no-referrer"></iframe>
+        <label>Test email address <input id="test-address" type="email" autocomplete="email"></label>
+        <button id="test" type="button">Send a test</button>
+        <button id="prepare" type="button">Prepare campaign for all database addresses</button>
+        <p>Preparation freezes this content and audience. It does not send the campaign. Resend skips unsubscribed contacts.</p>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section aria-labelledby="campaigns-title"><h2 id="campaigns-title">Campaigns</h2><div id="campaigns"></div></section>
+</main>
+</body>
+</html>

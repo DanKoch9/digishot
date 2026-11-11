@@ -1,4 +1,5 @@
 import { handleWaitlistRequest } from './routes/waitlist.ts';
+import { handleCampaignRequest } from './routes/campaigns.ts';
 import {
     checkDailyRateLimit, checkNativeRateLimit, corsHeaders, getClientIp, hasApprovedRequestHost, isProduction,
     DAILY_LIMIT_ERROR, DailyLimitExceededError,
@@ -52,6 +53,21 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = request.method.toUpperCase();
+
+    if (path === '/api/admin/emails' || path.startsWith('/api/admin/emails/')) {
+        return handleCampaignRequest(request, env);
+    }
+
+    if (path.startsWith('/admin/') && (method === 'GET' || method === 'HEAD') && env.ASSETS) {
+        const asset = await env.ASSETS.fetch(request);
+        const headers = new Headers(asset.headers);
+        // Replace the public-page policy: its frame-src would block srcdoc previews.
+        // Static _headers rules combine duplicate CSPs instead of overriding them.
+        headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+        headers.set('Cache-Control', 'no-store');
+        headers.set('X-Robots-Tag', 'noindex, nofollow');
+        return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+    }
 
     if (path === '/api/waitlist') {
         return handleWaitlistRequest(request, env, ctx);
