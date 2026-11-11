@@ -6,6 +6,7 @@ import {
 } from './lib/security.ts';
 import type { ServerEnv } from './env.ts';
 import { ADMIN_ORIGIN, hasAdminRequestHost } from './lib/admin.ts';
+import { handleCampaignUnsubscribe } from './lib/campaign-delivery.ts';
 
 const DOCUMENT_PATHS = new Set([
     '/', '/index.html', '/privacy', '/privacy.html', '/privacy/',
@@ -54,6 +55,8 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = request.method.toUpperCase();
+
+    if (path === '/api/email/unsubscribe') return handleCampaignUnsubscribe(request, env);
 
     if (path === '/api/admin/emails' || path.startsWith('/api/admin/emails/')) {
         return handleCampaignRequest(request, env);

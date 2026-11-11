@@ -35,7 +35,7 @@ async function run(task) {
 async function prepare(id) {
     let result;
     do {
-        status('Preparing audience… Keep this tab open. You can resume later from the campaign list.');
+        status('Preparing the database audience…');
         result = await api(`/${id}/prepare`, {});
         await refresh();
     } while (result.status === 'preparing');
@@ -52,9 +52,9 @@ async function refresh() {
         const heading = document.createElement('h3');
         heading.textContent = campaign.subject;
         const details = document.createElement('p');
-        details.textContent = `${campaign.status} · ${campaign.eligible} subscribed / ${campaign.total} total · ${campaign.skipped} unsubscribed skipped`;
+        details.textContent = `${campaign.status} · ${campaign.sent} accepted / ${campaign.total} total · ${campaign.failed} failed · ${campaign.uncertain} uncertain`;
         const reference = document.createElement('small');
-        reference.textContent = `Campaign ${campaign.id}${campaign.broadcast_id ? ` · Resend ${campaign.broadcast_id}` : ''}`;
+        reference.textContent = `Campaign ${campaign.id} · Cloudflare Email Sending`;
         article.append(heading, details, reference);
         if (campaign.status === 'preparing' || campaign.status === 'ready') {
             const button = document.createElement('button');
@@ -67,13 +67,13 @@ async function refresh() {
                 status('Submitting campaign…');
                 await api(`/${campaign.id}/send`, { confirm: 'SEND' });
                 await refresh();
-                status('Campaign submitted to Resend. Check delivery progress in the Resend dashboard.');
+                status('Campaign queued. Cloudflare sends up to 10 recipients per minute. Refresh to see progress.');
             }));
             article.append(button);
         }
-        if (['sending', 'uncertain'].includes(campaign.status)) {
+        if (campaign.status === 'uncertain' || campaign.uncertain > 0) {
             const warning = document.createElement('p');
-            warning.textContent = 'Check this broadcast in Resend. Do not create a replacement until you know whether it was sent.';
+            warning.textContent = 'Some delivery outcomes are uncertain. Check Cloudflare logs before sending a replacement.';
             article.append(warning);
         }
         container.append(article);

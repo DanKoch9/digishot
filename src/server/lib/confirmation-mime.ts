@@ -57,6 +57,10 @@ export function buildConfirmationMime(message: ConfirmationEmailMessage): string
         'MIME-Version: 1.0',
         'Content-Language: cs',
         'Auto-Submitted: auto-generated',
+        ...(message.unsubscribeUrl ? [
+            `List-Unsubscribe: <${validatedUnsubscribeUrl(message.unsubscribeUrl)}>`,
+            'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
+        ] : []),
         `Content-Type: multipart/alternative;\r\n boundary="${boundary}"`,
         '',
         part('text/plain', message.text),
@@ -64,4 +68,11 @@ export function buildConfirmationMime(message: ConfirmationEmailMessage): string
         `--${boundary}--`,
         '',
     ].join('\r\n');
+}
+
+function validatedUnsubscribeUrl(value: string): string {
+    if (!/^https:\/\/trydigishot\.com\/api\/email\/unsubscribe\?token=[a-f0-9-]{72}$/.test(value)) {
+        throw Object.assign(new Error('Invalid unsubscribe URL'), { code: 'E_VALIDATION_ERROR' });
+    }
+    return value;
 }

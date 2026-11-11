@@ -258,8 +258,9 @@ class ConfirmationSchemaTests(unittest.TestCase):
         migrated.executescript((ROOT / "migrations/0001_waitlist.sql").read_text())
         migrated.executescript((ROOT / "migrations/0002_waitlist_confirmations.sql").read_text())
         migrated.executescript((ROOT / "migrations/0003_email_campaigns.sql").read_text())
+        migrated.executescript((ROOT / "migrations/0004_cloudflare_campaign_delivery.sql").read_text())
         for other in (bootstrap, migrated):
-            for table in ("waitlist_signups", "waitlist_stats", "waitlist_confirmation_outbox", "email_campaigns", "email_campaign_recipients"):
+            for table in ("waitlist_signups", "waitlist_stats", "waitlist_confirmation_outbox", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes"):
                 self.assertEqual([tuple(r) for r in self.db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])
                 self.assertEqual([tuple(r) for r in self.db.execute(f"PRAGMA foreign_key_list({table})")], [tuple(r) for r in other.execute(f"PRAGMA foreign_key_list({table})")])
             # Migration 0001 already created a nonunique VIP index. Preserve it

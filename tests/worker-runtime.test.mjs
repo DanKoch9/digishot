@@ -22,6 +22,7 @@ const fixture = `
             ALLOWED_ORIGINS: 'https://trydigishot.com',
             TURNSTILE_HOSTNAMES: 'trydigishot.com', TURNSTILE_SECRET: 'fixture-secret',
             DEFAULT_DISCOUNT_CODE: 'DROP20',
+            EMAIL_ADMIN_TOKEN: 'fixture-admin-token',
             WAITLIST_POST_LIMITER: { limit: async () => ({ success: true }) },
             EMAIL: { async send(message) {
                 // EmailMessage's native constructor returns an envelope object.
@@ -34,6 +35,9 @@ const fixture = `
                     throw new Error('Expected encoded MIME alternatives');
                 }
                 calls++;
+                if (mode === 'campaign' && !raw.includes('List-Unsubscribe-Post: List-Unsubscribe=One-Click')) {
+                    throw new Error('Expected campaign unsubscribe headers');
+                }
                 return { messageId: 'native-accepted-' + mode };
             } },
         };
@@ -44,7 +48,20 @@ const fixture = `
             runtimeCtx.waitUntil(promise);
         } };
         let response;
-        if (mode === 'scheduled') {
+        if (mode === 'campaign') {
+            const id = crypto.randomUUID();
+            await env.DB.prepare("INSERT INTO email_campaigns(id, subject, html, text, status, eligible) VALUES (?, 'Test', '<p>Test</p>', 'Test', 'ready', 1)")
+                .bind(id).run();
+            await env.DB.prepare('INSERT INTO email_campaign_recipients(campaign_id, signup_id, email) VALUES (?, 999, ?)').bind(id, recipient).run();
+            response = await worker.fetch(new Request('https://admin.trydigishot.com/api/admin/emails/' + id + '/send', {
+                method: 'POST', headers: { Origin: 'https://admin.trydigishot.com', Authorization: 'Bearer fixture-admin-token', 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirm: 'SEND' }),
+            }), env, ctx);
+            worker.scheduled({ cron: '* * * * *', scheduledTime: Date.now() }, env, ctx);
+            await Promise.all(tasks);
+            const delivery = await env.DB.prepare('SELECT status, provider_message_id FROM email_campaign_deliveries WHERE campaign_id = ?').bind(id).first();
+            return Response.json({ calls, delivery, status: response.status });
+        } else if (mode === 'scheduled') {
             await env.DB.prepare('INSERT INTO waitlist_signups (email, vip_number) VALUES (?1, (SELECT rows_added + 1 FROM waitlist_stats WHERE id = 1))')
                 .bind(recipient).run();
             worker.scheduled({ cron: '* * * * *', scheduledTime: Date.now() }, env, ctx);
@@ -100,6 +117,11 @@ test('actual entrypoint exports its Durable Object and converts request/schedule
     assert.ok(signup.background >= 1);
     assert.deepEqual(signup.saved, { confirm_sent: 1, status: 'sent', attempts: 1, provider_message_id: 'native-accepted-request' });
 
+    const campaign = await result('campaign');
+    assert.equal(campaign.status, 202);
+    assert.equal(campaign.calls, 1);
+    assert.deepEqual(campaign.delivery, { status: 'sent', provider_message_id: 'native-accepted-campaign' });
+
     const duplicate = await result('request');
     assert.equal(duplicate.response.status, 200);
     assert.deepEqual(duplicate.response, signup.response);
@@ -109,7 +131,7 @@ test('actual entrypoint exports its Durable Object and converts request/schedule
     const scheduled = await result('scheduled');
     assert.equal(scheduled.response, null);
     assert.equal(scheduled.calls, 1);
-    assert.equal(scheduled.background, 1);
+    assert.equal(scheduled.background, 2);
     assert.deepEqual(scheduled.saved, { confirm_sent: 1, status: 'sent', attempts: 1, provider_message_id: 'native-accepted-scheduled' });
 
     for (const mode of ['no-email', 'preview', 'disabled']) {
