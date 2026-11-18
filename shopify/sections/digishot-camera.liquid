@@ -1,0 +1,103 @@
+{%- liquid
+  assign camera = product | default: section.settings.camera | default: all_products['digishot']
+  assign can_order = false
+  if camera != blank and camera.published_at != blank
+    assign can_order = true
+  endif
+  assign selected = camera.selected_or_first_available_variant | default: camera.variants.first
+  assign edition = selected.title | default: 'Blush'
+  assign hero_image = 'camera-pink.webp' | asset_url
+  assign first_image = selected.featured_image | default: camera.featured_image
+  if first_image
+    assign hero_image = first_image | image_url: width: 900
+  endif
+  assign names = 'Blush,Retro White,Classic,Purple,Noir' | split: ','
+-%}
+<div class="wrap" data-camera>
+  <div class="product-grid" id="edice">
+    <figure class="stage">
+      <figcaption><span class="dot"></span> <span data-caption>{{ edition | escape }}</span></figcaption>
+      <img data-camera-image src="{{ hero_image }}" alt="DigiShot {{ edition | escape }}" width="768" height="768" fetchpriority="high">
+    </figure>
+    <div class="product-info">
+      <p class="eyebrow">{{ section.settings.category | escape }}</p>
+      <h1>{{ camera.title | default: 'DigiShot' | escape }}</h1>
+      <p class="lead">{{ section.settings.headline | escape | newline_to_br }}</p>
+      <p class="intro">{{ section.settings.intro | escape }}</p>
+      <form action="{{ routes.cart_add_url }}" method="post" data-product-form data-cart="{{ routes.cart_url }}" data-orderable="{{ can_order }}">
+        <fieldset><legend>Barevná edice</legend><div class="editions">
+          {% if camera != blank %}
+            {% for variant in camera.variants %}
+              {% assign checked = false %}
+              {% if variant.id == selected.id %}{% assign checked = true %}{% endif %}
+              {% render 'digishot-edition', name: variant.title, variant: variant, checked: checked, fallback_image: hero_image %}
+            {% endfor %}
+          {% else %}
+            {% for name in names %}
+              {% render 'digishot-edition', name: name, checked: forloop.first %}
+            {% endfor %}
+          {% endif %}
+        </div></fieldset>
+        <div class="offer" aria-live="polite">
+          {% if can_order %}<strong data-price>{{ selected.price | money_with_currency }}</strong>{% endif %}
+          <span data-stock>{% unless can_order %}Prodej zatím nezačal.{% else %}{% if selected.available %}K dispozici{% else %}Vyprodáno{% endif %}{% endunless %}</span>
+        </div>
+        <div class="purchase">
+          {% if can_order %}<label>Počet <input type="number" name="quantity" value="1" min="1" step="1" required></label>{% endif %}
+          <button type="submit" class="action" {% unless can_order and selected.available %}disabled{% endunless %}>
+            {% unless can_order %}Připravujeme{% else %}{% if selected.available %}Přidat do košíku{% else %}Vyprodáno{% endif %}{% endunless %}
+          </button>
+        </div>
+        <p role="alert" data-error></p>
+        {% if can_order %}<noscript><p>Pro výběr jiné edice otevři její detail:</p>{% for variant in camera.variants %}<a href="{{ variant.url }}">{{ variant.title | escape }}</a> {% endfor %}</noscript>{% endif %}
+      </form>
+      {% if can_order and request.page_type == 'index' %}<a href="{{ camera.url }}">Detail fotoaparátu →</a>{% endif %}
+      <details open><summary>Co najdeš v balení</summary><ul>
+        <li>Retro fotoaparát DigiShot</li><li>Karta microSD na přibližně 500 fotek</li>
+        <li>USB-C kabel pro přenos fotek a nabíjení</li><li>Nastavitelný řemínek na ruku</li>
+      </ul></details>
+    </div>
+  </div>
+  <section class="gallery" id="galerie" aria-labelledby="photos-title">
+    <p class="eyebrow">Shot on DigiShot</p><h2 id="photos-title">{{ section.settings.gallery_title | escape }}</h2>
+    <div class="film">{% for n in (1..4) %}{% assign file = 'shot' | append: n | append: '.webp' %}
+      <img src="{{ file | asset_url }}" alt="Ukázkový snímek z DigiShot {{ n }}" width="640" height="853" loading="lazy">
+    {% endfor %}</div>
+  </section>
+</div>
+{% schema %}
+{
+  "name": "Fotoaparát DigiShot",
+  "settings": [
+    {
+      "type": "product",
+      "id": "camera",
+      "label": "Fotoaparát na úvodní stránce"
+    },
+    {
+      "type": "text",
+      "id": "category",
+      "label": "Kategorie",
+      "default": "Digitální fotoaparát bez displeje"
+    },
+    {
+      "type": "textarea",
+      "id": "headline",
+      "label": "Nadpis",
+      "default": "Fotky jako z roku 2005.\nPárty jako dnes."
+    },
+    {
+      "type": "text",
+      "id": "intro",
+      "label": "Popis",
+      "default": "Silný xenonový blesk, moment překvapení a ráno fotky v mobilu přes USB-C."
+    },
+    {
+      "type": "text",
+      "id": "gallery_title",
+      "label": "Nadpis galerie",
+      "default": "Žádný displej. Čistá nostalgie."
+    }
+  ]
+}
+{% endschema %}

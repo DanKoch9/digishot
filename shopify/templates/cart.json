@@ -1,0 +1,12 @@
+{
+  "layout": "digishot",
+  "sections": {
+    "main": {
+      "type": "digishot-cart",
+      "settings": {}
+    }
+  },
+  "order": [
+    "main"
+  ]
+}

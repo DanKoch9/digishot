@@ -1,0 +1,25 @@
+<section class="wrap cart"><h1>Košík</h1>
+  {% if cart.item_count == 0 %}
+    <p class="lead">Košík je zatím prázdný.</p><a class="action" href="{{ routes.root_url }}#edice">Prohlédnout fotoaparát</a>
+  {% else %}
+    <form action="{{ routes.cart_url }}" method="post" data-cart-form>
+      {% for item in cart.items %}
+        <article class="line">
+          {% if item.image %}{{ item.image | image_url: width: 200 | image_tag: loading: 'lazy' }}{% endif %}
+          <div><h2><a href="{{ item.url }}">{{ item.product.title | escape }}</a></h2>
+            <p>{{ item.variant.title | escape }}</p><a href="{{ item.url_to_remove }}">Odebrat<span class="sr"> {{ item.product.title | escape }} {{ item.variant.title | escape }}</span></a></div>
+          <label>Počet<span class="sr"> {{ item.variant.title | escape }}</span>
+            <input type="number" name="updates[{{ item.key | escape }}]" value="{{ item.quantity }}" min="0" step="1" required></label>
+          <strong>{{ item.final_line_price | money_with_currency }}</strong>
+        </article>
+      {% endfor %}
+      <p class="subtotal">Mezisoučet <strong>{{ cart.total_price | money_with_currency }}</strong></p>
+      <div class="cart-actions"><button class="secondary" name="update" type="submit">Přepočítat košík</button>
+      <button class="action" name="checkout" type="submit">Přejít k pokladně</button></div>
+      <p role="alert" data-error></p>
+    </form>
+  {% endif %}
+</section>
+{% schema %}
+{"name":"Košík DigiShot","settings":[]}
+{% endschema %}

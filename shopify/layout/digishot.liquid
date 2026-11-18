@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if request.page_type == 'cart' %}Košík{% else %}Retro fotoaparát{% endif %} | DigiShot</title>
+    <link rel="canonical" href="{{ canonical_url }}">
+    {{ content_for_header }}
+    {{ 'digishot.css' | asset_url | stylesheet_tag }}
+    <script src="{{ 'digishot.js' | asset_url }}" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Přejít na obsah</a>
+    <header class="top"><div class="wrap nav">
+      <a href="{{ routes.root_url }}" aria-label="DigiShot – obchod"><img src="{{ 'logo-dark.webp' | asset_url }}" alt="DigiShot" width="120" height="67"></a>
+      <nav aria-label="Obchod">
+        <a href="{{ routes.root_url }}#edice">Fotoaparát</a>
+        <a class="gallery-link" href="{{ routes.root_url }}#galerie">Galerie</a>
+        <a class="bag" href="{{ routes.cart_url }}">Košík <span>{{ cart.item_count }}</span></a>
+      </nav>
+    </div></header>
+    <main id="main" tabindex="-1">{{ content_for_layout }}</main>
+    <footer class="wrap bottom"><a href="https://trydigishot.com">DigiShot ↗</a>
+      {% if shop.shipping_policy.body != blank %}<a href="{{ shop.shipping_policy.url }}">Doprava</a>{% endif %}
+      {% if shop.refund_policy.body != blank %}<a href="{{ shop.refund_policy.url }}">Vrácení</a>{% endif %}
+      {% if shop.privacy_policy.body != blank %}<a href="{{ shop.privacy_policy.url }}">Ochrana soukromí</a>{% endif %}
+    </footer>
+  </body>
+</html>

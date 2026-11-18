@@ -1,0 +1,14 @@
+{
+  "layout": "digishot",
+  "sections": {
+    "main": {
+      "type": "digishot-camera",
+      "settings": {
+        "camera": "digishot"
+      }
+    }
+  },
+  "order": [
+    "main"
+  ]
+}

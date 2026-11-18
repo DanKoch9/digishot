@@ -1,0 +1,37 @@
+{%- liquid
+  case name
+    when 'Blush'
+      assign color = '#ffb7c5'
+      assign file = 'camera-pink.webp'
+    when 'Retro White'
+      assign color = '#e2e8f0'
+      assign file = 'camera-white.webp'
+    when 'Classic'
+      assign color = '#a76843'
+      assign file = 'camera-brown.webp'
+    when 'Purple'
+      assign color = '#a56bfa'
+      assign file = 'camera-purple.webp'
+    when 'Noir'
+      assign color = '#42434a'
+      assign file = 'camera-black.webp'
+    else
+      assign color = '#adb3bf'
+      assign file = nil
+  endcase
+  if variant.featured_image
+    assign image = variant.featured_image | image_url: width: 900
+  elsif file
+    assign image = file | asset_url
+  else
+    assign image = fallback_image
+  endif
+-%}
+<label class="edition" style="--chip:{{ color }}">
+  <input type="radio" name="{% if variant %}id{% else %}edition{% endif %}"
+    value="{{ variant.id | default: name | escape }}" {% if checked %}checked{% endif %}
+    data-image="{{ image | escape }}" data-name="{{ name | escape }}"
+    data-available="{{ variant.available | default: false }}"
+    {% if variant %}data-price="{{ variant.price | money_with_currency | escape }}"{% endif %}>
+  <span><i aria-hidden="true"></i>{{ name | escape }}</span>
+</label>
