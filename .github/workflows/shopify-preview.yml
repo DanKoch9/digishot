@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           : "${SHOPIFY_CLI_THEME_TOKEN:?Configure the Shopify Theme Access password in Actions secrets}"
           shopify theme list --store "$STORE" --json |
-            jq -e --arg id "$THEME" 'any(.[]; (.id | tostring) == $id and .role == "unpublished")' >/dev/null
+            jq -e --arg id "$THEME" 'any(.themes[]; (.id | tostring) == $id and .role == "unpublished")' >/dev/null
           theme_dir=$(mktemp -d)
           shopify theme pull --store "$STORE" --theme "$THEME" --path "$theme_dir"
           cp -R shopify/{assets,layout,sections,snippets,templates} "$theme_dir/"
