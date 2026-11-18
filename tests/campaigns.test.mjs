@@ -8,6 +8,7 @@ import { createDatabase } from './helpers/sqlite-d1.mjs';
 
 const draft = { subject: 'Next drop 📸', html: '<html><body><h1>Coming soon</h1></body></html>', text: 'Coming soon' };
 const origin = 'https://admin.trydigishot.com';
+const devOrigin = 'https://dev.admin.trydigishot.com';
 
 function setup(t) {
     const db = createDatabase();
@@ -61,6 +62,50 @@ test('campaign API only accepts the HTTPS admin origin remotely, even with the c
         assert.equal((await handleRequest(new Request(`${host}/api/admin/emails`), db.env)).status, 401);
     }
     assert.equal((await handleRequest(new Request('http://attacker.example/api/admin/emails'), db.env)).status, 403);
+});
+
+test('development admin uses only its preview binding and rejects cross-environment hosts', async t => {
+    const db = setup(t);
+    db.signup('dev-only@example.com');
+    const env = { ...db.env, ENVIRONMENT: 'preview', EMAIL: undefined };
+    const request = (host, path = '', body) => handleRequest(new Request(`${host}/api/admin/emails${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { Authorization: `Bearer ${env.EMAIL_ADMIN_TOKEN}`, Origin: host, 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }), env);
+    const result = await (await request(devOrigin)).json();
+    assert.equal(result.audience.total, 1);
+    assert.equal(result.environment, 'preview');
+    assert.equal(result.sendingAvailable, false);
+    assert.equal(result.testAvailable, false);
+    for (const host of [origin, 'https://dev.trydigishot.com', 'https://dev-digishot.example.workers.dev', 'http://dev.admin.trydigishot.com', `${devOrigin}:8443`, `${devOrigin}.attacker.example`]) {
+        assert.equal((await request(host)).status, 403, host);
+    }
+    assert.equal((await handleRequest(new Request(`${devOrigin}/api/admin/emails`, {
+        headers: { Authorization: `Bearer ${env.EMAIL_ADMIN_TOKEN}` },
+    }), db.env)).status, 403, 'production cannot expose its DB on the dev admin host');
+    const id = crypto.randomUUID();
+    assert.equal((await request(devOrigin, '', { ...draft, id })).status, 201);
+    assert.equal((await request(devOrigin, `/${id}/prepare`, {})).status, 200);
+    assert.equal((await request(devOrigin, `/${id}/send`, { confirm: 'SEND' })).status, 403);
+});
+
+test('campaign listing reports terminal skips separately from failures and unknown outcomes', async t => {
+    const db = setup(t);
+    const id = await queued(db, ['a@example.com', 'b@example.com', 'c@example.com', 'd@example.com', 'e@example.com']);
+    const rows = deliveries(db, id);
+    for (const [index, state] of ['sent', 'failed', 'uncertain', 'skipped'].entries()) {
+        db.sqlite.prepare('UPDATE email_campaign_deliveries SET status = ? WHERE id = ?').run(state, rows[index].id);
+    }
+    const result = await (await db.request()).json();
+    const campaign = result.campaigns[0];
+    assert.equal(campaign.total, 5);
+    assert.equal(campaign.sent, 1);
+    assert.equal(campaign.failed, 1);
+    assert.equal(campaign.uncertain, 1);
+    assert.equal(campaign.deliverySkipped, 1);
+    assert.equal(result.sendingAvailable, true);
+    assert.equal(result.environment, 'production');
 });
 
 test('draft creation freezes the audience once and never sends during preparation', async t => {

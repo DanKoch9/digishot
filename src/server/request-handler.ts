@@ -5,7 +5,7 @@ import {
     DAILY_LIMIT_ERROR, DailyLimitExceededError,
 } from './lib/security.ts';
 import type { ServerEnv } from './env.ts';
-import { ADMIN_ORIGIN, hasAdminRequestHost } from './lib/admin.ts';
+import { ADMIN_ORIGIN, DEV_ADMIN_ORIGIN, hasAdminRequestHost } from './lib/admin.ts';
 import { handleCampaignUnsubscribe } from './lib/campaign-delivery.ts';
 
 const DOCUMENT_PATHS = new Set([
@@ -82,8 +82,8 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
         return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
     }
 
-    if (url.origin === ADMIN_ORIGIN) {
-        if (url.pathname === '/' && ['GET', 'HEAD'].includes(method)) {
+    if (url.origin === ADMIN_ORIGIN || url.origin === DEV_ADMIN_ORIGIN) {
+        if (hasAdminRequestHost(request, env) && url.pathname === '/' && ['GET', 'HEAD'].includes(method)) {
             return new Response(null, { status: 302, headers: { Location: '/email', 'Cache-Control': 'no-store' } });
         }
         return new Response('Not Found', { status: 404 });

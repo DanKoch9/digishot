@@ -4,35 +4,83 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
+    <meta name="color-scheme" content="light">
     <title>DigiShot — Email studio</title>
+    <link rel="icon" href="/favicon.png">
     <link rel="stylesheet" href="/styles.min.css">
     <script type="module" src="/admin/email.js"></script>
 </head>
 <body class="email-admin">
-<main>
-    <header><p>DIGISHOT / ADMIN</p><h1>Email studio</h1><p>Product announcements for your waitlist.</p></header>
-    <section aria-labelledby="access-title">
-        <h2 id="access-title">Connect</h2>
-        <label>Admin token <input id="token" type="password" autocomplete="off" spellcheck="false"></label>
-        <button id="connect" type="button">Connect / refresh</button>
-        <p id="audience">Connect to view your audience and campaigns. The token stays in this tab’s memory.</p>
-    </section>
-    <section aria-labelledby="compose-title">
-        <h2 id="compose-title">Compose</h2>
-        <p>From: DigiShot &lt;jan.michalek@trydigishot.com&gt;</p>
-        <p>Paste your email HTML. An unsubscribe link is included automatically.</p>
-        <label>Subject <input id="subject" maxlength="200" required></label>
-        <label>HTML <textarea id="html" rows="14" maxlength="150000" spellcheck="false" placeholder="<h1>Hello from DigiShot</h1><p>Our next drop is almost here.</p>"></textarea></label>
-        <label>Plain text alternative <textarea id="text" rows="5" maxlength="30000"></textarea></label>
-        <button id="preview-button" type="button">Preview HTML</button>
-        <iframe id="preview" title="Email preview" sandbox="" referrerpolicy="no-referrer"></iframe>
-        <label>Test email address <input id="test-address" type="email" autocomplete="email"></label>
-        <button id="test" type="button">Send a test</button>
-        <button id="prepare" type="button">Prepare campaign for all database addresses</button>
-        <p>Preparation freezes this content and audience. Sending uses Cloudflare Email Sending and skips unsubscribed contacts.</p>
-    </section>
-    <p id="status" role="status" aria-live="polite"></p>
-    <section aria-labelledby="campaigns-title"><h2 id="campaigns-title">Campaigns</h2><div id="campaigns"></div></section>
+<a class="studio-skip" href="#workspace">Skip to workspace</a>
+<aside class="studio-sidebar" aria-label="Email studio navigation">
+    <a class="studio-brand" href="/email" aria-label="DigiShot Email studio">
+        <span class="studio-brand-mark" aria-hidden="true">d.</span>
+        <span>DIGISHOT<small>Email studio</small></span>
+    </a>
+    <p class="studio-nav-label">WORKSPACE</p>
+    <nav class="studio-nav" aria-label="Workspace">
+        <button type="button" data-view="campaigns" aria-current="page"><span aria-hidden="true">▤</span> Campaigns <span id="campaign-count" class="studio-count">0</span></button>
+        <button type="button" data-view="compose"><span aria-hidden="true">＋</span> Compose email</button>
+    </nav>
+    <div class="studio-sidebar-bottom">
+        <div class="studio-environment"><span class="studio-dot" aria-hidden="true"></span><span id="environment">Checking environment…</span></div>
+        <p id="database" class="studio-database"></p>
+        <section class="studio-access" aria-labelledby="access-title">
+            <div class="studio-access-heading"><h2 id="access-title">Connection</h2><span id="connection-state">Offline</span></div>
+            <details id="access-details" open>
+                <summary>Admin key <span aria-hidden="true">⌄</span></summary>
+                <form id="connect-form">
+                    <label class="studio-sr-only" for="token">Admin key</label>
+                    <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your admin key" aria-describedby="key-help">
+                    <button id="connect" class="studio-button studio-primary" type="submit">Connect</button>
+                </form>
+                <p id="key-help">Saved in this browser after connecting, until you wipe it.</p>
+            </details>
+            <button id="wipe-key" class="studio-wipe" type="button" disabled>Wipe key</button>
+        </section>
+        <p class="studio-sidebar-note">DigiShot administration</p>
+    </div>
+</aside>
+<main id="workspace" class="studio-main" tabindex="-1">
+    <header class="studio-topbar">
+        <p>Email studio <span aria-hidden="true">/</span> <span id="view-label">Campaigns</span></p>
+        <span class="studio-private"><span class="studio-dot" aria-hidden="true"></span> Private workspace</span>
+    </header>
+    <div class="studio-content">
+        <div id="status" class="studio-status" role="status" aria-live="polite" hidden></div>
+        <section id="campaigns-view" aria-labelledby="campaigns-title">
+            <div class="studio-page-heading">
+                <div><p class="studio-eyebrow">EMAIL / OVERVIEW</p><h1 id="campaigns-title">Campaigns</h1><p>Track every send, from queue to outcome.</p></div>
+                <button class="studio-button studio-primary" type="button" data-view="compose"><span aria-hidden="true">＋</span> New campaign</button>
+            </div>
+            <div class="studio-overview">
+                <div><span class="studio-label">Waitlist audience</span><strong id="audience-total">—</strong><p id="audience">Connect to load database addresses.</p></div>
+                <div class="studio-overview-note"><span class="studio-label">Delivery tracking</span><p>Success means accepted by the email provider.<br>Inbox delivery is not confirmed.</p></div>
+            </div>
+            <div class="studio-list-heading"><h2>Recent campaigns <span id="list-count"></span></h2><div class="studio-refresh"><span id="last-sync">Not connected</span><button id="refresh" class="studio-button studio-secondary" type="button" disabled><span class="studio-refresh-icon" aria-hidden="true">↻</span> Refresh</button></div></div>
+            <div id="campaigns" class="studio-campaigns" aria-busy="false">
+                <div class="studio-empty"><span class="studio-empty-icon" aria-hidden="true">↗</span><h3>Your campaigns, at a glance</h3><p>Connect with your admin key to see progress and delivery outcomes.</p><button id="focus-key" type="button" class="studio-button studio-secondary">Connect to your workspace</button></div>
+            </div>
+            <p class="studio-list-note">Latest 20 campaigns · Active sends refresh every 15 seconds</p>
+        </section>
+        <section id="compose-view" aria-labelledby="compose-title" hidden>
+            <div class="studio-page-heading"><div><p class="studio-eyebrow">EMAIL / COMPOSE</p><h1 id="compose-title">New campaign</h1><p>Write, preview, then prepare your audience.</p></div><button class="studio-button studio-secondary" type="button" data-view="campaigns">Back to campaigns</button></div>
+            <div class="studio-sender"><span class="studio-label">From</span><span>DigiShot <span class="studio-muted">&lt;jan.michalek@trydigishot.com&gt;</span></span><span class="studio-sender-note">Unsubscribe link added automatically</span></div>
+            <form id="compose-form">
+                <div class="studio-field"><label for="subject">Subject <span id="subject-count">0 / 200</span></label><input id="subject" maxlength="200" required placeholder="Give your email a subject" autocomplete="off"></div>
+                <div class="studio-editor-grid">
+                    <div class="studio-field"><label for="html">Email HTML <span>Required</span></label><textarea id="html" rows="17" maxlength="150000" required spellcheck="false" placeholder="<h1>Hello from DigiShot</h1>&#10;<p>Our next drop is almost here.</p>"></textarea></div>
+                    <section class="studio-preview" aria-labelledby="preview-title"><div class="studio-preview-heading"><h2 id="preview-title">Preview</h2><button id="preview-button" class="studio-button studio-secondary" type="button">Update preview <span aria-hidden="true">↗</span></button></div><iframe id="preview" title="Email preview" sandbox="" referrerpolicy="no-referrer"></iframe><p>Preview updates locally. External images may load.</p></section>
+                </div>
+                <div class="studio-field"><label for="text">Plain text alternative <span>For readers who prefer text</span></label><textarea id="text" rows="4" maxlength="30000" required placeholder="Write the same message in plain text."></textarea></div>
+                <div class="studio-test-row"><div><label for="test-address">Send yourself a test</label><p>Check the email in your inbox before preparing.</p></div><div class="studio-test-controls"><input id="test-address" type="email" autocomplete="email" placeholder="you@example.com" aria-label="Test email address"><button id="test" class="studio-button studio-secondary" type="button" disabled>Send test <span aria-hidden="true">↗</span></button></div></div>
+                <footer class="studio-compose-footer"><p>Preparation freezes the content and audience.<br><strong>No emails are sent until you confirm the campaign.</strong></p><button id="prepare" class="studio-button studio-primary" type="submit" disabled>Prepare campaign <span aria-hidden="true">→</span></button></footer>
+            </form>
+        </section>
+    </div>
 </main>
+<dialog id="send-dialog" class="studio-dialog" aria-labelledby="send-title" aria-describedby="send-description">
+    <form method="dialog"><p class="studio-eyebrow">CONFIRM SEND</p><h2 id="send-title">Ready to send?</h2><p id="send-description">This queues your campaign for delivery. Sending cannot be undone.</p><div class="studio-send-summary"><strong id="send-subject"></strong><p><span id="send-recipients"></span> subscribed recipients</p></div><div class="studio-dialog-actions"><button class="studio-button studio-secondary" value="cancel" autofocus>Keep reviewing</button><button id="confirm-send" class="studio-button studio-primary" value="send">Confirm &amp; send <span aria-hidden="true">↗</span></button></div></form>
+</dialog>
 </body>
 </html>

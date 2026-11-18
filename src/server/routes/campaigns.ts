@@ -69,10 +69,14 @@ export async function handleCampaignRequest(request: Request, env: ServerEnv): P
                 (SELECT COUNT(*) FROM email_campaign_recipients r WHERE r.campaign_id = c.id) AS total,
                 (SELECT COUNT(*) FROM email_campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS sent,
                 (SELECT COUNT(*) FROM email_campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'failed') AS failed,
-                (SELECT COUNT(*) FROM email_campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'uncertain') AS uncertain
+                (SELECT COUNT(*) FROM email_campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'uncertain') AS uncertain,
+                (SELECT COUNT(*) FROM email_campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'skipped') AS deliverySkipped
                 FROM email_campaigns c ORDER BY created_at DESC, rowid DESC LIMIT 20`).all();
             const audience = await env.DB.prepare('SELECT COUNT(*) AS total FROM waitlist_signups').first();
-            return json({ campaigns: campaigns.results, audience, provider: 'cloudflare', sendingAvailable: !!env.EMAIL });
+            return json({ campaigns: campaigns.results, audience, provider: 'cloudflare',
+                environment: env.ENVIRONMENT,
+                sendingAvailable: env.ENVIRONMENT === 'production' && !!env.EMAIL,
+                testAvailable: !!env.EMAIL });
         }
         if (path === '/api/admin/emails' && request.method === 'POST') {
             const body = await readBody(request);

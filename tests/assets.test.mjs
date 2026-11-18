@@ -23,7 +23,7 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         for (const file of ['index.html', `${page}.js`]) copyFileSync(join(root, 'public', page, file), join(assets, page, file));
     }
     mkdirSync(join(assets, 'admin'));
-    for (const file of ['email.html', 'email.js']) copyFileSync(join(root, 'public/admin', file), join(assets, 'admin', file));
+    for (const file of ['email.html', 'email.js', 'email-model.js']) copyFileSync(join(root, 'public/admin', file), join(assets, 'admin', file));
     const font = readdirSync(join(root, 'public/assets/fonts')).find(file => file.endsWith('.woff2'));
     mkdirSync(join(assets, 'assets/fonts'), { recursive: true });
     copyFileSync(join(root, 'public/assets/fonts', font), join(assets, 'assets/fonts', font));
