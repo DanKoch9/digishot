@@ -1,0 +1,38 @@
+name: Update DigiShot Shopify preview
+on:
+  push:
+    branches: [feature/eshop]
+permissions:
+  contents: read
+concurrency:
+  group: digishot-shopify-preview
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global @shopify/cli@5.0.2
+      - name: Update the unpublished Horizon overlay
+        env:
+          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
+          STORE: x0x1ne-ee.myshopify.com
+          THEME: '211007799628'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${SHOPIFY_CLI_THEME_TOKEN:?Configure the Shopify Theme Access password in Actions secrets}"
+          shopify theme list --store "$STORE" --json |
+            jq -e --arg id "$THEME" 'any(.[]; (.id | tostring) == $id and .role == "unpublished")' >/dev/null
+          theme_dir=$(mktemp -d)
+          shopify theme pull --store "$STORE" --theme "$THEME" --path "$theme_dir"
+          cp -R shopify/{assets,layout,sections,snippets,templates} "$theme_dir/"
+          files=()
+          while IFS= read -r -d '' file; do
+            files+=(--only "${file#shopify/}")
+          done < <(git ls-files -z shopify/{assets,layout,sections,snippets,templates})
+          shopify theme push --store "$STORE" --theme "$THEME" --path "$theme_dir" --nodelete "${files[@]}"
