@@ -130,9 +130,12 @@ export function renderVariant(variantId, lang) {
   });
 }
 
+let shopPriceCents = 149000;
+export function setShopPrice(cents) { if (Number.isSafeInteger(cents) && cents > 0) shopPriceCents = cents; }
+
 export function renderPricing(currency) {
-  const crossed = currency === 'EUR' ? '75 €' : '1 890 Kč';
-  const active = currency === 'EUR' ? '60 €' : '1 490 Kč';
+  const crossed = '';
+  const active = new Intl.NumberFormat(currency === 'EUR' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: shopPriceCents % 100 ? 2 : 0 }).format(shopPriceCents / 100);
 
   const heroReg = document.getElementById('hero-regular-price');
   if (heroReg) heroReg.innerText = crossed;

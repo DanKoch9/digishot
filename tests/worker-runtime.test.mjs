@@ -14,11 +14,12 @@ const fixture = `
     export default { async fetch(request, bindings, runtimeCtx) {
         const url = new URL(request.url);
         const mode = url.searchParams.get('mode') || 'request';
-        const recipient = mode + '@example.com';
+        const recipient = mode === 'order' ? 'jan.michalek@trydigishot.com' : mode + '@example.com';
         let calls = 0;
         const env = {
             ...bindings, ENVIRONMENT: mode === 'preview' ? 'preview' : 'production',
             CONFIRMATION_SENDING_ENABLED: mode === 'disabled' ? 'false' : 'true',
+            ORDER_SENDING_ENABLED: mode === 'order' ? 'true' : 'false',
             ALLOWED_ORIGINS: 'https://trydigishot.com',
             TURNSTILE_HOSTNAMES: 'trydigishot.com', TURNSTILE_SECRET: 'fixture-secret',
             DEFAULT_DISCOUNT_CODE: 'DROP20',
@@ -48,7 +49,19 @@ const fixture = `
             runtimeCtx.waitUntil(promise);
         } };
         let response;
-        if (mode === 'campaign') {
+        if (mode === 'order') {
+            await env.DB.prepare("UPDATE shop_settings SET enabled = 1, iban = 'CZ5855000000001265098001', recipient = 'DigiShot' WHERE id = 1").run();
+            response = await worker.fetch(new Request('https://trydigishot.com/api/orders', {
+                method: 'POST', headers: { Origin: 'https://trydigishot.com', 'Content-Type': 'application/json', 'cf-connecting-ip': 'order' },
+                body: JSON.stringify({ request_id: crypto.randomUUID(), receipt_token: 'a'.repeat(64),
+                    name: 'Test Buyer', email: 'buyer@example.com', phone: '+420777123456', street: 'Dlouhá 12',
+                    city: 'Praha', postal_code: '11000', country: 'CZ', variant: 'black', note: '',
+                    version: 1, accept_terms: true, 'cf-turnstile-response': 'order-token' }),
+            }), env, ctx);
+            await Promise.all(tasks);
+            const notification = await env.DB.prepare('SELECT status, provider_message_id FROM shop_order_notifications').first();
+            return Response.json({ calls, status: response.status, order: (await response.json()).order, notification });
+        } else if (mode === 'campaign') {
             const id = crypto.randomUUID();
             await env.DB.prepare("INSERT INTO email_campaigns(id, subject, html, text, status, eligible) VALUES (?, 'Test', '<p>Test</p>', 'Test', 'ready', 1)")
                 .bind(id).run();
@@ -94,7 +107,8 @@ test('actual entrypoint exports its Durable Object and converts request/schedule
             outboundService: async request => {
                 assert.equal(request.url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
                 assert.equal(request.method, 'POST');
-                return Response.json({ success: true, action: 'waitlist_signup', hostname: 'trydigishot.com' });
+                const form = await request.formData();
+                return Response.json({ success: true, action: form.get('response') === 'order-token' ? 'camera_order' : 'waitlist_signup', hostname: 'trydigishot.com' });
             },
         }],
     }));
@@ -122,6 +136,13 @@ test('actual entrypoint exports its Durable Object and converts request/schedule
     assert.equal(campaign.calls, 1);
     assert.deepEqual(campaign.delivery, { status: 'sent', provider_message_id: 'native-accepted-campaign' });
 
+    const order = await result('order');
+    assert.equal(order.status, 201);
+    assert.equal(order.calls, 1);
+    assert.equal(order.order.total_cents, 149000);
+    assert.equal(order.order.status, 'awaiting_payment');
+    assert.deepEqual(order.notification, { status: 'sent', provider_message_id: 'native-accepted-order' });
+
     const duplicate = await result('request');
     assert.equal(duplicate.response.status, 200);
     assert.deepEqual(duplicate.response, signup.response);
@@ -131,7 +152,7 @@ test('actual entrypoint exports its Durable Object and converts request/schedule
     const scheduled = await result('scheduled');
     assert.equal(scheduled.response, null);
     assert.equal(scheduled.calls, 1);
-    assert.equal(scheduled.background, 2);
+    assert.equal(scheduled.background, 3);
     assert.deepEqual(scheduled.saved, { confirm_sent: 1, status: 'sent', attempts: 1, provider_message_id: 'native-accepted-scheduled' });
 
     for (const mode of ['no-email', 'preview', 'disabled']) {

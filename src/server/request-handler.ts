@@ -7,6 +7,8 @@ import {
 import type { ServerEnv } from './env.ts';
 import { ADMIN_ORIGIN, DEV_ADMIN_ORIGIN, hasAdminRequestHost } from './lib/admin.ts';
 import { handleCampaignUnsubscribe } from './lib/campaign-delivery.ts';
+import { handleOrderRequest } from './routes/orders.ts';
+import { handleShopAdmin } from './routes/shop-admin.ts';
 
 const DOCUMENT_PATHS = new Set([
     '/', '/index.html', '/privacy', '/privacy.html', '/privacy/',
@@ -57,6 +59,11 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
     const method = request.method.toUpperCase();
 
     if (path === '/api/email/unsubscribe') return handleCampaignUnsubscribe(request, env);
+
+    if (path.startsWith('/api/admin/shop/')) return handleShopAdmin(request, env, ctx);
+    if (path === '/api/orders' || path.startsWith('/api/orders/') || path === '/api/shop/config') {
+        return handleOrderRequest(request, env, ctx);
+    }
 
     if (path === '/api/admin/emails' || path.startsWith('/api/admin/emails/')) {
         return handleCampaignRequest(request, env);

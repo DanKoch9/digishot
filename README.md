@@ -1,5 +1,10 @@
 # DigiShot Rebuilt — Ultra-Fast, Privacy-First, Cloudflare D1 Ready
 
+The storefront now takes camera orders directly at `/order`, using Czech QR
+bank payments and `/admin/shop` for settings and fulfilment. See [ORDERING.md](ORDERING.md)
+for setup, notifications and dev/production isolation. Older waitlist sections
+below describe the retained historical backend.
+
 Rebuilt modern version of DigiShot, engineered from scratch to replace the bloated, unoptimized single-bundle codebase with full EU consumer regulatory compliance and zero dark patterns.
 
 ## 🚀 Key Improvements Overview

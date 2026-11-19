@@ -3,7 +3,7 @@ import { VARIANTS, renderVariant, renderPricing } from './product.js';
 import { setResponsiveImage } from './images.js';
 import { createDialogManager } from './dialogs.js';
 import { sound, triggerFlash } from './effects.js';
-import { createWaitlist } from './waitlist.js';
+import { createShop } from './shop.js';
 import { initPreferences } from './preferences.js';
 import { priceText } from './signup.js';
 
@@ -34,16 +34,12 @@ const dialogs = createDialogManager({
     if (dialog.id === 'waitlist-modal') sound.playClick();
   }
 });
-const waitlist = createWaitlist({
-  dialogs,
-  getLanguage: () => currentLang,
-  getVariant: () => selectedVariant,
-  renderVariant: () => renderVariant(selectedVariant, currentLang)
-});
+const shop = createShop({ getLanguage: () => currentLang, getVariant: () => selectedVariant });
 
 function updateVariant(variantId) {
   selectedVariant = VARIANTS[variantId] ? variantId : 'blush';
   renderVariant(selectedVariant, currentLang);
+  shop.render();
 }
 
 function updatePricing() {
@@ -57,7 +53,7 @@ function updateLanguage(lang) {
   setStoredItem(STORAGE_KEY_LANG, currentLang);
   renderTranslations(currentLang);
   renderVariant(selectedVariant, currentLang);
-  waitlist.render();
+  shop.render();
   updatePricing();
 }
 
@@ -251,14 +247,6 @@ function init() {
     });
   }
 
-  // Check existing VIP pass & restore preferences
-  const existingPass = waitlist.getPass();
-  if (existingPass?.variant && VARIANTS[existingPass.variant]) {
-    selectedVariant = existingPass.variant;
-  } else {
-    selectedVariant = 'blush';
-  }
-
   const savedLang = getStoredItem(STORAGE_KEY_LANG);
   if (savedLang === 'en' || savedLang === 'cz') {
     currentLang = savedLang;
@@ -275,14 +263,14 @@ function init() {
 
   initPreferences({ onLanguage: updateLanguage, onCurrency: syncCurrencyUI });
   const mobileBar = document.getElementById('mobile-bottom-bar');
-  const hero = document.getElementById('hero-waitlist-form');
+  const hero = document.getElementById('hero-purchase');
   if (mobileBar && hero && typeof IntersectionObserver !== 'undefined') {
     new IntersectionObserver(([entry]) => {
       mobileBar.dataset.visible = String(!entry.isIntersecting && entry.boundingClientRect.bottom < 0);
     }).observe(hero);
   }
 
-  waitlist.init();
+  shop.init();
 }
 
 // Safe DOMContentLoaded wrapper (supports non-blocking defer/async execution)

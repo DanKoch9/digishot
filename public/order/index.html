@@ -1,334 +1,88 @@
 <!DOCTYPE html>
 <html lang="cs" class="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DigiShot | Registrace na waitlist</title>
-  <meta name="description" content="Tvoje místo v Dropu #1 je skoro jisté. Zvol si barvu a získej 20% slevu.">
-
-  <link rel="icon" type="image/png" href="/favicon.png">
-
-  <!-- Fonts -->
-  <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-v12.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-ext-v12.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/jetbrains-mono-latin-v24.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/jetbrains-mono-latin-ext-v24.woff2" as="font" type="font/woff2" crossorigin>
-
-  <link rel="stylesheet" href="/styles.min.css">
-  <script src="/analytics.js" defer></script>
-  <script type="module" src="/order/order.js"></script>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DigiShot | Objednávka</title>
+  <meta name="description" content="Jeden foťák, tvoje barva, jednoduchá QR platba.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/styles.min.css">
+  <script src="/analytics.js" defer></script><script type="module" src="/order/order.js"></script>
 </head>
-<body class="bg-[#F8FAF7] dark:bg-[#090A0E] text-slate-900 dark:text-slate-100 min-h-screen flex flex-col justify-between relative grain-overlay pb-8 transition-colors duration-300">
-
-  <!-- Confetti Canvas -->
-  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-[110]" aria-hidden="true"></canvas>
-
-  <!-- Sticky Glassmorphism Top Bar -->
-  <header class="sticky top-0 z-50 w-full bg-white/85 dark:bg-[#0B0B0C]/85 backdrop-blur-md border-b border-gray-100/80 dark:border-white/10 transition-all">
-    <div class="flow-header-row py-2.5 px-6 max-w-7xl mx-auto grid grid-cols-[1fr_auto_1fr] items-center overflow-visible">
-      <a href="/" id="order-back-link" class="justify-self-start text-xs font-mono font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors">
-        ← Zpět
-      </a>
-
-      <!-- Centered Logo -->
-      <a href="/" class="flex items-center justify-self-center no-underline select-none flex-shrink-0 relative overflow-visible" aria-label="DigiShot Domů">
-        <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:center;" src="/assets/logos/144/logo.webp" srcset="/assets/logos/144/logo.webp 144w, /assets/logos/288/logo.webp 288w, /assets/logos/432/logo.webp 432w" sizes="135px" width="669" height="373" decoding="async">
-        <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:center;" src="/assets/logos/144/logo-dark.webp" srcset="/assets/logos/144/logo-dark.webp 144w, /assets/logos/288/logo-dark.webp 288w, /assets/logos/432/logo-dark.webp 432w" sizes="135px" width="669" height="373" decoding="async">
-      </a>
-
-      <div id="site-preferences"></div>
-
-    </div>
+<body class="shop-page">
+  <header class="shop-header">
+    <a href="/" class="shop-back" data-text="back">← Zpět na web</a>
+    <a href="/" class="shop-wordmark" aria-label="DigiShot home">DigiShot<span>®</span></a>
+    <div id="site-preferences"></div>
   </header>
-
-  <!-- Main Container -->
-  <main class="flex-grow flex items-center justify-center px-4 py-6 w-full">
-    <div class="max-w-lg w-full mx-auto space-y-6">
-
-      <!-- Header Block -->
-      <div id="order-header-block" class="text-center space-y-3">
-        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
-          <span id="order-step-badge">Drop #1 · Waitlist</span>
-          <span>•</span>
-          <span id="order-discount-badge">Sleva 20 % (1 490 Kč / 60 €)</span>
-        </div>
-
-        <h1 id="order-title" class="text-2xl sm:text-3xl font-black tracking-tight text-zinc-950 dark:text-white">
-          Tvoje místo v Dropu #1 je skoro jisté.
-        </h1>
-
-        <p id="order-subtitle" class="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-md mx-auto">
-          Ještě pár rychlých detailů a jsi na listu. Kód na −20 % a odkaz s 2h náskokem ti pak přijdou e-mailem.
-        </p>
-      </div>
-
-      <!-- Main Order Card (Super Fast & Clean) -->
-      <div class="p-6 sm:p-7 rounded-3xl bg-white dark:bg-[#0C0D12] border border-black/10 dark:border-white/10 shadow-xl">
-        
-        <form id="order-form" action="/order" novalidate class="space-y-4">
-
-          <!-- 1. Email -->
-          <div class="space-y-1">
-            <label for="order-email-input" id="order-email-label" class="block text-xs font-bold text-zinc-800 dark:text-zinc-200 font-mono">
-              Tvůj e-mail:
-            </label>
-            <input 
-              type="email" 
-              id="order-email-input" 
-              required 
-              placeholder="tvuj.email@gmail.com" 
-              autocomplete="email" aria-describedby="order-error-msg"
-              class="ds-input w-full px-4 py-3 rounded-xl text-base font-medium"
-            >
-          </div>
-
-          <!-- 2. Jméno (nepovinné) -->
-          <div class="space-y-1">
-            <label for="order-name-input" id="order-name-label" class="block text-xs font-bold text-zinc-800 dark:text-zinc-200 font-mono">
-              Jméno (nepovinné)
-            </label>
-            <input 
-              type="text" 
-              id="order-name-input" 
-              placeholder="např. Jan Novák" 
-              autocomplete="name"
-              class="ds-input w-full px-4 py-3 rounded-xl text-base font-medium"
-            >
-          </div>
-
-          <!-- 3. Telefon (nepovinné) -->
-          <div class="space-y-1">
-            <div class="flex items-center justify-between">
-              <label for="order-phone-input" id="order-phone-label" class="block text-xs font-bold text-zinc-800 dark:text-zinc-200 font-mono">
-                Číslo (nepovinné)
-              </label>
+  <main class="shop-shell">
+    <div id="test-banner" class="shop-notice" hidden data-text="test"></div>
+    <div id="order-error" class="shop-error" role="alert" hidden></div>
+    <noscript>Pro objednání zapni JavaScript, nebo napiš na jan.michalek@trydigishot.com.</noscript>
+    <section id="checkout-view" class="checkout-layout">
+      <div class="checkout-details">
+        <p class="shop-eyebrow" data-text="eyebrow">DIGISHOT / OBJEDNÁVKA</p>
+        <h1 data-text="title">Tvůj další příběh.<br>Bez displeje.</h1>
+        <p class="shop-intro" data-text="intro">Vyplň adresu. Potvrď objednávku. Zaplať QR kódem.</p>
+        <form id="order-form">
+          <fieldset id="order-fields" disabled>
+            <legend data-text="contact">01 / Kontakt</legend>
+            <div class="shop-fields two-fields">
+              <label><span data-text="name">Celé jméno</span><input name="name" autocomplete="name" required minlength="2" maxlength="100"></label>
+              <label><span data-text="email">E-mail</span><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+              <label class="full-field"><span data-text="phone">Telefon pro doručení</span><input name="phone" type="tel" autocomplete="tel" placeholder="+420 777 123 456" required minlength="9" maxlength="30"></label>
             </div>
-            <input 
-              type="tel" 
-              id="order-phone-input" 
-              placeholder="+420 777 123 456" 
-              autocomplete="tel" maxlength="40"
-              class="ds-input w-full px-4 py-3 rounded-xl text-base font-medium"
-            >
-            <p id="order-phone-helper" class="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-              Kdyby se něco změnilo s dropem, ozveme se. Nic jiného.
-            </p>
-          </div>
-
-          <!-- 4. Výběr barvy foťáku (kompaktní widget přímo pod telefonním číslem) -->
-          <div class="pt-2 space-y-2 border-t border-black/5 dark:border-white/5">
-            <div class="order-color-heading flex items-center justify-between">
-              <span id="order-color-label" class="text-xs font-bold text-zinc-800 dark:text-zinc-200 font-mono">
-                Vyber si svůj vibe
-              </span>
-              <span id="order-color-helper" class="text-[10px] text-zinc-400 font-mono">
-                Barvu můžeš kdykoli později změnit.
-              </span>
+            <h2 class="shop-section-label" data-text="shipping">02 / Doručení</h2>
+            <div class="shop-fields two-fields">
+              <label class="full-field"><span data-text="street">Ulice a číslo domu</span><input name="street" autocomplete="address-line1" required minlength="3" maxlength="160"></label>
+              <label><span data-text="city">Město</span><input name="city" autocomplete="address-level2" required minlength="2" maxlength="100"></label>
+              <label><span data-text="postal">PSČ</span><input name="postal_code" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{3} ?[0-9]{2}" placeholder="110 00" required maxlength="6"></label>
+              <label class="full-field"><span data-text="country">Země</span><select name="country" autocomplete="country"><option value="CZ" data-text="czechia">Česká republika</option></select></label>
+              <label class="full-field"><span data-text="note">Poznámka k doručení (nepovinné)</span><textarea name="note" maxlength="500" rows="2"></textarea></label>
             </div>
-
-            <!-- Compact Swatch Grid -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              
-              <!-- Blush -->
-              <button type="button" class="order-variant-pill p-2 rounded-xl border text-xs text-left transition-all cursor-pointer flex items-center gap-2 ring-2 ring-emerald-500 border-transparent bg-emerald-500/10 font-bold" data-variant="blush">
-                <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #FFB7C5;"></span>
-                <div class="truncate">
-                  <div class="text-zinc-900 dark:text-white leading-tight">Blush</div>
-                  <div id="order-variant-blush-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">pastel & glitter</div>
-                </div>
-              </button>
-
-              <!-- Retro White -->
-              <button type="button" class="order-variant-pill p-2 rounded-xl border border-black/10 dark:border-white/10 text-xs text-left transition-all cursor-pointer flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 opacity-70" data-variant="white">
-                <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #E2E8F0;"></span>
-                <div class="truncate">
-                  <div class="text-zinc-900 dark:text-white leading-tight">Retro White</div>
-                  <div id="order-variant-white-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">čistý Y2K</div>
-                </div>
-              </button>
-
-              <!-- Classic -->
-              <button type="button" class="order-variant-pill p-2 rounded-xl border border-black/10 dark:border-white/10 text-xs text-left transition-all cursor-pointer flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 opacity-70" data-variant="brown">
-                <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #8D4F28;"></span>
-                <div class="truncate">
-                  <div class="text-zinc-900 dark:text-white leading-tight">Classic</div>
-                  <div id="order-variant-brown-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">vintage koňak</div>
-                </div>
-              </button>
-
-              <!-- Purple -->
-              <button type="button" class="order-variant-pill p-2 rounded-xl border border-black/10 dark:border-white/10 text-xs text-left transition-all cursor-pointer flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 opacity-70" data-variant="purple">
-                <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #9333EA;"></span>
-                <div class="truncate">
-                  <div class="text-zinc-900 dark:text-white leading-tight">Purple</div>
-                  <div id="order-variant-purple-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">neonový rave</div>
-                </div>
-              </button>
-
-              <!-- Noir -->
-              <button type="button" class="order-variant-pill p-2 rounded-xl border border-black/10 dark:border-white/10 text-xs text-left transition-all cursor-pointer flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 opacity-70 col-span-2 sm:col-span-1" data-variant="black">
-                <span class="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0" style="background-color: #27272A;"></span>
-                <div class="truncate">
-                  <div class="text-zinc-900 dark:text-white leading-tight">Noir</div>
-                  <div id="order-variant-black-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-normal">matná noc</div>
-                </div>
-              </button>
-
-            </div>
-          </div>
-
-          <!-- Turnstile Verification -->
-          <div class="pt-1 space-y-1">
+            <label class="shop-consent"><input type="checkbox" name="accept_terms" required><span data-text="consent">Potvrzuji správnost údajů a objednávku s povinností platby.</span></label>
+            <p class="shop-fineprint"><span data-text="privacy">Jak nakládáme s tvými údaji:</span> <a href="/privacy" data-text="privacyLink">ochrana osobních údajů</a>.</p>
             <div id="order-turnstile"></div>
-            <p id="order-turnstile-status" role="status" aria-live="polite" class="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-              Ještě rychle ověříme, že nejsi robot 🤖
-            </p>
-            <button type="button" id="order-turnstile-retry" class="hidden text-xs font-bold underline text-emerald-600 dark:text-emerald-400 cursor-pointer">
-              Obnovit ověření
-            </button>
-          </div>
-
-          <!-- Error Message -->
-          <div id="order-error-msg" role="alert" class="hidden text-xs text-rose-500 font-mono p-3 rounded-xl bg-rose-500/10 border border-rose-500/30"></div>
-
-          <!-- CTA Button -->
-          <div class="pt-2">
-            <button 
-              type="submit" 
-              id="order-submit-btn" 
-              class="w-full py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-base shadow-lg transition-all flex items-center justify-center space-x-2 cursor-pointer active:scale-95 disabled:opacity-50"
-            >
-              <span id="order-submit-btn-text">Jsem in ✦</span>
-            </button>
-            <p id="order-subcta" class="text-center text-[11px] text-zinc-500 dark:text-zinc-400 mt-2 font-mono">
-              Odesláním se k ničemu nezavazuješ. Rozmyslet si to můžeš kdykoli.
-            </p>
-          </div>
-
+            <p id="verification-status" class="shop-fineprint" aria-live="polite"></p>
+            <button id="verification-retry" type="button" class="shop-text-button" hidden data-text="verifyAgain">Obnovit ověření</button>
+            <button id="order-submit" class="shop-primary" type="submit" disabled data-text="submit">Objednat s povinností platby →</button>
+            <p class="shop-fineprint" data-text="paymentNote">Platba převodem v Kč. QR kód zobrazíme po potvrzení objednávky.</p>
+          </fieldset>
         </form>
-
-        <!-- Success View (Hidden Initially) -->
-        <div id="order-success-view" class="hidden text-center py-6 space-y-5 animate-fade-in font-sans">
-          <div class="w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center border border-emerald-500/30 shadow-sm">
-            <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-          </div>
-
-          <div class="space-y-1">
-            <h2 id="order-success-title" tabindex="-1" class="text-2xl font-black text-zinc-950 dark:text-white">
-              Jsi v Dropu #1! 🎉
-            </h2>
-            <p id="order-success-text" class="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-sm mx-auto">
-              Podrželi jsme ti foťák. Na e-mail ti právě letí potvrzení.
-            </p>
-          </div>
-
-          <!-- What happens next list -->
-          <div class="text-left max-w-sm mx-auto p-4 rounded-2xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/5 dark:border-white/5 space-y-2 text-xs font-mono">
-            <span id="order-success-next-title" class="font-bold text-zinc-900 dark:text-white block mb-1">Co bude dál:</span>
-            <div class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
-              <span>✉️</span>
-              <span id="order-success-step-1"><strong>Teď:</strong> mrkni do schránky (kdyžtak i do spamu / Promoakcí).</span>
-            </div>
-            <div class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
-              <span>⏰</span>
-              <span id="order-success-step-2"><strong>Před dropem:</strong> pošleme ti odkaz s 2h náskokem a kódem DROP20.</span>
-            </div>
-            <div class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
-              <span>📦</span>
-              <span id="order-success-step-3"><strong>Až budou foťáky ready:</strong> zaplatíš 1 490 Kč a posíláme.</span>
-            </div>
-          </div>
-
-          <!-- Secondary CTA -->
-          <div class="pt-2 text-xs font-mono text-zinc-500 dark:text-zinc-400">
-            <a id="order-success-follow" href="https://instagram.com/trydigishot" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-950 dark:hover:text-white transition-colors underline font-bold">
-              Sleduj nás na @trydigishot
-            </a>
-            <span id="order-success-share" class="block mt-1 text-[11px] text-zinc-400">Pošli to kámošce, ať máte stejný 📸</span>
-          </div>
-
-          <!-- Back Link -->
-          <div class="pt-3">
-            <a id="order-success-back-home" href="/" class="inline-block py-2.5 px-5 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-zinc-800 dark:text-white font-bold text-xs font-mono transition-all">
-              Zpět na web →
-            </a>
-          </div>
+      </div>
+      <aside class="checkout-summary" aria-label="Order summary">
+        <p class="shop-eyebrow" data-text="yourCamera">TVŮJ DIGISHOT / 1 KUS</p>
+        <div class="shop-camera-stage"><img id="order-camera" src="/assets/cameras/480/camera-pink.webp" width="480" height="480" alt="DigiShot Blush"></div>
+        <div class="shop-product-heading"><h2 id="camera-name">DigiShot Blush</h2><span class="shop-product-tag">NO SCREEN. JUST MEMORIES.</span></div>
+        <p class="shop-fineprint" data-text="colour">Vyber si barvu</p>
+        <div id="order-colours" class="shop-swatches" role="group" aria-label="Camera colour"></div>
+        <dl class="shop-totals">
+          <div><dt data-text="camera">Foťák</dt><dd id="camera-price">—</dd></div>
+          <div><dt data-text="delivery">Doručení po ČR</dt><dd id="shipping-price">—</dd></div>
+          <div class="shop-grand-total"><dt data-text="total">Celkem</dt><dd id="order-total">—</dd></div>
+        </dl>
+        <div class="shop-summary-note"><span>↗</span><p data-text="summaryNote">Jedna objednávka. Jeden foťák. Po přijetí platby připravíme tvoji zásilku.</p></div>
+      </aside>
+    </section>
+    <section id="payment-view" class="payment-layout" hidden aria-labelledby="payment-title">
+      <div>
+        <p class="shop-eyebrow" id="payment-number"></p>
+        <h1 id="payment-title" tabindex="-1" data-text="paymentTitle">Objednávka je tvoje.<br>Teď už jen zaplatit.</h1>
+        <p id="payment-status" class="shop-intro"></p>
+        <div id="payment-instructions">
+          <p class="shop-fineprint" data-text="scan"></p>
+          <dl id="payment-details" class="shop-payment-details"></dl>
         </div>
-
+        <p class="shop-fineprint" data-text="saved"></p>
+        <button id="refresh-order" class="shop-secondary" data-text="refresh">Obnovit stav objednávky</button>
+        <button id="new-order" class="shop-text-button" data-text="another">Objednat další foťák</button>
       </div>
-
-      <!-- Jak to funguje block -->
-      <div class="p-5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/10 dark:border-white/10 space-y-2.5 text-xs">
-        <span id="order-steps-title" class="font-mono font-bold uppercase tracking-wider text-zinc-900 dark:text-white block">Jak to funguje?</span>
-        <ol class="space-y-2 text-zinc-600 dark:text-zinc-300">
-          <li class="flex items-start gap-2">
-            <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400">1.</span>
-            <span id="order-step-1"><strong>Dnes:</strong> vybereš barvu a necháš kontakt. Hotovo za 10 vteřin.</span>
-          </li>
-          <li class="flex items-start gap-2">
-            <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400">2.</span>
-            <span id="order-step-2"><strong>Před dropem:</strong> přijde ti soukromý odkaz s 2h náskokem.</span>
-          </li>
-          <li class="flex items-start gap-2">
-            <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400">3.</span>
-            <span id="order-step-3"><strong>Po dropu:</strong> zaplatíš 1 490 Kč (místo 1 890 Kč) až když je foťák ready – a pak už jen fotíš.</span>
-          </li>
-        </ol>
-      </div>
-
-      <!-- Trust Box / Mini FAQ Accordion -->
-      <div class="p-5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/10 dark:border-white/10 space-y-3 text-xs">
-        <span id="order-faq-title" class="font-mono font-bold uppercase tracking-wider text-zinc-900 dark:text-white block">
-          Časté otázky (FAQ)
-        </span>
-
-        <details class="group cursor-pointer">
-          <summary class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
-            <span id="order-faq-1-q">Je to fakt bez rizika?</span>
-            <span class="text-zinc-400 group-open:rotate-180 transition-transform">▼</span>
-          </summary>
-          <p id="order-faq-1-a" class="mt-1 text-zinc-600 dark:text-zinc-400 leading-relaxed pl-2 border-l-2 border-emerald-500/40">
-            Jo. Teď si jen držíš místo. Platit budeš až ve chvíli, kdy je foťák připravený k odeslání – a i tehdy se můžeš rozhodnout, že ne.
-          </p>
-        </details>
-
-        <details class="group cursor-pointer">
-          <summary class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
-            <span id="order-faq-2-q">Kdy a kolik zaplatím?</span>
-            <span class="text-zinc-400 group-open:rotate-180 transition-transform">▼</span>
-          </summary>
-          <p id="order-faq-2-a" class="mt-1 text-zinc-600 dark:text-zinc-400 leading-relaxed pl-2 border-l-2 border-emerald-500/40">
-            1 490 Kč (60 €) s kódem DROP20, běžná cena je 1 890 Kč. Odkaz na platbu ti pošleme e-mailem. Přesný termín dropu ještě ladíme – dáme vědět jako prvním tobě.
-          </p>
-        </details>
-
-        <details class="group cursor-pointer">
-          <summary class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
-            <span id="order-faq-3-q">Co dostanu v krabici?</span>
-            <span class="text-zinc-400 group-open:rotate-180 transition-transform">▼</span>
-          </summary>
-          <p id="order-faq-3-a" class="mt-1 text-zinc-600 dark:text-zinc-400 leading-relaxed pl-2 border-l-2 border-emerald-500/40">
-            Foťák, paměťovou kartu (~500 fotek), USB-C kabel a řemínek na ruku. Fotíš hned po vybalení.
-          </p>
-        </details>
-
-        <details class="group cursor-pointer">
-          <summary class="font-bold text-zinc-800 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors list-none flex justify-between items-center">
-            <span id="order-faq-4-q">Kdo za tím stojí?</span>
-            <span class="text-zinc-400 group-open:rotate-180 transition-transform">▼</span>
-          </summary>
-          <p id="order-faq-4-a" class="mt-1 text-zinc-600 dark:text-zinc-400 leading-relaxed pl-2 border-l-2 border-emerald-500/40">
-            Malý tým z Česka – Honza, David a Dany. Na každou zprávu odpovídá skutečný člověk. 👋 Napiš nám na IG/TikTok @trydigishot.
-          </p>
-        </details>
-      </div>
-
-    </div>
+      <aside id="payment-qr-panel" class="payment-qr-panel">
+        <span class="shop-eyebrow">QR PLATBA / CZK</span><div id="payment-qr" class="payment-qr"></div>
+        <strong id="payment-total" class="payment-total"></strong>
+        <a id="download-qr" class="shop-secondary" download="digishot-qr-platba.png" data-text="download">Stáhnout QR kód ↓</a>
+      </aside>
+    </section>
   </main>
-
-  <footer class="py-3 px-4 text-center text-xs font-mono text-zinc-500 dark:text-zinc-400">
-    <span id="order-footer-text">© DigiShot 2026 • Malý tým z Česka (Honza, David a Dany)</span>
-  </footer>
-
+  <footer class="shop-footer"><span>DigiShot © 2026</span><a href="mailto:jan.michalek@trydigishot.com">jan.michalek@trydigishot.com</a><a href="/privacy" data-text="privacyLink">Ochrana osobních údajů</a></footer>
 </body>
 </html>

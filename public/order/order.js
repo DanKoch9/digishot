@@ -1,393 +1,142 @@
-import { I18N } from '../i18n.js';
-import { sound, fireConfetti } from '../effects.js';
-import { isValidEmail, showEmailError, getPreference, priceText, hasAcknowledgement } from '../signup.js';
+import { VARIANTS } from '../product.js';
+import { getPreference, setPreference } from '../signup.js';
 import { initPreferences } from '../preferences.js';
+import { paymentQr } from './qr.js';
+import { COPY } from './copy.js';
 
-let selectedVariant = 'blush';
-let turnstileToken = '';
-let turnstileWidgetId = null;
-let isSubmitting = false;
-let currentLang = 'cz';
-let submittedDetails = null;
-
-const VARIANT_NAMES = {
-  cz: {
-    blush: 'Blush Pink',
-    white: 'Retro White',
-    brown: 'Classic',
-    purple: 'Purple',
-    black: 'Noir'
-  },
-  en: {
-    blush: 'Blush Pink',
-    white: 'Retro White',
-    brown: 'Classic',
-    purple: 'Purple',
-    black: 'Noir'
-  }
-};
-
-function initOrderPage() {
-  // Sync language
-  const savedLang = getPreference('digishot_lang');
-  if (savedLang === 'en' || savedLang === 'cz') {
-    currentLang = savedLang;
-  }
-  applyLanguage(currentLang);
-
-  // Sync theme
-  const savedTheme = getPreference('digishot_theme');
-  if (savedTheme === 'dark') {
-    document.documentElement.classList.add('dark');
-  } else if (savedTheme === 'light') {
-    document.documentElement.classList.remove('dark');
-  }
-
-  initPreferences({
-    onLanguage: lang => { currentLang = lang; applyLanguage(lang); },
-    onCurrency: () => applyLanguage(currentLang)
-  });
-
-  function applyLanguage(lang) {
-    const t = I18N[lang] || I18N.cz;
-    document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
-    document.title = lang === 'en' ? 'DigiShot | Join the waitlist' : 'DigiShot | Registrace na waitlist';
-    const currency = getPreference('digishot_currency') || 'CZK';
-
-    const oBack = document.getElementById('order-back-link');
-    if (oBack && t.orderBack) oBack.innerText = t.orderBack;
-    const oStep = document.getElementById('order-step-badge');
-    if (oStep) oStep.innerText = 'Drop #1 · Waitlist';
-    const oDisc = document.getElementById('order-discount-badge');
-    if (oDisc && t.orderDiscountBadge) oDisc.innerText = priceText(t.orderDiscountBadge, currency);
-    const oTitle = document.getElementById('order-title');
-    if (oTitle) oTitle.innerText = t.orderTitle;
-    const oSub = document.getElementById('order-subtitle');
-    if (oSub) oSub.innerText = t.orderSubtitle;
-    const oEmailLbl = document.getElementById('order-email-label');
-    if (oEmailLbl && t.orderEmailLabel) oEmailLbl.innerText = t.orderEmailLabel;
-    const oEmailInp = document.getElementById('order-email-input');
-    if (oEmailInp && t.orderEmailPlaceholder) oEmailInp.placeholder = t.orderEmailPlaceholder;
-    const oNameLbl = document.getElementById('order-name-label');
-    if (oNameLbl) oNameLbl.innerText = t.orderNameLabel;
-    const oNameInp = document.getElementById('order-name-input');
-    if (oNameInp && t.orderNamePlaceholder) oNameInp.placeholder = t.orderNamePlaceholder;
-    const oPhoneLbl = document.getElementById('order-phone-label');
-    if (oPhoneLbl) oPhoneLbl.innerText = t.orderPhoneLabel;
-    const oPhoneInp = document.getElementById('order-phone-input');
-    if (oPhoneInp && t.orderPhonePlaceholder) oPhoneInp.placeholder = t.orderPhonePlaceholder;
-    const oPhoneHlp = document.getElementById('order-phone-helper');
-    if (oPhoneHlp) oPhoneHlp.innerText = t.orderPhoneHelper;
-    const oColorLbl = document.getElementById('order-color-label');
-    if (oColorLbl) oColorLbl.innerText = t.orderColorLabel;
-    const oColorHlp = document.getElementById('order-color-helper');
-    if (oColorHlp) oColorHlp.innerText = t.orderColorHelper;
-    const oCta = document.getElementById('order-submit-btn-text');
-    if (oCta) oCta.innerText = isSubmitting ? (lang === 'en' ? 'Submitting…' : 'Odesílám…') : t.orderCta;
-    const oSubCta = document.getElementById('order-subcta');
-    if (oSubCta) oSubCta.innerText = t.orderSubCta;
-
-    const variantDescMap = {
-      blush: t.orderVariantBlushDesc,
-      white: t.orderVariantWhiteDesc,
-      brown: t.orderVariantClassicDesc,
-      purple: t.orderVariantPurpleDesc,
-      black: t.orderVariantNoirDesc
-    };
-    for (const [key, desc] of Object.entries(variantDescMap)) {
-      const el = document.getElementById(`order-variant-${key}-desc`);
-      if (el && desc) el.innerText = desc;
-    }
-
-    const oRetry = document.getElementById('order-turnstile-retry');
-    if (oRetry && t.turnstileRetry) oRetry.innerText = t.turnstileRetry;
-    const oStatus = document.getElementById('order-turnstile-status');
-    if (oStatus && !turnstileToken && t.landingRobotCheck) oStatus.innerText = t.landingRobotCheck;
-
-    const oStepsTitle = document.getElementById('order-steps-title');
-    if (oStepsTitle && t.orderStepsTitle) oStepsTitle.innerText = t.orderStepsTitle;
-    for (let i = 1; i <= 3; i++) {
-      const step = document.getElementById(`order-step-${i}`);
-      if (step && t[`orderStep${i}`]) step.innerText = priceText(t[`orderStep${i}`], currency);
-    }
-
-    // FAQ
-    const oFaqTitle = document.getElementById('order-faq-title');
-    if (oFaqTitle && t.orderFaqTitle) oFaqTitle.innerText = t.orderFaqTitle;
-    for (let i = 1; i <= 4; i++) {
-      const q = document.getElementById(`order-faq-${i}-q`);
-      const a = document.getElementById(`order-faq-${i}-a`);
-      if (q && t[`orderFaq${i}Q`]) q.innerText = t[`orderFaq${i}Q`];
-      if (a && t[`orderFaq${i}A`]) a.innerText = priceText(t[`orderFaq${i}A`], currency);
-    }
-
-    // Success View & Footer
-    const oSuccTitle = document.getElementById('order-success-title');
-    if (oSuccTitle && t.orderSuccessTitle) oSuccTitle.innerText = t.orderSuccessTitle;
-    const oSuccNext = document.getElementById('order-success-next-title');
-    if (oSuccNext && t.orderSuccessNextTitle) oSuccNext.innerText = t.orderSuccessNextTitle;
-    for (let i = 1; i <= 3; i++) {
-      const sStep = document.getElementById(`order-success-step-${i}`);
-      if (sStep && t[`orderSuccessStep${i}`]) sStep.innerText = priceText(t[`orderSuccessStep${i}`], currency);
-    }
-    const oSuccFollow = document.getElementById('order-success-follow');
-    if (oSuccFollow && t.orderSuccessFollow) oSuccFollow.innerText = t.orderSuccessFollow;
-    const oSuccShare = document.getElementById('order-success-share');
-    if (oSuccShare && t.orderSuccessShare) oSuccShare.innerText = t.orderSuccessShare;
-    const oSuccBack = document.getElementById('order-success-back-home');
-    if (oSuccBack && t.orderSuccessBackHome) oSuccBack.innerText = t.orderSuccessBackHome;
-    const oFooter = document.getElementById('order-footer-text');
-    if (oFooter && t.orderFooterText) oFooter.innerText = t.orderFooterText;
-    const successText = document.getElementById('order-success-text');
-    if (successText && submittedDetails) {
-      successText.innerText = t.orderSuccessText
-        .replace('{barva}', VARIANT_NAMES[lang][submittedDetails.variant])
-        .replace('{email}', submittedDetails.email);
-    } else if (successText && hasAcknowledgement()) {
-      successText.innerText = t.waitlistAcknowledgementMessage;
-    }
-  }
-
-  // Prefill email from query param OR sessionStorage
-  const urlParams = new URLSearchParams(window.location.search);
-  let pendingEmail = '';
-  try { pendingEmail = sessionStorage.getItem('digishot_pending_email'); } catch {}
-  const emailParam = urlParams.get('email') || pendingEmail;
-  const back = document.getElementById('order-back-link');
-  if (back) {
-    let fromLanding = urlParams.get('from') === 'landing';
-    if (!urlParams.has('from') && document.referrer) {
-      try { const ref = new URL(document.referrer); fromLanding = ref.origin === window.location.origin && /^\/landing\/?$/.test(ref.pathname); } catch {}
-    }
-    back.setAttribute('href', fromLanding ? '/landing' : '/');
-  }
-  const emailInput = document.getElementById('order-email-input');
-  if (emailInput && emailParam) {
-    emailInput.value = emailParam.trim();
-  }
-
-  // Compact Variant Selector pills
-  function selectVariant(vId) {
-    selectedVariant = vId;
-    document.querySelectorAll('.order-variant-pill').forEach(btn => {
-      const isSelected = btn.getAttribute('data-variant') === vId;
-      btn.setAttribute('aria-pressed', String(isSelected));
-      if (isSelected) {
-        btn.classList.add('ring-2', 'ring-emerald-500', 'border-transparent', 'bg-emerald-500/10', 'font-bold');
-        btn.classList.remove('border-black/10', 'dark:border-white/10', 'opacity-70');
-      } else {
-        btn.classList.remove('ring-2', 'ring-emerald-500', 'border-transparent', 'bg-emerald-500/10', 'font-bold');
-        btn.classList.add('border-black/10', 'dark:border-white/10', 'opacity-70');
-      }
-    });
-  }
-
-  document.querySelectorAll('.order-variant-pill').forEach(btn => {
-    btn.addEventListener('click', () => {
-      sound.playClick();
-      selectVariant(btn.getAttribute('data-variant'));
-    });
-  });
-
-  const requestedVariant = urlParams.get('variant');
-  selectVariant(Object.hasOwn(VARIANT_NAMES.cz, requestedVariant) ? requestedVariant : 'blush');
-
-  // Turnstile
-  const submitBtn = document.getElementById('order-submit-btn');
-  const statusEl = document.getElementById('order-turnstile-status');
-  const retryBtn = document.getElementById('order-turnstile-retry');
-
-  function syncSubmitState() {
-    if (submitBtn) {
-      submitBtn.disabled = isSubmitting || !turnstileToken;
-      submitBtn.setAttribute('aria-busy', String(isSubmitting));
-    }
-    const label = document.getElementById('order-submit-btn-text');
-    if (label) label.innerText = isSubmitting ? (currentLang === 'en' ? 'Submitting…' : 'Odesílám…') : I18N[currentLang].orderCta;
-  }
-
-  function resetVerification() {
-    turnstileToken = '';
-    syncSubmitState();
-    if (statusEl) statusEl.innerText = I18N[currentLang].turnstileWaiting;
-    try {
-      if (turnstileWidgetId !== null && window.turnstile) {
-        window.turnstile.reset(turnstileWidgetId);
-        return;
-      }
-    } catch (err) {
-      turnstileWidgetId = null;
-    }
-    if (statusEl) statusEl.innerText = I18N[currentLang].turnstileUnavailable;
-    if (retryBtn) retryBtn.classList.remove('hidden');
-  }
-
-  async function initTurnstile() {
-    const t = I18N[currentLang] || I18N.cz;
-    turnstileToken = '';
-    syncSubmitState();
-    try {
-      if (statusEl) statusEl.innerText = t.landingRobotCheck || 'Ještě rychle ověříme, že nejsi robot 🤖';
-      const configRes = await fetch('/api/waitlist/config', {
-        headers: { 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(10000)
-      }).catch(() => null);
-
-      if (!configRes || !configRes.ok) throw new Error('CONFIG_ERROR');
-      const config = await configRes.json();
-      if (!config.sitekey) throw new Error('NO_SITEKEY');
-
-      if (!window.turnstile) {
-        await new Promise((resolve, reject) => {
-          const s = document.createElement('script');
-          s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-          s.async = true;
-          s.onload = () => resolve();
-          s.onerror = () => reject(new Error('SCRIPT_LOAD_FAIL'));
-          document.head.appendChild(s);
-        });
-      }
-
-      const container = document.getElementById('order-turnstile');
-      if (!container || !window.turnstile) throw new Error('CONTAINER_ERROR');
-
-      turnstileWidgetId = window.turnstile.render(container, {
-        sitekey: config.sitekey,
-        action: 'waitlist_signup',
-        language: currentLang === 'cz' ? 'cs' : 'en',
-        theme: 'auto',
-        size: 'flexible',
-        callback: token => {
-          turnstileToken = token;
-          if (statusEl) statusEl.innerText = '✓';
-          if (retryBtn) retryBtn.classList.add('hidden');
-          syncSubmitState();
-        },
-        'expired-callback': () => {
-          turnstileToken = '';
-          if (statusEl) statusEl.innerText = I18N[currentLang].turnstileExpired;
-          if (retryBtn) retryBtn.classList.remove('hidden');
-          syncSubmitState();
-        },
-        'error-callback': () => {
-          turnstileToken = '';
-          if (statusEl) statusEl.innerText = I18N[currentLang].turnstileError;
-          if (retryBtn) retryBtn.classList.remove('hidden');
-          syncSubmitState();
-        }
-      });
-    } catch (err) {
-      turnstileToken = '';
-      syncSubmitState();
-      if (statusEl) statusEl.innerText = t.turnstileUnavailable;
-      if (retryBtn) retryBtn.classList.remove('hidden');
-    }
-  }
-
-  if (retryBtn) {
-    retryBtn.addEventListener('click', () => {
-      if (isSubmitting) return;
-      if (turnstileWidgetId !== null && window.turnstile) {
-        resetVerification();
-      } else {
-        initTurnstile();
-      }
-    });
-  }
-
-  if (!hasAcknowledgement()) initTurnstile();
-
-  // Form submit
-  const form = document.getElementById('order-form');
-  const errorMsg = document.getElementById('order-error-msg');
-  const successView = document.getElementById('order-success-view');
-  if (hasAcknowledgement()) {
-    form?.classList.add('hidden');
-    document.getElementById('order-header-block')?.classList.add('hidden');
-    successView?.classList.remove('hidden');
-  }
-
-  if (form) {
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
-      if (isSubmitting) return;
-
-      const t = I18N[currentLang] || I18N.cz;
-      const email = (emailInput?.value || '').trim();
-      const name = (document.getElementById('order-name-input')?.value || '').trim();
-      const phone = (document.getElementById('order-phone-input')?.value || '').trim();
-
-      if (!isValidEmail(email)) {
-        showEmailError(emailInput, t.landingErrInvalid, errorMsg);
-        return;
-      }
-
-      if (!turnstileToken) {
-        if (errorMsg) {
-          errorMsg.innerText = t.turnstileRequired;
-          errorMsg.classList.remove('hidden');
-        }
-        return;
-      }
-
-      isSubmitting = true;
-      showEmailError(emailInput, '', errorMsg);
-      syncSubmitState();
-      if (errorMsg) errorMsg.classList.add('hidden');
-      if (submitBtn) submitBtn.disabled = true;
-
-      try {
-        const res = await fetch('/api/waitlist', {
-          method: 'POST',
-          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name,
-            email,
-            phone,
-            variant: selectedVariant,
-            source: 'order_page',
-            'cf-turnstile-response': turnstileToken
-          })
-        });
-
-        const data = await res.json().catch(() => ({}));
-
-        if (!res.ok || data.success !== true) {
-          throw new Error(data.error || t.landingErrGeneral);
-        }
-
-        sound.playShutter();
-        fireConfetti();
-        submittedDetails = { email, variant: selectedVariant };
-
-        applyLanguage(currentLang);
-
-        // Hide form and show success
-        form.classList.add('hidden');
-        const headerBlock = document.getElementById('order-header-block');
-        if (headerBlock) headerBlock.classList.add('hidden');
-        if (successView) {
-          successView.classList.remove('hidden');
-          successView.scrollIntoView({ behavior: 'smooth' });
-          document.getElementById('order-success-title')?.focus({ preventScroll: true });
-        }
-
-        try {
-          localStorage.setItem('digishot_waitlist_acknowledgement', 'true');
-        } catch (err) {}
-
-      } catch (err) {
-        resetVerification();
-        if (errorMsg) {
-          errorMsg.innerText = err.message || t.landingErrGeneral;
-          errorMsg.classList.remove('hidden');
-        }
-      } finally {
-        isSubmitting = false;
-        syncSubmitState();
-      }
-    });
-  }
+const byId = id => document.getElementById(id);
+let lang = getPreference('digishot_lang') === 'en' ? 'en' : 'cz';
+let variant = new URLSearchParams(location.search).get('variant') || 'blush';
+if (!VARIANTS[variant]) variant = 'blush';
+let config, credentials, order, widget, token = '', busy = false;
+const t = key => COPY[lang][key] || key;
+const money = cents => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
+const storageKey = 'digishot.current-order.v1';
+function store(value) { try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch {} }
+function restore() { try { return JSON.parse(localStorage.getItem(storageKey)); } catch { return null; } }
+function newCredentials() {
+  return { request_id: crypto.randomUUID(), receipt_token: Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, '0')).join('') };
 }
+function error(message = '') { byId('order-error').textContent = message; byId('order-error').hidden = !message; }
+function syncSubmit() {
+  byId('order-submit').disabled = busy || !token || !config?.enabled;
+  byId('order-submit').textContent = t(busy ? 'submitting' : 'submit');
+  byId('order-submit').setAttribute('aria-busy', String(busy));
+  byId('order-colours').querySelectorAll('button').forEach(button => { button.disabled = busy; });
+}
+function selectVariant(value) {
+  variant = value;
+  const product = VARIANTS[value];
+  byId('camera-name').textContent = product.name;
+  byId('order-camera').src = `/assets/cameras/480/${product.image}.webp`;
+  byId('order-camera').alt = product.name;
+  byId('order-colours').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.variant === value)));
+}
+for (const product of Object.values(VARIANTS)) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.dataset.variant = product.id; button.style.setProperty('--swatch', product.colorDot);
+  button.setAttribute('aria-label', product.name); button.title = product.name;
+  button.addEventListener('click', () => selectVariant(product.id)); byId('order-colours').append(button);
+}
+function translate() {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
+  document.title = `DigiShot | ${lang === 'en' ? 'Order' : 'Objednávka'}`;
+  document.querySelectorAll('[data-text]').forEach(el => { el.textContent = t(el.dataset.text); });
+  if (config) {
+    byId('camera-price').textContent = money(config.price_cents);
+    byId('shipping-price').textContent = money(config.shipping_cents);
+    byId('order-total').textContent = money(config.price_cents + config.shipping_cents);
+  }
+  if (order) showPayment(order, false); syncSubmit();
+}
+const theme = getPreference('digishot_theme');
+if (theme === 'light') document.documentElement.classList.remove('dark');
+initPreferences({ onLanguage(value) { lang = value; translate(); }, onCurrency() { setPreference('digishot_currency', 'CZK'); } });
+document.querySelectorAll('#site-preferences select')[1]?.remove();
+selectVariant(variant); translate();
 
-document.addEventListener('DOMContentLoaded', initOrderPage);
+function showPayment(value, focus = true) {
+  order = value; byId('checkout-view').hidden = true; byId('payment-view').hidden = false;
+  byId('test-banner').hidden = !value.test; byId('payment-number').textContent = `DIGISHOT / ${value.number}`;
+  byId('payment-status').textContent = t(value.status);
+  const payable = value.status === 'awaiting_payment' && value.due_date >= new Date().toISOString().slice(0, 10);
+  byId('payment-instructions').hidden = !payable; byId('payment-qr-panel').hidden = !payable;
+  byId('payment-title').textContent = t(value.status === 'cancelled' ? 'cancelledTitle' : value.status === 'awaiting_payment' ? 'paymentTitle' : 'confirmedTitle');
+  if (value.status === 'awaiting_payment' && !payable) byId('payment-status').textContent = t('expired');
+  byId('payment-details').replaceChildren();
+  for (const [key, detail] of [['iban', value.iban], ['recipient', value.recipient], ['total', money(value.total_cents)], ['vs', value.variable_symbol],
+    ['ks', value.constant_symbol], ['ss', value.specific_symbol], ['due', value.due_date], ['message', value.message]]) {
+    if (!detail) continue;
+    const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'), text = document.createElement('span');
+    dt.textContent = t(key); text.textContent = detail; dd.append(text);
+    if (['iban', 'vs', 'total', 'ks', 'ss'].includes(key)) {
+      const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = t('copy');
+      copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(key === 'total' ? (value.total_cents / 100).toFixed(2) : detail); copy.textContent = t('copied'); } catch { text.setAttribute('tabindex', '0'); text.focus(); } }); dd.append(copy);
+    }
+    row.append(dt, dd); byId('payment-details').append(row);
+  }
+  const qr = paymentQr(value.spayd);
+  // Only fixed SVG elements and integer coordinates from the local encoder.
+  byId('payment-qr').innerHTML = qr.svg;
+  byId('download-qr').href = qr.png;
+  byId('payment-total').textContent = money(value.total_cents);
+  if (focus) { byId('payment-title').focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+}
+async function loadConfig() {
+  const response = await fetch('/api/shop/config', { cache: 'no-store' });
+  if (!response.ok) throw new Error(t('unavailable'));
+  config = await response.json(); byId('test-banner').hidden = !config.test;
+  byId('order-fields').disabled = !config.enabled;
+  if (!config.enabled) error(t('unavailable')); translate();
+}
+function resetVerification() {
+  token = ''; syncSubmit();
+  if (widget !== undefined && window.turnstile) window.turnstile.reset(widget);
+}
+function renderVerification() {
+  byId('verification-status').textContent = t('verifying');
+  widget = window.turnstile.render('#order-turnstile', { sitekey: config.sitekey, action: 'camera_order', theme: 'auto',
+    callback(value) { token = value; byId('verification-status').textContent = ''; byId('verification-retry').hidden = true; syncSubmit(); },
+    'expired-callback'() { token = ''; byId('verification-retry').hidden = false; syncSubmit(); },
+    'error-callback'() { token = ''; byId('verification-status').textContent = t('verifyFailed'); byId('verification-retry').hidden = false; syncSubmit(); },
+  });
+}
+function loadVerification() {
+  if (window.turnstile) { if (widget === undefined) renderVerification(); else resetVerification(); return; }
+  document.getElementById('turnstile-script')?.remove();
+  const script = document.createElement('script'); script.id = 'turnstile-script';
+  script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; script.async = true;
+  script.onload = renderVerification;
+  script.onerror = () => { byId('verification-status').textContent = t('verifyFailed'); byId('verification-retry').hidden = false; };
+  document.head.append(script);
+}
+byId('verification-retry').addEventListener('click', loadVerification);
+async function refreshOrder() {
+  const response = await fetch(`/api/orders/${credentials.request_id}`, { headers: { Authorization: `Bearer ${credentials.receipt_token}` }, cache: 'no-store' });
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error(t('network'));
+  showPayment((await response.json()).order); return true;
+}
+byId('refresh-order').addEventListener('click', async () => { error(); try { if (!await refreshOrder()) error(t('network')); } catch (e) { error(e.message); } });
+byId('new-order').addEventListener('click', () => { try { localStorage.removeItem(storageKey); } catch {} location.href = `/order?variant=${variant}`; });
+byId('order-form').addEventListener('submit', async event => {
+  event.preventDefault(); if (busy || !token || !config?.enabled) return;
+  error(); busy = true; syncSubmit(); credentials ||= newCredentials(); store(credentials);
+  const fields = Object.fromEntries(new FormData(event.currentTarget));
+  try {
+    const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...fields, ...credentials, variant, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token }) });
+    const data = await response.json();
+    if (data.code === 'PRICE_CHANGED') { await loadConfig(); throw new Error(t('priceChanged')); }
+    if (!response.ok) throw new Error(data.error || t('network')); showPayment(data.order);
+  } catch (e) { error(e.message || t('network')); resetVerification(); }
+  finally { busy = false; syncSubmit(); }
+});
+async function init() {
+  credentials = restore(); if (!credentials?.request_id || !credentials?.receipt_token) credentials = null;
+  try {
+    if (credentials && await refreshOrder()) return;
+    await loadConfig(); if (config.enabled && config.sitekey) loadVerification();
+  } catch (e) { error(e.message || t('network')); }
+}
+init();

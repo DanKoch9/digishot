@@ -1,0 +1,115 @@
+import type { ServerEnv } from '../env.ts';
+
+export interface ShopSettings {
+    version: number; enabled: number; price_cents: number; shipping_cents: number;
+    iban: string; recipient: string; message_template: string; due_days: number;
+    vs_prefix: string; constant_symbol: string; specific_symbol: string;
+}
+
+export interface ShopOrder {
+    id: number; request_id: string; receipt_hash: string; variant: string;
+    name: string; email: string; phone: string; street: string; city: string;
+    postal_code: string; country: string; note: string;
+    price_cents: number; shipping_cents: number; iban: string; recipient: string;
+    message_template: string; variable_symbol: string; constant_symbol: string;
+    specific_symbol: string; due_date: string; status: string; environment: string;
+    created_at: string;
+}
+
+export const ORDER_NOTIFICATION_TO = 'jan.michalek@trydigishot.com';
+export const VARIANTS = ['blush', 'white', 'brown', 'purple', 'black'];
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const RECEIPT_TOKEN = /^[a-f0-9]{64}$/;
+
+export function json(value: unknown, status = 200): Response {
+    return Response.json(value, { status, headers: {
+        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+    } });
+}
+
+export async function readJson(request: Request): Promise<Record<string, unknown>> {
+    if (!request.headers.get('Content-Type')?.startsWith('application/json')) throw new Error('INVALID_BODY');
+    const reader = request.body?.getReader();
+    if (!reader) throw new Error('INVALID_BODY');
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        length += value.length;
+        if (length > 8192) { await reader.cancel(); throw new Error('INVALID_BODY'); }
+        chunks.push(value);
+    }
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('INVALID_BODY');
+    return body as Record<string, unknown>;
+}
+
+export async function hashToken(value: string): Promise<string> {
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function validIban(value: string): boolean {
+    if (!/^CZ\d{22}$/.test(value)) return false;
+    return BigInt(value.slice(4) + '1235' + value.slice(2, 4)) % 97n === 1n;
+}
+
+export function cleanString(value: unknown, max: number, min = 1): string | null {
+    if (typeof value !== 'string') return null;
+    const text = value.trim();
+    return text.length >= min && text.length <= max && !/[\x00-\x1f\x7f]/.test(text) ? text : null;
+}
+
+export function validateSettings(body: Record<string, unknown>): ShopSettings | null {
+    const iban = typeof body.iban === 'string' ? body.iban.replace(/\s/g, '').toUpperCase() : '';
+    const recipient = cleanString(body.recipient, 35, 0);
+    const message = cleanString(body.message_template, 40);
+    const prefix = typeof body.vs_prefix === 'string' ? body.vs_prefix : '!';
+    const ks = typeof body.constant_symbol === 'string' ? body.constant_symbol : '!';
+    const ss = typeof body.specific_symbol === 'string' ? body.specific_symbol : '!';
+    if (!Number.isSafeInteger(body.version) || ![0, 1].includes(Number(body.enabled))
+        || !Number.isSafeInteger(body.price_cents) || Number(body.price_cents) < 100 || Number(body.price_cents) > 99999900
+        || !Number.isSafeInteger(body.shipping_cents) || Number(body.shipping_cents) < 0 || Number(body.shipping_cents) > 9999900
+        || !Number.isSafeInteger(body.due_days) || Number(body.due_days) < 1 || Number(body.due_days) > 30
+        || recipient === null || !message || !/^(?:[1-9]\d{0,2})?$/.test(prefix)
+        || !/^\d{0,10}$/.test(ks) || !/^\d{0,10}$/.test(ss)
+        || (iban !== '' && !validIban(iban))
+        || (Number(body.enabled) === 1 && (!validIban(iban) || !recipient))) return null;
+    return { version: Number(body.version), enabled: Number(body.enabled), price_cents: Number(body.price_cents),
+        shipping_cents: Number(body.shipping_cents), iban, recipient, message_template: message,
+        due_days: Number(body.due_days), vs_prefix: prefix, constant_symbol: ks, specific_symbol: ss };
+}
+
+export function orderNumber(order: Pick<ShopOrder, 'id'>): string {
+    return `DS-${String(order.id).padStart(7, '0')}`;
+}
+
+export function paymentDetails(order: ShopOrder) {
+    const number = orderNumber(order);
+    const total = order.price_cents + order.shipping_cents;
+    const message = order.message_template.replaceAll('{order}', number).replaceAll('{vs}', order.variable_symbol).slice(0, 60);
+    // ASCII transliteration keeps Czech bank interoperability and compact codes.
+    const encode = (text: string) => encodeURIComponent(text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase())
+        .replace(/\*/g, '%2A');
+    const fields = [`ACC:${order.iban}`, `AM:${(total / 100).toFixed(2)}`, 'CC:CZK',
+        `X-VS:${order.variable_symbol}`, `DT:${order.due_date.replaceAll('-', '')}`, `MSG:${encode(message)}`];
+    if (order.recipient) fields.push(`RN:${encode(order.recipient)}`);
+    if (order.constant_symbol) fields.push(`X-KS:${order.constant_symbol}`);
+    if (order.specific_symbol) fields.push(`X-SS:${order.specific_symbol}`);
+    return { number, variant: order.variant, status: order.status, price_cents: order.price_cents,
+        shipping_cents: order.shipping_cents, total_cents: total, currency: 'CZK', iban: order.iban,
+        recipient: order.recipient, variable_symbol: order.variable_symbol, constant_symbol: order.constant_symbol,
+        specific_symbol: order.specific_symbol, due_date: order.due_date, message, spayd: 'SPD*1.0*' + fields.join('*'),
+        test: order.environment !== 'production' };
+}
+
+export async function getShopSettings(env: ServerEnv): Promise<ShopSettings> {
+    const settings = await env.DB.prepare('SELECT * FROM shop_settings WHERE id = 1').first<ShopSettings>();
+    if (!settings) throw new Error('SHOP_NOT_CONFIGURED');
+    return settings;
+}

@@ -259,6 +259,7 @@ class ConfirmationSchemaTests(unittest.TestCase):
         migrated.executescript((ROOT / "migrations/0002_waitlist_confirmations.sql").read_text())
         migrated.executescript((ROOT / "migrations/0003_email_campaigns.sql").read_text())
         migrated.executescript((ROOT / "migrations/0004_cloudflare_campaign_delivery.sql").read_text())
+        migrated.executescript((ROOT / "migrations/0005_shop.sql").read_text())
         for other in (bootstrap, migrated):
             for table in ("waitlist_signups", "waitlist_stats", "waitlist_confirmation_outbox", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes"):
                 self.assertEqual([tuple(r) for r in self.db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])

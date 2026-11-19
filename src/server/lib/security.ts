@@ -137,7 +137,7 @@ function verificationUnavailable(
     return { success: false, code: 'TURNSTILE_UNAVAILABLE', status: 503, message: 'Server teď nemůže zkontrolovat ověření. Zkus to znovu za chvíli. The server cannot check verification right now. Please try again shortly.' };
 }
 
-export async function verifyTurnstile(token: unknown, request: Request, env: SecurityEnv): Promise<TurnstileResult> {
+export async function verifyTurnstile(token: unknown, request: Request, env: SecurityEnv, expectedAction = 'waitlist_signup'): Promise<TurnstileResult> {
     if (typeof token !== 'string' || !token.trim() || token.length > 2048) {
         return { success: false, code: 'TURNSTILE_REQUIRED', status: 400, message: 'Dokonči prosím ověření. Please complete the verification.' };
     }
@@ -183,7 +183,7 @@ export async function verifyTurnstile(token: unknown, request: Request, env: Sec
         const localDummy = env.ENVIRONMENT === 'local' && env.TURNSTILE_SECRET === TEST_SECRET
             && token === TEST_TOKEN && LOCAL_HOSTNAMES.includes(requestHostname)
             && hostnames.includes(requestHostname) && dummyResponse;
-        if (!localDummy && (action !== 'waitlist_signup' || !hostnames.includes(hostname))) {
+        if (!localDummy && (action !== expectedAction || !hostnames.includes(hostname))) {
             return { success: false, code: 'TURNSTILE_INVALID', status: 400, message: 'Neplatné ověření pro tento formulář. Invalid verification for this form.' };
         }
         return { success: true };
