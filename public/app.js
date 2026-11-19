@@ -170,12 +170,14 @@ function init() {
     mobileMenuToggle.addEventListener('click', function() {
       sound.playClick();
       mobileMenu.classList.toggle('hidden');
+      mobileMenuToggle.setAttribute('aria-expanded', String(!mobileMenu.classList.contains('hidden')));
       if (hamburgerIcon) hamburgerIcon.classList.toggle('hidden');
       if (closeMenuIcon) closeMenuIcon.classList.toggle('hidden');
     });
     document.querySelectorAll('.mobile-nav-link').forEach(link => {
       link.addEventListener('click', function() {
         mobileMenu.classList.add('hidden');
+        mobileMenuToggle.setAttribute('aria-expanded', 'false');
         if (hamburgerIcon) hamburgerIcon.classList.remove('hidden');
         if (closeMenuIcon) closeMenuIcon.classList.add('hidden');
       });
