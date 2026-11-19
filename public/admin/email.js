@@ -19,6 +19,7 @@ let refreshTimer;
 let requestController;
 let sendingCampaign;
 let snapshot = '';
+let activeView = 'campaigns';
 
 function environment(value) {
     const production = value === 'production';
@@ -95,15 +96,19 @@ async function run(task) {
     finally { if (current === generation) { busy = false; updateControls(); scheduleRefresh(); } }
 }
 
-function showView(view, focus = true) {
-    const compose = view === 'compose';
+function showView(view, focus = true, navigate = true) {
+    activeView = view === 'compose' ? 'compose' : 'campaigns';
+    const compose = activeView === 'compose';
     byId('campaigns-view').hidden = compose;
     byId('compose-view').hidden = !compose;
-    byId('view-label').textContent = compose ? 'Compose' : 'Campaigns';
+    byId('view-label').textContent = compose ? 'Newsletter / Compose new' : 'Newsletter / Campaigns';
+    byId('newsletter-menu').open = true;
     document.querySelectorAll('.studio-nav [data-view]').forEach(button => {
-        if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
+        if (button.dataset.view === activeView) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
     });
+    if (navigate && location.hash !== `#${activeView}`) history.pushState(null, '', `#${activeView}`);
+    status('');
     if (focus) {
         const target = compose ? byId('subject') : byId('campaigns-title');
         if (!compose) target.tabIndex = -1;
@@ -314,6 +319,12 @@ window.addEventListener('storage', event => {
     }
 });
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));
+window.addEventListener('popstate', () => {
+    if (location.hash !== '#workspace') showView(location.hash.slice(1), true, false);
+});
+window.addEventListener('hashchange', () => {
+    if (location.hash !== '#workspace' && location.hash.slice(1) !== activeView) showView(location.hash.slice(1), false, false);
+});
 byId('subject').addEventListener('input', () => { byId('subject-count').textContent = `${byId('subject').value.length} / 200`; });
 byId('preview-button').addEventListener('click', () => {
     byId('preview').srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'">${byId('html').value}`;
@@ -351,5 +362,6 @@ byId('send-dialog').addEventListener('close', () => {
 });
 
 environment(location.hostname === 'admin.trydigishot.com' ? 'production' : ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? 'local' : 'preview');
+showView(location.hash.slice(1), false, false);
 updateControls();
 if (key) run(connect);

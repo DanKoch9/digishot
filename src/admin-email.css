@@ -1,4 +1,4 @@
-/* Email studio: scoped so the public storefront keeps its own design system. */
+/* Shared dashboard: scoped so the public storefront keeps its own design system. */
 .email-admin {
   --studio-ink: #202420;
   --studio-muted: #6a716b;
@@ -29,6 +29,14 @@
 .email-admin .studio-nav button { display: flex; gap: 11px; align-items: center; text-align: left; padding: 11px 12px; border-radius: 7px; color: #636c61; transition: color 160ms, background 160ms; }
 .email-admin .studio-nav button[aria-current] { color: #263fba; background: #e1e7fa; font-weight: 700; }
 .email-admin .studio-nav button:hover { background: #e4e8df; color: var(--studio-ink); }
+.email-admin .studio-nav-group summary { display: flex; gap: 11px; align-items: center; padding: 11px 12px; border-radius: 7px; color: #636c61; cursor: pointer; list-style: none; transition: color 160ms, background 160ms; }
+.email-admin .studio-nav-group summary::-webkit-details-marker { display: none; }
+.email-admin .studio-nav-group summary:hover { background: #e4e8df; color: var(--studio-ink); }
+.email-admin .studio-nav-chevron { margin-left: auto; transition: transform 160ms; }
+.email-admin .studio-nav-group:not([open]) .studio-nav-chevron { transform: rotate(-90deg); }
+.email-admin .studio-nav-group:has([aria-current]) > summary { color: #263fba; font-weight: 600; }
+.email-admin .studio-subnav { display: grid; gap: 4px; margin: 4px 0 4px 22px; padding-left: 9px; border-left: 1px solid #d7ddd3; }
+.email-admin .studio-subnav button { width: 100%; padding-block: 9px; font-size: 12px; }
 .email-admin .studio-count { margin-left: auto; font-size: 10px; background: #fff9; padding: 0 6px; border-radius: 4px; }
 .email-admin .studio-sidebar-bottom { margin-top: auto; padding-top: 60px; }
 .email-admin .studio-environment { display: flex; gap: 8px; align-items: center; font-size: 11px; font-weight: 600; }
@@ -167,8 +175,10 @@
   .email-admin .studio-sidebar { position: relative; width: 100%; padding: 20px; overflow: visible; border-right: 0; border-bottom: 1px solid var(--studio-line); display: grid; grid-template-columns: 1fr auto; gap: 20px; }
   .email-admin .studio-brand { font-size: 13px; }
   .email-admin .studio-nav-label, .email-admin .studio-sidebar-note, .email-admin .studio-database { display: none; }
-  .email-admin .studio-nav { display: flex; gap: 4px; grid-column: 1 / -1; grid-row: 2; }
+  .email-admin .studio-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: start; grid-column: 1 / -1; grid-row: 2; }
   .email-admin .studio-nav button { padding: 8px 12px; font-size: 12px; flex: 1; }
+  .email-admin .studio-nav-group summary { padding: 8px 12px; font-size: 12px; }
+  .email-admin .studio-subnav { margin-left: 12px; padding-left: 6px; }
   .email-admin .studio-sidebar-bottom { display: contents; }
   .email-admin .studio-environment { justify-self: end; align-self: center; font-size: 10px; }
   .email-admin .studio-access { grid-column: 1 / -1; padding-top: 12px; }
@@ -197,6 +207,9 @@
   .email-admin .studio-preview { min-height: 380px; }
   .email-admin .studio-sender-note { margin-left: 0; width: 100%; }
   .email-admin .studio-compose-footer { flex-direction: column; align-items: stretch; gap: 12px; padding-block: 16px; }
+  .email-admin .studio-topbar { font-size: 10px; }
+  .email-admin .studio-topbar p { gap: 8px; }
+  .email-admin .studio-private { flex-shrink: 0; }
   .email-admin .studio-dialog { padding: 25px; }
 }
 @media (max-width: 380px) { .email-admin .studio-metric dd { font-size: 20px; } .email-admin .studio-private { display: none; } }

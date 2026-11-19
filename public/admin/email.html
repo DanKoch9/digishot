@@ -5,22 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
     <meta name="color-scheme" content="light">
-    <title>DigiShot — Email studio</title>
+    <title>DigiShot — Dashboard</title>
     <link rel="icon" href="/favicon.png">
     <link rel="stylesheet" href="/styles.min.css">
     <script type="module" src="/admin/email.js"></script>
 </head>
 <body class="email-admin">
 <a class="studio-skip" href="#workspace">Skip to workspace</a>
-<aside class="studio-sidebar" aria-label="Email studio navigation">
-    <a class="studio-brand" href="/email" aria-label="DigiShot Email studio">
+<aside class="studio-sidebar" aria-label="Dashboard navigation">
+    <a class="studio-brand" href="/email" aria-label="DigiShot Dashboard">
         <span class="studio-brand-mark" aria-hidden="true">d.</span>
-        <span>DIGISHOT<small>Email studio</small></span>
+        <span>DIGISHOT<small>Dashboard</small></span>
     </a>
     <p class="studio-nav-label">WORKSPACE</p>
     <nav class="studio-nav" aria-label="Workspace">
-        <button type="button" data-view="campaigns" aria-current="page"><span aria-hidden="true">▤</span> Campaigns <span id="campaign-count" class="studio-count">0</span></button>
-        <button type="button" data-view="compose"><span aria-hidden="true">＋</span> Compose email</button>
+        <details id="newsletter-menu" class="studio-nav-group" open>
+            <summary><span aria-hidden="true">▤</span> Newsletter <span class="studio-nav-chevron" aria-hidden="true">⌄</span></summary>
+            <div class="studio-subnav">
+                <button type="button" data-view="campaigns" aria-controls="campaigns-view" aria-current="page">Campaigns <span id="campaign-count" class="studio-count">0</span></button>
+                <button type="button" data-view="compose" aria-controls="compose-view">Compose new</button>
+            </div>
+        </details>
+        <button id="orders-unavailable" type="button" title="Orders will be available when the shop launches." disabled><span aria-hidden="true">▢</span> Orders <span class="studio-count">Soon</span></button>
     </nav>
     <div class="studio-sidebar-bottom">
         <div class="studio-environment"><span class="studio-dot" aria-hidden="true"></span><span id="environment">Checking environment…</span></div>
@@ -43,7 +49,7 @@
 </aside>
 <main id="workspace" class="studio-main" tabindex="-1">
     <header class="studio-topbar">
-        <p>Email studio <span aria-hidden="true">/</span> <span id="view-label">Campaigns</span></p>
+        <p>Dashboard <span aria-hidden="true">/</span> <span id="view-label">Newsletter / Campaigns</span></p>
         <span class="studio-private"><span class="studio-dot" aria-hidden="true"></span> Private workspace</span>
     </header>
     <div class="studio-content">
