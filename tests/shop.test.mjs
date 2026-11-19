@@ -115,7 +115,7 @@ test('order status changes are admin-only and require the current state', async 
   assert.equal(list.orders[0].name, 'Jan Novák');
 });
 
-test('notifications send only to Jan, include shipping information, and concurrent processors send once', async t => {
+test('notifications send to Jan and Daniel, include shipping information, and concurrent processors send once', async t => {
   const f = setup(t); await f.post(f.body({ note: '<script>hello</script>' }));
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
   const emails = [], env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
@@ -123,6 +123,7 @@ test('notifications send only to Jan, include shipping information, and concurre
   } } };
   await Promise.all([processOrderNotifications(env), processOrderNotifications(env)]);
   assert.equal(emails.length, 1); assert.equal(emails[0].to, 'jan.michalek@trydigishot.com');
+  assert.deepEqual(emails[0].cc, ['daniel.koch@trydigishot.com']);
   assert.match(emails[0].subject, /^\[TEST\] DigiShot order DS-0000001/);
   assert.match(emails[0].text, /Jan Novák[\s\S]*Dlouhá 12[\s\S]*11000 Praha/);
   assert.match(emails[0].text, /1569\.00 CZK/); assert.doesNotMatch(emails[0].html, /<script>/);

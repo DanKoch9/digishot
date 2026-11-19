@@ -8,8 +8,13 @@ export function confirmationEnv(env: Cloudflare.Env): ServerEnv {
     return {
         ...env,
         EMAIL: email ? {
-            // Raw MIME preserves the encoded subject and both UTF-8 bodies.
-            send: message => email.send(new EmailMessage(
+            // The structured API delivers one order notification to both recipients.
+            // Legacy single-recipient messages retain their encoded raw MIME.
+            send: message => message.cc?.length ? email.send({
+                from: message.from, to: message.to, cc: message.cc,
+                replyTo: message.replyTo, subject: message.subject,
+                html: message.html, text: message.text,
+            }) : email.send(new EmailMessage(
                 message.from.email, message.to, buildConfirmationMime(message),
             )),
         } : undefined,

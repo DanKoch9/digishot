@@ -17,6 +17,7 @@ export interface ShopOrder {
 }
 
 export const ORDER_NOTIFICATION_TO = 'jan.michalek@trydigishot.com';
+export const ORDER_NOTIFICATION_CC = ['daniel.koch@trydigishot.com'];
 export const VARIANTS = ['blush', 'white', 'brown', 'purple', 'black'];
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const RECEIPT_TOKEN = /^[a-f0-9]{64}$/;

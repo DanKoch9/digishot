@@ -33,7 +33,7 @@ function renderOrder(order) {
   line(article, `${order.name}\n${order.email} · ${order.phone}\n${order.street}\n${order.postal_code} ${order.city}, CZ`);
   if (order.note) line(article, `Delivery note: ${order.note}`);
   line(article, `Variable symbol: ${order.variable_symbol} · Pay by ${order.due_date}`);
-  line(article, `Notification to jan.michalek@trydigishot.com: ${order.notification_status}${order.notification_error ? ` (${order.notification_error})` : ''}`);
+  line(article, `Notification to jan.michalek@trydigishot.com and daniel.koch@trydigishot.com: ${order.notification_status}${order.notification_error ? ` (${order.notification_error})` : ''}`);
   const actions = document.createElement('div'); actions.className = 'shop-admin-actions';
   const transitions = { awaiting_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
   for (const value of transitions[order.status] || []) {

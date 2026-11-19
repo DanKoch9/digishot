@@ -86,7 +86,7 @@ ORDER_SENDING_ENABLED = "true"
 [[previews.send_email]]
 name = "EMAIL"
 allowed_sender_addresses = ["jan.michalek@trydigishot.com"]
-allowed_destination_addresses = ["jan.michalek@trydigishot.com"]
+allowed_destination_addresses = ["jan.michalek@trydigishot.com", "daniel.koch@trydigishot.com"]
 
 [[previews.d1_databases]]
 binding = "DB"

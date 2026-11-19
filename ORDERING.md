@@ -44,13 +44,14 @@ Refreshing or repeating a timed-out submission returns the saved order. The
 
 An SQL trigger creates the order's notification job in the same transaction as
 the order and payment reference. Every order notifies
-`jan.michalek@trydigishot.com` with shipping/contact details, colour, total and
+`jan.michalek@trydigishot.com` and `daniel.koch@trydigishot.com` (CC) with shipping/contact details, colour, total and
 variable symbol. These notifications do not subscribe customers to marketing.
-They use the existing Cloudflare email adapter, including UTF-8 MIME alternatives.
+They use Cloudflare's structured email API with HTML and text alternatives.
+Legacy waitlist emails retain their existing raw MIME adapter.
 
 `ORDER_SENDING_ENABLED=true` enables sending independently of waitlist emails.
 Both production and preview have a binding; preview recipients are restricted to
-Jan and subjects start with `[TEST]`. Local sending is disabled. **Do not pay test
+Jan and Daniel and subjects start with `[TEST]`. Local sending is disabled. **Do not pay test
 orders**; a persistent banner identifies them on the customer payment page.
 
 Requests start processing immediately. Production's existing minute cron retries

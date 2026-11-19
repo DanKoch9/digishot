@@ -31,6 +31,7 @@ ${HTML_PARAGRAPHS.map(paragraph => `<p style="margin:0 0 20px">${paragraph}</p>`
 export interface ConfirmationEmailMessage {
     unsubscribeUrl?: string;
     to: string;
+    cc?: string[];
     from: { email: string; name: string };
     replyTo: string;
     subject: string;

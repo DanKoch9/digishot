@@ -26,6 +26,16 @@ const fixture = `
             EMAIL_ADMIN_TOKEN: 'fixture-admin-token',
             WAITLIST_POST_LIMITER: { limit: async () => ({ success: true }) },
             EMAIL: { async send(message) {
+                if (mode === 'order') {
+                    if (message.from.email !== 'jan.michalek@trydigishot.com' || message.to !== recipient
+                        || JSON.stringify(message.cc) !== JSON.stringify(['daniel.koch@trydigishot.com'])
+                        || message.replyTo !== 'jan.michalek@trydigishot.com'
+                        || !message.text.includes('Dlouhá 12') || !message.html.includes('Dlouhá 12')) {
+                        throw new Error('Expected structured order email to Jan and Daniel with both bodies');
+                    }
+                    calls++;
+                    return { messageId: 'native-accepted-order' };
+                }
                 // EmailMessage's native constructor returns an envelope object.
                 if (message.from !== 'jan.michalek@trydigishot.com' || message.to !== recipient) {
                     throw new Error('Wrong native envelope');
@@ -94,7 +104,7 @@ const fixture = `
     } };
 `;
 
-test('actual entrypoint exports its Durable Object and converts request/scheduled confirmations to native MIME', async t => {
+test('actual entrypoint sends native MIME confirmations and order notifications to both recipients', async t => {
     const mf = new Miniflare(convertV4MiniflareOptions({
         workers: [{
             modules: [

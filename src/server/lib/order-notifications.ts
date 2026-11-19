@@ -1,5 +1,5 @@
 import type { ServerEnv } from '../env.ts';
-import { ORDER_NOTIFICATION_TO, orderNumber, paymentDetails, type ShopOrder } from './shop.ts';
+import { ORDER_NOTIFICATION_TO, ORDER_NOTIFICATION_CC, orderNumber, paymentDetails, type ShopOrder } from './shop.ts';
 
 interface Notification { order_id: number; attempts: number; claim_token: string }
 
@@ -16,6 +16,7 @@ function message(order: ShopOrder) {
     ].join('\n');
     const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     return { from: { email: ORDER_NOTIFICATION_TO, name: 'DigiShot' }, to: ORDER_NOTIFICATION_TO,
+        cc: [...ORDER_NOTIFICATION_CC],
         replyTo: ORDER_NOTIFICATION_TO,
         subject: `${test}DigiShot order ${orderNumber(order)} — ${order.variant}`, text,
         html: `<div style="font:15px/1.6 Arial,sans-serif;white-space:pre-wrap">${escaped}</div>` };
