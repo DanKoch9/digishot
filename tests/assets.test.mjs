@@ -23,7 +23,7 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         for (const file of ['index.html', `${page}.js`]) copyFileSync(join(root, 'public', page, file), join(assets, page, file));
     }
     mkdirSync(join(assets, 'admin'));
-    for (const file of ['email.html', 'email.js', 'email-model.js']) copyFileSync(join(root, 'public/admin', file), join(assets, 'admin', file));
+    for (const file of ['email.html', 'email.js', 'email-model.js', 'shop.js']) copyFileSync(join(root, 'public/admin', file), join(assets, 'admin', file));
     const font = readdirSync(join(root, 'public/assets/fonts')).find(file => file.endsWith('.woff2'));
     mkdirSync(join(assets, 'assets/fonts'), { recursive: true });
     copyFileSync(join(root, 'public/assets/fonts', font), join(assets, 'assets/fonts', font));
@@ -60,6 +60,14 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         const script = await server.fetch('/admin/email.js');
         assert.equal(script.status, 200);
         assert.match(script.headers.get('Content-Type'), /javascript/);
+        const ordersScript = await server.fetch('/admin/shop.js');
+        assert.equal(ordersScript.status, 200);
+        assert.match(await ordersScript.text(), /export function createOrders/);
+        for (const path of ['/admin/shop', '/admin/shop/', '/admin/shop.html']) {
+            const redirect = await server.fetch(path, { redirect: 'manual' });
+            assert.equal(redirect.status, 302, path);
+            assert.equal(redirect.headers.get('Location'), '/email#orders');
+        }
     });
 
     await t.test('GET and HEAD preserve content/types and asset caches; documents carry uncached fresh nonces', async () => {

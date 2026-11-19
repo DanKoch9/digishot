@@ -20,9 +20,15 @@ const reply = (code = 200) => new Response(JSON.stringify(code === 200 ? {
     campaigns: [], audience: { total: 12 }, sendingAvailable: false, testAvailable: false, environment: 'preview',
 } : { error: 'Unauthorized' }), { status: code, headers: { 'Content-Type': 'application/json' } });
 
-async function browser({ storage = new Map(), fetcher = async () => reply(), storageBlocked = false } = {}) {
+async function browser({ storage = new Map(), fetcher = async () => reply(), storageBlocked = false, hash = '' } = {}) {
     const nodes = new Map();
-    const document = { hidden: false, activeElement: null, querySelectorAll: () => [],
+    const views = [];
+    const descendants = node => [node, ...node.children.flatMap(descendants)];
+    const document = { hidden: false, activeElement: null, querySelectorAll: selector => {
+        if (selector.includes('[data-view]')) return views;
+        if (selector === '[data-order-action]') return descendants(document.getElementById('orders')).filter(node => 'orderAction' in node.dataset);
+        return [];
+    },
         createElement: tag => new Element(tag), getElementById: id => {
             if (!nodes.has(id)) nodes.set(id, new Element(id));
             return nodes.get(id);
@@ -39,11 +45,23 @@ async function browser({ storage = new Map(), fetcher = async () => reply(), sto
         close() { this.open = false; }
         focus() { document.activeElement = this; }
         scrollIntoView() {}
+        reset() { for (const field of this.elements || []) { field.value = ''; field.checked = false; } }
     }
     const events = {};
     const calls = [];
-    for (const match of readFileSync(new URL('../public/admin/email.html', import.meta.url), 'utf8').matchAll(/id="([^"]+)"/g)) document.getElementById(match[1]);
-    const context = vm.createContext({ document, location: { hostname: 'dev.admin.trydigishot.com' },
+    for (const match of readFileSync(new URL('../public/admin/email.html', import.meta.url), 'utf8').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
+        document.getElementById(match[1]).hidden = /\shidden[\s>]/.test(match[0]);
+    }
+    for (const view of ['campaigns', 'compose', 'orders']) {
+        const node = new Element(`nav-${view}`); node.dataset.view = view; views.push(node); nodes.set(node.id, node);
+    }
+    const fields = ['enabled', 'price_cents', 'shipping_cents', 'iban', 'recipient', 'message_template', 'due_days', 'vs_prefix', 'constant_symbol', 'specific_symbol']
+        .map(name => { const node = new Element(name); node.name = name; return node; });
+    fields.namedItem = name => fields.find(field => field.name === name);
+    nodes.get('settings-form').elements = fields;
+    const location = { hostname: 'dev.admin.trydigishot.com', hash };
+    const context = vm.createContext({ document, location,
+        history: { pushState: (_state, _title, value) => { location.hash = value; } },
         window: { addEventListener: (type, handler) => { events[type] = handler; } },
         localStorage: {
             getItem: key => { if (storageBlocked) throw new Error('Storage blocked'); return storage.get(key); },
@@ -51,14 +69,18 @@ async function browser({ storage = new Map(), fetcher = async () => reply(), sto
             removeItem: key => { if (storageBlocked) throw new Error('Storage blocked'); storage.delete(key); },
         },
         fetch: async (...args) => { calls.push(args); return fetcher(...args); },
-        AbortController, setTimeout, clearTimeout, Intl, crypto,
+        FormData: class { constructor(form) { this.fields = form.elements; } *[Symbol.iterator]() {
+            for (const field of this.fields) if (!field.disabled && field.name !== 'enabled') yield [field.name, field.value];
+        } },
+        confirm: () => true, AbortController, setTimeout, clearTimeout, Intl, crypto,
     });
     const model = new vm.SourceTextModule(readFileSync(new URL('../public/admin/email-model.js', import.meta.url), 'utf8'), { context });
+    const shop = new vm.SourceTextModule(readFileSync(new URL('../public/admin/shop.js', import.meta.url), 'utf8'), { context });
     const app = new vm.SourceTextModule(readFileSync(new URL('../public/admin/email.js', import.meta.url), 'utf8'), { context });
-    await app.link(() => model);
+    await app.link(specifier => specifier === './shop.js' ? shop : model);
     await app.evaluate();
     await flush();
-    return { nodes, storage, calls, events };
+    return { nodes, storage, calls, events, location };
 }
 
 test('verified key survives a fresh page, auto-connects, and is removed only by Wipe key', async () => {
@@ -127,4 +149,86 @@ test('cross-tab wipe also invalidates a connection that has not finished yet', a
     await flush();
     assert.equal(storage.has(ADMIN_KEY_STORAGE), false);
     assert.equal(app.nodes.get('connection-state').textContent, 'Offline');
+});
+
+const settings = { enabled: 1, version: 2, price_cents: 149000, shipping_cents: 9900, iban: 'CZ6508000000192000145399',
+    recipient: 'DigiShot', message_template: 'DigiShot {order}', due_days: 7, vs_prefix: '', constant_symbol: '', specific_symbol: '' };
+const order = { id: 1, status: 'awaiting_payment', payment: { number: 'DS-0000001', total_cents: 158900 }, created_at: '2026-11-19 12:00:00',
+    variant: 'black', name: '<script>customer</script>', email: 'customer@example.com', phone: '+420123456789', street: 'Test 1', postal_code: '11000', city: 'Prague',
+    variable_symbol: '0000001', due_date: '2026-11-26', notification_status: 'sent', customer_emails: [{ step: 'awaiting_payment', status: 'failed', error_code: 'E_RECIPIENT_SUPPRESSED' }] };
+const json = data => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
+const shopReply = (path, options) => path.endsWith('/settings') ? json({ settings: options.method === 'PUT' ? { ...JSON.parse(options.body), version: 3 } : settings, environment: 'preview', sending_available: true })
+    : path.includes('/orders') ? json({ orders: [order], next_before: null }) : reply();
+const textOf = node => [node.textContent || '', ...node.children.map(textOf)].join(' ');
+
+test('dashboard switches between newsletter and orders with one connection and supports history', async () => {
+    const app = await browser({ storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: shopReply });
+    assert.equal(app.calls.length, 1, 'orders load only when their view is opened');
+    app.nodes.get('nav-compose').emit('click');
+    assert.equal(app.nodes.get('compose-view').hidden, false);
+    app.nodes.get('subject').value = 'Unsaved campaign';
+    app.nodes.get('nav-orders').emit('click');
+    await flush();
+    assert.equal(app.location.hash, '#orders');
+    assert.equal(app.nodes.get('orders-view').hidden, false);
+    assert.equal(app.nodes.get('campaigns-view').hidden, true);
+    assert.equal(app.nodes.get('view-label').textContent, 'Orders');
+    assert.equal(app.nodes.get('nav-orders')['aria-current'], 'page');
+    app.location.hash = '#workspace'; app.events.hashchange();
+    assert.equal(app.nodes.get('orders-view').hidden, false, 'skip link keeps the current workspace open');
+    assert.match(textOf(app.nodes.get('orders')), /DS-0000001/);
+    assert.match(textOf(app.nodes.get('orders')), /<script>customer<\/script>/, 'customer data renders as literal text');
+    assert.ok(app.calls.every(([, options]) => options.headers.Authorization === 'Bearer shared-key'));
+    app.nodes.get('payment-settings-toggle').emit('click');
+    assert.equal(app.nodes.get('payment-settings').hidden, false);
+    app.location.hash = '#compose'; app.events.popstate();
+    assert.equal(app.nodes.get('compose-view').hidden, false);
+    assert.equal(app.nodes.get('subject').value, 'Unsaved campaign');
+    app.location.hash = '#campaigns'; app.events.hashchange();
+    assert.equal(app.nodes.get('campaigns-view').hidden, false);
+    app.nodes.get('wipe-key').emit('click');
+    assert.doesNotMatch(textOf(app.nodes.get('orders')), /customer@example/);
+    assert.equal(app.nodes.get('orders-refresh').disabled, true);
+    assert.equal(app.nodes.get('payment-settings').hidden, true);
+});
+
+test('orders deep link auto-connects; settings and status actions use the shared authenticated client', async () => {
+    const app = await browser({ hash: '#orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: shopReply });
+    assert.equal(app.nodes.get('orders-view').hidden, false);
+    const form = app.nodes.get('settings-form');
+    assert.equal(form.elements.namedItem('price_cents').value, '1490.00');
+    form.elements.namedItem('price_cents').value = '1590.50';
+    app.nodes.get('orders-refresh').emit('click');
+    await flush();
+    assert.equal(form.elements.namedItem('price_cents').value, '1590.50', 'refresh keeps unsaved payment settings');
+    form.emit('submit', { currentTarget: form });
+    await flush();
+    const save = app.calls.find(([path, options]) => path.endsWith('/settings') && options.method === 'PUT');
+    const body = JSON.parse(save[1].body);
+    assert.equal(body.price_cents, 159050);
+    assert.equal(body.enabled, 1);
+    assert.equal(body.version, 2);
+    assert.equal(body.iban, settings.iban);
+    const buttons = node => [node, ...node.children.flatMap(buttons)];
+    buttons(app.nodes.get('orders')).find(node => node.textContent === 'Mark paid').emit('click');
+    await flush();
+    const update = app.calls.find(([path]) => path.endsWith('/orders/1/status'));
+    assert.deepEqual(JSON.parse(update[1].body), { status: 'paid', previous: 'awaiting_payment' });
+    buttons(app.nodes.get('orders')).find(node => node.textContent === 'Retry customer email: awaiting payment').emit('click');
+    await flush();
+    const retry = app.calls.find(([path]) => path.endsWith('/orders/1/retry-email'));
+    assert.deepEqual(JSON.parse(retry[1].body), { confirm: 'RETRY', step: 'awaiting_payment' });
+});
+
+test('wiping while orders load prevents late responses from restoring customer data', async () => {
+    let resolveOrders;
+    const app = await browser({ hash: '#orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: (path, options) =>
+        path.endsWith('/orders') ? new Promise(resolve => { resolveOrders = resolve; }) : shopReply(path, options) });
+    assert.ok(resolveOrders);
+    app.nodes.get('wipe-key').emit('click');
+    resolveOrders(json({ orders: [order], next_before: null }));
+    await flush();
+    assert.equal(app.nodes.get('connection-state').textContent, 'Offline');
+    assert.doesNotMatch(textOf(app.nodes.get('orders')), /DS-0000001|customer@example/);
+    assert.equal(app.nodes.get('save-settings').disabled, true);
 });

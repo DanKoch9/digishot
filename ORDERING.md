@@ -8,8 +8,10 @@ There is no cart, shop platform, external QR service or bank reconciliation API.
 
 - `/` and `/landing`: Order buttons open `/order`, preserving the selected colour.
 - `/order`: contact/address form followed by QR Platba and payment details.
-- `/admin/shop`: settings and orders on `dev.admin.trydigishot.com` (preview) or
-  `admin.trydigishot.com` (production). Uses the existing email admin key.
+- `/email`: shared dashboard with Newsletter (Campaigns / Compose new) and Orders
+  on `dev.admin.trydigishot.com` (preview) or `admin.trydigishot.com` (production).
+  One admin key connects both sections. `/admin/shop` redirects to `/email#orders`;
+  payment settings are available inside Orders.
 - `/api/shop/config`: public price, shipping fee, availability and widget key.
 - `/api/orders`: creates an order; `/api/orders/:request_id` retrieves payment
   details with its separate bearer secret. Customer addresses are never public.

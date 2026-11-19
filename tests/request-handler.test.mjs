@@ -41,6 +41,24 @@ test('admin email page rewrites /email internally and blocks public aliases befo
     assert.equal((await handleRequest(new Request('https://admin.trydigishot.com/api/waitlist'), adminEnv)).status, 404);
 });
 
+test('legacy shop URLs open Orders in the shared dashboard and retain environment isolation', async () => {
+    const assets = { async fetch() { assert.fail('Legacy shop pages must redirect before reading assets'); } };
+    for (const [environment, origin] of [['local', 'http://localhost:8787'], ['preview', 'https://dev.admin.trydigishot.com'], ['production', 'https://admin.trydigishot.com']]) {
+        for (const path of ['/admin/shop', '/admin/shop/', '/admin/shop.html']) {
+            for (const method of ['GET', 'HEAD']) {
+                const response = await handleRequest(new Request(`${origin}${path}`, { method }), { ...env, ENVIRONMENT: environment, ASSETS: assets });
+                assert.equal(response.status, 302);
+                assert.equal(response.headers.get('Location'), '/email#orders');
+                assert.equal(response.headers.get('Cache-Control'), 'no-store');
+            }
+            assert.equal((await handleRequest(new Request(`${origin}${path}`, { method: 'POST' }), { ...env, ENVIRONMENT: environment, ASSETS: assets })).status, 404);
+        }
+    }
+    for (const [environment, origin] of [['production', 'https://dev.admin.trydigishot.com'], ['preview', 'https://admin.trydigishot.com'], ['preview', 'https://dev.trydigishot.com']]) {
+        assert.equal((await handleRequest(new Request(`${origin}/admin/shop`), { ...env, ENVIRONMENT: environment, ASSETS: assets })).status, 404);
+    }
+});
+
 test('health paths normalize trailing slashes and retain supported methods and response headers', async () => {
     for (const path of ['/health', '/health/', '/health///', '/api/health', '/api/health///']) {
         for (const method of ['GET', 'HEAD', 'POST', 'OPTIONS']) {

@@ -1,4 +1,5 @@
 import { ADMIN_KEY_STORAGE, readAdminKey, saveAdminKey, wipeAdminKey, campaignStats } from './email-model.js';
+import { createOrders } from './shop.js';
 
 const byId = id => document.getElementById(id);
 const number = value => new Intl.NumberFormat().format(value);
@@ -19,6 +20,9 @@ let refreshTimer;
 let requestController;
 let sendingCampaign;
 let snapshot = '';
+let activeView = 'campaigns';
+let ordersRequested = false;
+const orders = createOrders({ api: (path, method = 'GET', body) => api(`/${path}`, body, method, '/api/admin/shop'), run, status, focusKey });
 
 function environment(value) {
     const production = value === 'production';
@@ -41,16 +45,17 @@ function updateControls() {
     });
     byId('connection-state').textContent = connected ? 'Connected' : 'Offline';
     byId('connection-state').toggleAttribute('data-connected', connected);
+    orders.updateControls({ connected, busy });
 }
 
-async function api(path = '', body) {
+async function api(path = '', body, method = body === undefined ? 'GET' : 'POST', base = '/api/admin/emails') {
     const current = generation;
     const controller = new AbortController();
     requestController = controller;
     const timeout = setTimeout(() => controller.abort(), 30_000);
     try {
-        const response = await fetch(`/api/admin/emails${path}`, {
-            method: body === undefined ? 'GET' : 'POST',
+        const response = await fetch(`${base}${path}`, {
+            method,
             headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
             cache: 'no-store', signal: controller.signal,
@@ -70,7 +75,7 @@ async function api(path = '', body) {
         }
         return result;
     } catch (error) {
-        if (error.name === 'AbortError') throw new Error('Request stopped. Refresh campaign status before retrying.');
+        if (error.name === 'AbortError') throw new Error('Request stopped. Refresh the current view before retrying.');
         throw error;
     } finally {
         clearTimeout(timeout);
@@ -92,21 +97,40 @@ async function run(task) {
     updateControls();
     try { await task(); }
     catch (error) { if (current === generation) status(error.message, 'error'); }
-    finally { if (current === generation) { busy = false; updateControls(); scheduleRefresh(); } }
+    finally {
+        if (current === generation) {
+            busy = false;
+            updateControls();
+            scheduleRefresh();
+            if (ordersRequested) {
+                ordersRequested = false;
+                loadOrdersView();
+            }
+        }
+    }
 }
 
-function showView(view, focus = true) {
-    const compose = view === 'compose';
-    byId('campaigns-view').hidden = compose;
-    byId('compose-view').hidden = !compose;
-    byId('view-label').textContent = compose ? 'Compose' : 'Campaigns';
+function loadOrdersView() {
+    if (activeView !== 'orders' || !connected || orders.loaded) return;
+    if (busy) ordersRequested = true;
+    else run(orders.refresh);
+}
+
+function showView(view, focus = true, navigate = true) {
+    activeView = ['campaigns', 'compose', 'orders'].includes(view) ? view : 'campaigns';
+    for (const name of ['campaigns', 'compose', 'orders']) byId(`${name}-view`).hidden = name !== activeView;
+    byId('view-label').textContent = { campaigns: 'Newsletter / Campaigns', compose: 'Newsletter / Compose new', orders: 'Orders' }[activeView];
+    if (activeView !== 'orders') byId('newsletter-menu').open = true;
     document.querySelectorAll('.studio-nav [data-view]').forEach(button => {
-        if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
+        if (button.dataset.view === activeView) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
     });
+    if (navigate && location.hash !== `#${activeView}`) history.pushState(null, '', `#${activeView}`);
+    status('');
+    loadOrdersView();
     if (focus) {
-        const target = compose ? byId('subject') : byId('campaigns-title');
-        if (!compose) target.tabIndex = -1;
+        const target = activeView === 'compose' ? byId('subject') : byId(`${activeView}-title`);
+        if (activeView !== 'compose') target.tabIndex = -1;
         target.focus({ preventScroll: true });
         byId('workspace').scrollIntoView({ behavior: 'instant', block: 'start' });
     }
@@ -267,6 +291,8 @@ function disconnect() {
     campaignList = [];
     sendingCampaign = undefined;
     snapshot = '';
+    ordersRequested = false;
+    orders.reset();
     byId('token').value = '';
     byId('access-details').open = true;
     byId('send-dialog').close();
@@ -284,6 +310,7 @@ async function connect() {
     const candidate = byId('token').value.trim() || key;
     if (!candidate) return focusKey();
     const previousKey = key;
+    if (candidate !== key) orders.reset();
     key = candidate;
     status('Connecting to your workspace…');
     try {
@@ -297,6 +324,7 @@ async function connect() {
         if (current === generation) key = previousKey;
         throw error;
     }
+    if (activeView === 'orders') await orders.refresh();
 }
 
 byId('connect-form').addEventListener('submit', event => { event.preventDefault(); run(connect); });
@@ -314,6 +342,12 @@ window.addEventListener('storage', event => {
     }
 });
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));
+window.addEventListener('popstate', () => {
+    if (location.hash !== '#workspace') showView(location.hash.slice(1), true, false);
+});
+window.addEventListener('hashchange', () => {
+    if (location.hash !== '#workspace' && location.hash.slice(1) !== activeView) showView(location.hash.slice(1), false, false);
+});
 byId('subject').addEventListener('input', () => { byId('subject-count').textContent = `${byId('subject').value.length} / 200`; });
 byId('preview-button').addEventListener('click', () => {
     byId('preview').srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'">${byId('html').value}`;
@@ -351,5 +385,6 @@ byId('send-dialog').addEventListener('close', () => {
 });
 
 environment(location.hostname === 'admin.trydigishot.com' ? 'production' : ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? 'local' : 'preview');
+showView(location.hash.slice(1), false, false);
 updateControls();
 if (key) run(connect);

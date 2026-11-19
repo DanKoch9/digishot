@@ -70,9 +70,13 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
     }
 
     const emailPage = path === '/email' || path === '/email.html' || path === '/admin/email' || path === '/admin/email.html';
+    const shopPage = path === '/admin/shop' || path === '/admin/shop.html';
     if (emailPage || path.startsWith('/admin/')) {
         if (!hasAdminRequestHost(request, env) || !['GET', 'HEAD'].includes(method) || !env.ASSETS) {
             return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        }
+        if (shopPage) {
+            return new Response(null, { status: 302, headers: { Location: '/email#orders', 'Cache-Control': 'no-store' } });
         }
         if (emailPage && url.pathname !== '/email') {
             return new Response(null, { status: 302, headers: { Location: '/email', 'Cache-Control': 'no-store' } });
