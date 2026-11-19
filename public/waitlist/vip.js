@@ -43,7 +43,7 @@ export function createVip({ getLanguage }) {
     if (lang === 'en') {
       return `${remaining} ${remaining === 1 ? 'person' : 'people'} until the drop`;
     } else {
-      return `Zbývá ${remaining} lidí do dropu`;
+      return `Zbývají ${remaining} lidé do dropu`;
     }
   }
 
