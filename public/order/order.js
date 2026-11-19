@@ -3,6 +3,7 @@ import { getPreference, setPreference } from '../signup.js';
 import { initPreferences } from '../preferences.js';
 import { paymentQr } from './qr.js';
 import { COPY } from './copy.js';
+import { receiptView } from './receipt.js';
 
 const byId = id => document.getElementById(id);
 let lang = getPreference('digishot_lang') === 'en' ? 'en' : 'cz';
@@ -58,14 +59,13 @@ selectVariant(variant); translate();
 function showPayment(value, focus = true) {
   order = value; byId('checkout-view').hidden = true; byId('payment-view').hidden = false;
   byId('test-banner').hidden = !value.test; byId('payment-number').textContent = `DIGISHOT / ${value.number}`;
-  byId('payment-status').textContent = t(value.status);
-  const payable = value.status === 'awaiting_payment' && value.due_date >= new Date().toISOString().slice(0, 10);
-  byId('payment-instructions').hidden = !payable; byId('payment-qr-panel').hidden = !payable;
-  byId('payment-title').textContent = t(value.status === 'cancelled' ? 'cancelledTitle' : value.status === 'awaiting_payment' ? 'paymentTitle' : 'confirmedTitle');
-  if (value.status === 'awaiting_payment' && !payable) byId('payment-status').textContent = t('expired');
+  const view = receiptView(value, lang);
+  byId('payment-status').textContent = view.status;
+  byId('payment-scan').hidden = !view.payable; byId('payment-qr-panel').hidden = !view.payable;
+  byId('payment-view').classList.toggle('payment-complete', !view.payable);
+  byId('payment-title').textContent = view.title;
   byId('payment-details').replaceChildren();
-  for (const [key, detail] of [['iban', value.iban], ['recipient', value.recipient], ['total', money(value.total_cents)], ['vs', value.variable_symbol],
-    ['ks', value.constant_symbol], ['ss', value.specific_symbol], ['due', value.due_date], ['message', value.message]]) {
+  for (const [key, detail] of view.details) {
     if (!detail) continue;
     const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'), text = document.createElement('span');
     dt.textContent = t(key); text.textContent = detail; dd.append(text);
@@ -75,10 +75,13 @@ function showPayment(value, focus = true) {
     }
     row.append(dt, dd); byId('payment-details').append(row);
   }
-  const qr = paymentQr(value.spayd);
-  // Only fixed SVG elements and integer coordinates from the local encoder.
-  byId('payment-qr').innerHTML = qr.svg;
-  byId('download-qr').href = qr.png;
+  byId('payment-qr').replaceChildren(); byId('download-qr').removeAttribute('href');
+  if (view.payable) {
+    const qr = paymentQr(value.spayd);
+    // Only fixed SVG elements and integer coordinates from the local encoder.
+    byId('payment-qr').innerHTML = qr.svg;
+    byId('download-qr').href = qr.png;
+  }
   byId('payment-total').textContent = money(value.total_cents);
   if (focus) { byId('payment-title').focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 }
@@ -125,7 +128,7 @@ byId('order-form').addEventListener('submit', async event => {
   const fields = Object.fromEntries(new FormData(event.currentTarget));
   try {
     const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...fields, ...credentials, variant, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token }) });
+      body: JSON.stringify({ ...fields, ...credentials, variant, language: lang, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token }) });
     const data = await response.json();
     if (data.code === 'PRICE_CHANGED') { await loadConfig(); throw new Error(t('priceChanged')); }
     if (!response.ok) throw new Error(data.error || t('network')); showPayment(data.order);

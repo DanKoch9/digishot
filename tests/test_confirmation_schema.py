@@ -244,6 +244,23 @@ class ConfirmationSchemaTests(unittest.TestCase):
                 if name != "email":
                     self.assertIn(f"idx_confirmation_{name}", detail)
 
+    def test_shop_customer_migration_backfills_only_the_current_step(self):
+        db = connect()
+        self.addCleanup(db.close)
+        db.executescript((ROOT / "migrations/0005_shop.sql").read_text())
+        for number, status in enumerate(("awaiting_payment", "paid", "shipped", "cancelled"), 1):
+            db.execute("""INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
+                postal_code, country, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
+                constant_symbol, specific_symbol, due_date, status, environment)
+                VALUES (?, 'hash', 'black', 'Test', 'test@example.com', '777123456', 'Test 1', 'Praha', '11000',
+                'CZ', 149000, 0, 'CZ5855000000001265098001', 'DigiShot', 'DIGISHOT {vs}', '', '', '',
+                '2026-12-01', ?, 'preview')""", (str(number), status))
+        db.executescript((ROOT / "migrations/0006_shop_customer_emails.sql").read_text())
+        self.assertEqual([tuple(r) for r in db.execute("SELECT order_id, step, status FROM shop_customer_notifications ORDER BY id")],
+                         [(1, "awaiting_payment", "pending"), (2, "paid", "pending"), (3, "shipped", "pending")])
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM shop_order_notifications").fetchone()[0], 4)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM shop_orders WHERE language = 'cz'").fetchone()[0], 4)
+
     def test_bootstrap_fresh_schema_and_migrations_are_equivalent(self):
         bootstrap = connect()
         migrated = connect()
@@ -260,8 +277,9 @@ class ConfirmationSchemaTests(unittest.TestCase):
         migrated.executescript((ROOT / "migrations/0003_email_campaigns.sql").read_text())
         migrated.executescript((ROOT / "migrations/0004_cloudflare_campaign_delivery.sql").read_text())
         migrated.executescript((ROOT / "migrations/0005_shop.sql").read_text())
+        migrated.executescript((ROOT / "migrations/0006_shop_customer_emails.sql").read_text())
         for other in (bootstrap, migrated):
-            for table in ("waitlist_signups", "waitlist_stats", "waitlist_confirmation_outbox", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes"):
+            for table in ("waitlist_signups", "waitlist_stats", "waitlist_confirmation_outbox", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications"):
                 self.assertEqual([tuple(r) for r in self.db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])
                 self.assertEqual([tuple(r) for r in self.db.execute(f"PRAGMA foreign_key_list({table})")], [tuple(r) for r in other.execute(f"PRAGMA foreign_key_list({table})")])
             # Migration 0001 already created a nonunique VIP index. Preserve it

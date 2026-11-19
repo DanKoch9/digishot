@@ -15,7 +15,7 @@ function customer(body: Record<string, unknown>) {
         || !/^\+?[\d ()-]{9,30}$/.test(fields.phone!) || !/^\d{9,15}$/.test(fields.phone!.replace(/\D/g, ''))
         || !/\d/.test(fields.street!) || !/^\d{3}\s?\d{2}$/.test(fields.postal_code!)
         || body.country !== 'CZ' || typeof body.variant !== 'string' || !VARIANTS.includes(body.variant)
-        || body.accept_terms !== true) return null;
+        || body.accept_terms !== true || (body.language !== undefined && body.language !== 'cz' && body.language !== 'en')) return null;
     return fields as { [K in keyof typeof fields]: string };
 }
 
@@ -67,14 +67,14 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         const result = await env.DB.batch([
             env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
-                constant_symbol, specific_symbol, due_date, environment)
+                constant_symbol, specific_symbol, due_date, environment, language)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, price_cents, shipping_cents, iban, recipient,
-                    message_template, vs_prefix, constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?
+                    message_template, vs_prefix, constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
                 ON CONFLICT(request_id) DO NOTHING`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
-                    env.ENVIRONMENT, settings.version),
+                    env.ENVIRONMENT, body.language ?? 'cz', settings.version),
             env.DB.prepare('SELECT * FROM shop_orders WHERE request_id = ? AND receipt_hash = ?').bind(requestId, tokenHash),
         ]);
         const order = result[1].results[0] as ShopOrder | undefined;

@@ -55,7 +55,7 @@ export function buildConfirmationMime(message: ConfirmationEmailMessage): string
         `Date: ${new Date().toUTCString()}`,
         `Message-ID: <${crypto.randomUUID()}@trydigishot.com>`,
         'MIME-Version: 1.0',
-        'Content-Language: cs',
+        `Content-Language: ${message.language === 'en' ? 'en' : 'cs'}`,
         'Auto-Submitted: auto-generated',
         ...(message.unsubscribeUrl ? [
             `List-Unsubscribe: <${validatedUnsubscribeUrl(message.unsubscribeUrl)}>`,

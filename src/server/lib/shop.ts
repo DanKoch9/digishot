@@ -13,11 +13,11 @@ export interface ShopOrder {
     price_cents: number; shipping_cents: number; iban: string; recipient: string;
     message_template: string; variable_symbol: string; constant_symbol: string;
     specific_symbol: string; due_date: string; status: string; environment: string;
-    created_at: string;
+    created_at: string; language: 'cz' | 'en';
 }
 
 export const ORDER_NOTIFICATION_TO = 'jan.michalek@trydigishot.com';
-export const ORDER_NOTIFICATION_CC = ['daniel.koch@trydigishot.com'];
+export const ORDER_NOTIFICATION_CC = ['support@trydigishot.com'];
 export const VARIANTS = ['blush', 'white', 'brown', 'purple', 'black'];
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const RECEIPT_TOKEN = /^[a-f0-9]{64}$/;

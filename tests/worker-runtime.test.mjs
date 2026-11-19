@@ -26,18 +26,18 @@ const fixture = `
             EMAIL_ADMIN_TOKEN: 'fixture-admin-token',
             WAITLIST_POST_LIMITER: { limit: async () => ({ success: true }) },
             EMAIL: { async send(message) {
-                if (mode === 'order') {
+                if (mode === 'order' && typeof message.from === 'object') {
                     if (message.from.email !== 'jan.michalek@trydigishot.com' || message.to !== recipient
-                        || JSON.stringify(message.cc) !== JSON.stringify(['daniel.koch@trydigishot.com'])
+                        || JSON.stringify(message.cc) !== JSON.stringify(['support@trydigishot.com'])
                         || message.replyTo !== 'jan.michalek@trydigishot.com'
                         || !message.text.includes('Dlouhá 12') || !message.html.includes('Dlouhá 12')) {
-                        throw new Error('Expected structured order email to Jan and Daniel with both bodies');
+                        throw new Error('Expected structured order email to Jan with support CC and both bodies');
                     }
                     calls++;
                     return { messageId: 'native-accepted-order' };
                 }
                 // EmailMessage's native constructor returns an envelope object.
-                if (message.from !== 'jan.michalek@trydigishot.com' || message.to !== recipient) {
+                if (message.from !== 'jan.michalek@trydigishot.com' || message.to !== (mode === 'order' ? 'buyer@example.com' : recipient)) {
                     throw new Error('Wrong native envelope');
                 }
                 const raw = Object.values(message).find(value => typeof value === 'string' && value.startsWith('From:'));
@@ -70,7 +70,17 @@ const fixture = `
             }), env, ctx);
             await Promise.all(tasks);
             const notification = await env.DB.prepare('SELECT status, provider_message_id FROM shop_order_notifications').first();
-            return Response.json({ calls, status: response.status, order: (await response.json()).order, notification });
+            const statusUpdates = [];
+            for (const [previous, status] of [['awaiting_payment', 'paid'], ['paid', 'shipped']]) {
+                const updated = await worker.fetch(new Request('https://admin.trydigishot.com/api/admin/shop/orders/1/status', {
+                    method: 'POST', headers: { Origin: 'https://admin.trydigishot.com', Authorization: 'Bearer fixture-admin-token', 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ previous, status }),
+                }), env, ctx);
+                statusUpdates.push(updated.status);
+                await Promise.all(tasks);
+            }
+            const customerEmails = (await env.DB.prepare('SELECT step, status FROM shop_customer_notifications ORDER BY id').all()).results;
+            return Response.json({ calls, status: response.status, order: (await response.json()).order, notification, customerEmails, statusUpdates });
         } else if (mode === 'campaign') {
             const id = crypto.randomUUID();
             await env.DB.prepare("INSERT INTO email_campaigns(id, subject, html, text, status, eligible) VALUES (?, 'Test', '<p>Test</p>', 'Test', 'ready', 1)")
@@ -148,10 +158,14 @@ test('actual entrypoint sends native MIME confirmations and order notifications 
 
     const order = await result('order');
     assert.equal(order.status, 201);
-    assert.equal(order.calls, 1);
+    assert.equal(order.calls, 4);
     assert.equal(order.order.total_cents, 149000);
     assert.equal(order.order.status, 'awaiting_payment');
     assert.deepEqual(order.notification, { status: 'sent', provider_message_id: 'native-accepted-order' });
+    assert.deepEqual(order.statusUpdates, [200, 200]);
+    assert.deepEqual(order.customerEmails, [
+        { step: 'awaiting_payment', status: 'sent' }, { step: 'paid', status: 'sent' }, { step: 'shipped', status: 'sent' },
+    ]);
 
     const duplicate = await result('request');
     assert.equal(duplicate.response.status, 200);

@@ -235,7 +235,8 @@ CREATE TABLE IF NOT EXISTS shop_orders (
         CHECK (status IN ('awaiting_payment', 'paid', 'shipped', 'cancelled')),
     environment TEXT NOT NULL CHECK (environment IN ('production', 'preview', 'local')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    language TEXT NOT NULL DEFAULT 'cz' CHECK (language IN ('cz', 'en'))
 );
 CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);
 
@@ -257,4 +258,36 @@ CREATE TRIGGER IF NOT EXISTS trg_shop_order_created AFTER INSERT ON shop_orders
 BEGIN
     UPDATE shop_orders SET variable_symbol = NEW.vs_prefix || printf('%07d', NEW.id) WHERE id = NEW.id;
     INSERT INTO shop_order_notifications (order_id) VALUES (NEW.id);
+END;
+
+CREATE TABLE IF NOT EXISTS shop_customer_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES shop_orders(id),
+    step TEXT NOT NULL CHECK (step IN ('awaiting_payment', 'paid', 'shipped')),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'sending', 'sent', 'uncertain', 'failed', 'skipped')),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
+    next_attempt_at INTEGER NOT NULL DEFAULT 0,
+    claim_token TEXT,
+    claimed_at INTEGER,
+    provider_message_id TEXT,
+    error_code TEXT,
+    UNIQUE (order_id, step)
+);
+CREATE INDEX IF NOT EXISTS idx_shop_customer_notifications_due ON shop_customer_notifications(status, next_attempt_at);
+
+CREATE TRIGGER IF NOT EXISTS trg_shop_customer_order_created AFTER INSERT ON shop_orders
+WHEN NEW.status IN ('awaiting_payment', 'paid', 'shipped')
+BEGIN
+    INSERT INTO shop_customer_notifications (order_id, step) VALUES (NEW.id, NEW.status);
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_shop_customer_status_changed AFTER UPDATE OF status ON shop_orders
+WHEN NEW.status != OLD.status
+BEGIN
+    UPDATE shop_customer_notifications SET status = 'skipped', error_code = 'STATUS_SUPERSEDED'
+        WHERE order_id = NEW.id AND step != NEW.status AND status = 'pending';
+    INSERT INTO shop_customer_notifications (order_id, step)
+        SELECT NEW.id, NEW.status WHERE NEW.status IN ('awaiting_payment', 'paid', 'shipped')
+        ON CONFLICT(order_id, step) DO NOTHING;
 END;

@@ -1,13 +1,19 @@
 import type { ServerEnv } from '../env.ts';
 import { ORDER_NOTIFICATION_TO, ORDER_NOTIFICATION_CC, orderNumber, paymentDetails, type ShopOrder } from './shop.ts';
+import { customerOrderMessage } from './order-email-template.ts';
 
-interface Notification { order_id: number; attempts: number; claim_token: string }
+interface Notification { id: number; order_id: number; step: string; attempts: number; claim_token: string }
+
+interface ProcessingResult {
+    enabled: boolean; attempted: number; accepted: number; skipped: number;
+    pending: number; sending: number; failed: number; uncertain: number;
+}
 
 function message(order: ShopOrder) {
     const pay = paymentDetails(order);
     const test = order.environment !== 'production' ? '[TEST] ' : '';
     const text = [
-        `${test}New DigiShot order ${orderNumber(order)}`, `Status: Awaiting payment`,
+        `${test}New DigiShot order ${orderNumber(order)}`, `Status: ${order.status.replaceAll('_', ' ')}`,
         `Camera: ${order.variant} (1 piece)`, `Camera: ${(order.price_cents / 100).toFixed(2)} CZK`,
         `Shipping: ${(order.shipping_cents / 100).toFixed(2)} CZK`, `Total: ${(pay.total_cents / 100).toFixed(2)} CZK`,
         `Variable symbol: ${order.variable_symbol}`, `IBAN: ${order.iban}`, `Due: ${order.due_date}`, '',
@@ -23,45 +29,74 @@ function message(order: ShopOrder) {
 }
 
 /** Atomic leases prevent concurrent request/cron sends. Ambiguous outcomes need human review. */
-export async function processOrderNotifications(env: ServerEnv): Promise<void> {
-    if (!env.EMAIL || env.ORDER_SENDING_ENABLED !== 'true' || !['preview', 'production'].includes(env.ENVIRONMENT)) return;
-    await env.DB.prepare(`UPDATE shop_order_notifications SET status = 'uncertain', error_code = 'CLAIM_EXPIRED'
+export async function processOrderNotifications(env: ServerEnv): Promise<ProcessingResult> {
+    const result: ProcessingResult = {
+        enabled: !!env.EMAIL && env.ORDER_SENDING_ENABLED === 'true' && ['preview', 'production'].includes(env.ENVIRONMENT),
+        attempted: 0, accepted: 0, skipped: 0, pending: 0, sending: 0, failed: 0, uncertain: 0,
+    };
+    if (result.enabled) {
+        await processQueue(env, false, result);
+        await processQueue(env, true, result);
+    }
+    const counts = await env.DB.prepare(`SELECT status, COUNT(*) AS count FROM (
+        SELECT status FROM shop_order_notifications UNION ALL SELECT status FROM shop_customer_notifications
+    ) GROUP BY status`).all<{ status: string; count: number }>();
+    for (const row of counts.results) {
+        if (row.status === 'pending' || row.status === 'sending' || row.status === 'failed' || row.status === 'uncertain') result[row.status] = row.count;
+    }
+    return result;
+}
+
+async function processQueue(env: ServerEnv, customer: boolean, result: ProcessingResult): Promise<void> {
+    // These identifiers are fixed here, never supplied by a request.
+    const table = customer ? 'shop_customer_notifications' : 'shop_order_notifications';
+    const key = customer ? 'id' : 'order_id';
+    await env.DB.prepare(`UPDATE ${table} SET status = 'uncertain', error_code = 'CLAIM_EXPIRED'
         WHERE status = 'sending' AND claimed_at < ?`).bind(Date.now() - 10 * 60_000).run();
     for (let i = 0; i < 10; i++) {
         const claim = crypto.randomUUID();
-        const job = await env.DB.prepare(`UPDATE shop_order_notifications
+        const job = await env.DB.prepare(`UPDATE ${table}
             SET status = 'sending', claim_token = ?, claimed_at = ?, attempts = attempts + 1
-            WHERE order_id = (SELECT order_id FROM shop_order_notifications
-                WHERE status = 'pending' AND next_attempt_at <= ? AND attempts < 5 ORDER BY order_id LIMIT 1)
-            AND status = 'pending' RETURNING order_id, attempts, claim_token`)
+            WHERE ${key} = (SELECT ${key} FROM ${table}
+                WHERE status = 'pending' AND next_attempt_at <= ? AND attempts < 5 ORDER BY ${key} LIMIT 1)
+            AND status = 'pending' RETURNING ${key} AS id, order_id, ${customer ? 'step' : "'owner' AS step"}, attempts, claim_token`)
             .bind(claim, Date.now(), Date.now()).first<Notification>();
         if (!job) return;
         const order = await env.DB.prepare('SELECT * FROM shop_orders WHERE id = ?').bind(job.order_id).first<ShopOrder>();
         if (!order) continue;
         // Prevent accidental use of a production database by a preview processor.
         if (order.environment !== env.ENVIRONMENT) {
-            await env.DB.prepare(`UPDATE shop_order_notifications SET status = 'failed', error_code = 'ENVIRONMENT_MISMATCH'
-                WHERE order_id = ? AND claim_token = ?`).bind(job.order_id, claim).run();
+            await env.DB.prepare(`UPDATE ${table} SET status = 'failed', error_code = 'ENVIRONMENT_MISMATCH'
+                WHERE ${key} = ? AND claim_token = ?`).bind(job.id, claim).run();
+            continue;
+        }
+        // Never ask for payment after it was received, including delayed/manual retries.
+        if (customer && order.status !== job.step) {
+            await env.DB.prepare(`UPDATE ${table} SET status = 'skipped', error_code = 'STATUS_SUPERSEDED'
+                WHERE ${key} = ? AND claim_token = ?`).bind(job.id, claim).run();
+            result.skipped++;
             continue;
         }
         let accepted = false;
         try {
-            const result = await env.EMAIL.send(message(order));
-            if (!result?.messageId) throw new Error('SEND_OUTCOME_UNCERTAIN');
+            result.attempted++;
+            const delivery = await env.EMAIL!.send(customer ? customerOrderMessage(order, job.step) : message(order));
+            if (!delivery?.messageId) throw new Error('SEND_OUTCOME_UNCERTAIN');
             accepted = true;
-            await env.DB.prepare(`UPDATE shop_order_notifications SET status = 'sent', provider_message_id = ?, error_code = NULL
-                WHERE order_id = ? AND claim_token = ? AND status IN ('sending', 'uncertain')`)
-                .bind(result.messageId, job.order_id, claim).run();
+            result.accepted++;
+            await env.DB.prepare(`UPDATE ${table} SET status = 'sent', provider_message_id = ?, error_code = NULL
+                WHERE ${key} = ? AND claim_token = ? AND status IN ('sending', 'uncertain')`)
+                .bind(delivery.messageId, job.id, claim).run();
         } catch (error) {
             const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : '';
             const retry = !accepted && ['E_RATE_LIMIT_EXCEEDED', 'E_DAILY_LIMIT_EXCEEDED'].includes(code);
-            const permanent = !accepted && ['E_RECIPIENT_NOT_ALLOWED', 'E_RECIPIENT_SUPPRESSED', 'E_SENDER_NOT_VERIFIED',
+            const permanent = !accepted && ['E_VALIDATION_ERROR', 'E_RECIPIENT_NOT_ALLOWED', 'E_RECIPIENT_SUPPRESSED', 'E_SENDER_NOT_VERIFIED',
                 'E_SENDER_DOMAIN_NOT_CONFIGURED', 'E_SENDER_DOMAIN_NOT_AVAILABLE', 'E_RECIPIENT_PLAN_RESTRICTED'].includes(code);
-            await env.DB.prepare(`UPDATE shop_order_notifications SET status = ?, next_attempt_at = ?, error_code = ?
-                WHERE order_id = ? AND claim_token = ? AND status = 'sending'`)
+            await env.DB.prepare(`UPDATE ${table} SET status = ?, next_attempt_at = ?, error_code = ?
+                WHERE ${key} = ? AND claim_token = ? AND status = 'sending'`)
                 .bind(retry && job.attempts < 5 ? 'pending' : retry || permanent ? 'failed' : 'uncertain',
                     Date.now() + (code === 'E_DAILY_LIMIT_EXCEEDED' ? 86400000 : 60000),
-                    retry || permanent ? code : 'SEND_OUTCOME_UNCERTAIN', job.order_id, claim).run();
+                    retry || permanent ? code : 'SEND_OUTCOME_UNCERTAIN', job.id, claim).run();
         }
     }
 }

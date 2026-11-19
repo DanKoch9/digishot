@@ -6,6 +6,7 @@ import { handleRequest } from '../src/server/request-handler.ts';
 import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
 import { validIban, validateSettings, paymentDetails } from '../src/server/lib/shop.ts';
 import { QrCode } from '../public/lib/qrcodegen.js';
+import { receiptView } from '../public/order/receipt.js';
 
 const iban = 'CZ5855000000001265098001';
 const token = 'a'.repeat(64);
@@ -44,6 +45,7 @@ test('checkout commits a single camera, immutable bank details and one notificat
   assert.equal(order.variable_symbol, '260000001'); assert.equal(order.iban, iban);
   assert.match(order.spayd, /^SPD\*1\.0\*ACC:CZ5855000000001265098001\*AM:1569\.00\*CC:CZK\*/);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_order_notifications').get().n, 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_customer_notifications').get().n, 1);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM waitlist_signups').get().n, 0);
   assert.equal(f.sqlite.prepare('SELECT postal_code FROM shop_orders').get().postal_code, '11000');
   assert.equal(f.sqlite.prepare('SELECT receipt_hash FROM shop_orders').get().receipt_hash.length, 64);
@@ -70,7 +72,7 @@ test('receipt requires the secret, exposes payment data without customer PII, an
 test('invalid shipping, missing consent, stale prices and failed verification never create orders', async t => {
   const f = setup(t);
   for (const invalid of [{ country: 'SK' }, { city: '' }, { postal_code: '123456' }, { variant: 'unknown' },
-    { accept_terms: false }, { email: 'bad@' }, { name: '\n' }, { phone: 'abcdefghijk' }, { quantity: 2, country: 'US' }]) {
+    { accept_terms: false }, { email: 'bad@' }, { name: '\n' }, { phone: 'abcdefghijk' }, { quantity: 2, country: 'US' }, { language: 'xx' }, { language: ['en'] }]) {
     assert.equal((await f.post(f.body(invalid))).status, 400, JSON.stringify(invalid));
   }
   const changed = await f.post(f.body({ version: 0 })); assert.equal(changed.status, 409);
@@ -115,20 +117,111 @@ test('order status changes are admin-only and require the current state', async 
   assert.equal(list.orders[0].name, 'Jan Novák');
 });
 
-test('notifications send to Jan and Daniel, include shipping information, and concurrent processors send once', async t => {
+test('owner email goes to Jan with support CC; concurrent processors send each owner/customer email once', async t => {
   const f = setup(t); await f.post(f.body({ note: '<script>hello</script>' }));
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
   const emails = [], env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
     emails.push(message); return { messageId: 'accepted-1' };
   } } };
   await Promise.all([processOrderNotifications(env), processOrderNotifications(env)]);
-  assert.equal(emails.length, 1); assert.equal(emails[0].to, 'jan.michalek@trydigishot.com');
-  assert.deepEqual(emails[0].cc, ['daniel.koch@trydigishot.com']);
-  assert.match(emails[0].subject, /^\[TEST\] DigiShot order DS-0000001/);
-  assert.match(emails[0].text, /Jan Novák[\s\S]*Dlouhá 12[\s\S]*11000 Praha/);
-  assert.match(emails[0].text, /1569\.00 CZK/); assert.doesNotMatch(emails[0].html, /<script>/);
+  assert.equal(emails.length, 2);
+  const owner = emails.find(email => email.to === 'jan.michalek@trydigishot.com');
+  assert.deepEqual(owner.cc, ['support@trydigishot.com']);
+  assert.match(owner.subject, /^\[TEST\] DigiShot order DS-0000001/);
+  assert.match(owner.text, /Jan Novák[\s\S]*Dlouhá 12[\s\S]*11000 Praha/);
+  assert.match(owner.text, /1569\.00 CZK/); assert.doesNotMatch(owner.html, /<script>/);
+  const customer = emails.find(email => email.to === 'jan@example.com');
+  assert.equal(customer.cc, undefined); assert.equal(customer.language, 'cs');
+  assert.match(customer.text, /Platební údaje:[\s\S]*260000001/);
+  assert.match(customer.text, /TESTOVACÍ OBJEDNÁVKA — Neposílej peníze/);
+  assert.doesNotMatch(customer.html, /<script>/);
   assert.equal(f.sqlite.prepare('SELECT status FROM shop_order_notifications').get().status, 'sent');
-  await processOrderNotifications(env); assert.equal(emails.length, 1);
+  assert.equal(f.sqlite.prepare('SELECT status FROM shop_customer_notifications').get().status, 'sent');
+  await processOrderNotifications(env); assert.equal(emails.length, 2);
+});
+
+test('customer receives distinct awaiting, paid and shipped emails in their checkout language', async t => {
+  const f = setup(t), body = f.body({ language: 'en' }); await f.post(body);
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  const emails = [], env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
+    emails.push(message); return { messageId: `accepted-${emails.length}` };
+  } } };
+  const first = await processOrderNotifications(env);
+  assert.equal(first.accepted, 2); assert.equal(first.pending, 0);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 200);
+  await processOrderNotifications(env);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 200);
+  await processOrderNotifications(env);
+  assert.equal((await f.post(body)).status, 200); await processOrderNotifications(env);
+  const updates = emails.filter(email => email.to === body.email);
+  assert.equal(updates.length, 3); assert.ok(updates.every(email => email.language === 'en' && !email.cc));
+  assert.match(updates[0].subject, /awaiting payment/); assert.match(updates[0].text, /Payment details:/);
+  assert.match(updates[1].text, /received your payment/); assert.doesNotMatch(updates[1].text, /Payment details:|Pay by:/);
+  assert.match(updates[2].text, /has been shipped/); assert.doesNotMatch(updates[2].text, /Payment details:|Pay by:/);
+  const list = await (await f.admin('orders')).json();
+  assert.deepEqual(list.orders[0].customer_emails.map(job => [job.step, job.status]), [
+    ['awaiting_payment', 'sent'], ['paid', 'sent'], ['shipped', 'sent'],
+  ]);
+});
+
+test('delayed processing skips stale payment requests and sends only the current customer update', async t => {
+  const f = setup(t); await f.post(f.body());
+  await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' });
+  await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' });
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  const emails = [], env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
+    emails.push(message); return { messageId: 'accepted' };
+  } } };
+  await processOrderNotifications(env);
+  assert.equal(emails.filter(email => email.to === 'jan@example.com').length, 1);
+  assert.match(emails.find(email => email.to === 'jan@example.com').subject, /Foťák je na cestě/);
+  assert.deepEqual(f.sqlite.prepare('SELECT step, status FROM shop_customer_notifications ORDER BY id').all().map(row => [row.step, row.status]), [
+    ['awaiting_payment', 'skipped'], ['paid', 'skipped'], ['shipped', 'sent'],
+  ]);
+  assert.equal((await f.admin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'awaiting_payment' })).status, 409);
+});
+
+test('customer queue failure rolls back checkout and status changes atomically', async t => {
+  const f = setup(t);
+  f.sqlite.exec(`CREATE TRIGGER fail_customer BEFORE INSERT ON shop_customer_notifications BEGIN SELECT RAISE(ABORT, 'fixture'); END;`);
+  assert.equal((await f.post(f.body())).status, 503);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_order_notifications').get().n, 0);
+  f.sqlite.exec('DROP TRIGGER fail_customer'); await f.post(f.body());
+  f.sqlite.exec(`CREATE TRIGGER fail_customer BEFORE INSERT ON shop_customer_notifications BEGIN SELECT RAISE(ABORT, 'fixture'); END;`);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 503);
+  assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'awaiting_payment');
+  assert.equal(f.sqlite.prepare('SELECT status FROM shop_customer_notifications').get().status, 'pending');
+});
+
+test('customer delivery failure stays independent of owner mail and admin reports real results', async t => {
+  const f = setup(t); await f.post(f.body()); f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  const env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
+    if (message.to === 'jan@example.com') throw Object.assign(new Error('suppressed'), { code: 'E_RECIPIENT_SUPPRESSED' });
+    return { messageId: 'accepted-owner' };
+  } } };
+  const result = await processOrderNotifications(env);
+  assert.equal(result.accepted, 1); assert.equal(result.failed, 1);
+  assert.equal(f.sqlite.prepare('SELECT status FROM shop_order_notifications').get().status, 'sent');
+  assert.equal(f.sqlite.prepare('SELECT error_code FROM shop_customer_notifications').get().error_code, 'E_RECIPIENT_SUPPRESSED');
+  assert.equal((await f.admin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'paid' })).status, 409);
+  assert.equal((await f.admin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'awaiting_payment' })).status, 200);
+  const processed = await (await f.admin('process-emails', 'POST', {})).json();
+  assert.equal(processed.emails.enabled, false); assert.equal(processed.emails.accepted, 0); assert.equal(processed.emails.pending, 1);
+});
+
+test('receipt keeps the camera, totals and reference after payment and shipment while removing payment actions', () => {
+  const order = { variant: 'black', price_cents: 149000, shipping_cents: 7900, total_cents: 156900,
+    iban, recipient: 'DigiShot', variable_symbol: '260000001', due_date: '2026-12-01', message: 'DIGISHOT 260000001' };
+  const waiting = receiptView({ ...order, status: 'awaiting_payment' }, 'en', '2026-11-19');
+  assert.equal(waiting.payable, true);
+  for (const status of ['paid', 'shipped', 'cancelled']) {
+    const view = receiptView({ ...order, status }, 'en', '2026-11-19');
+    assert.equal(view.payable, false); assert.deepEqual(view.details, waiting.details);
+    assert.ok(view.details.some(([key, value]) => key === 'product' && value === 'DigiShot Noir'));
+    assert.ok(view.details.some(([key, value]) => key === 'vs' && value === '260000001'));
+  }
+  assert.equal(receiptView({ ...order, status: 'awaiting_payment' }, 'cz', '2026-12-02').payable, false);
 });
 
 test('known mail throttling retries, ambiguous delivery requires review, and disabled sending preserves jobs', async t => {

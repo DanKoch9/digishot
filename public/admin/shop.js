@@ -26,6 +26,16 @@ function populate(value) {
 function line(parent, text) { const p = document.createElement('p'); p.textContent = text; parent.append(p); }
 const money = cents => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
 const labels = { awaiting_payment: 'Awaiting payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled' };
+const emailStatus = value => value === 'sent' ? 'accepted by email provider' : value;
+function retryButton(order, step) {
+  const button = document.createElement('button'); button.className = 'shop-secondary';
+  button.textContent = step ? `Retry customer email: ${labels[step].toLowerCase()}` : 'Retry owner notification';
+  button.addEventListener('click', () => {
+    if (!confirm('Check provider delivery logs first. Retrying an uncertain email may send a duplicate. Retry?')) return;
+    run(async () => { await api(`orders/${order.id}/retry-email`, 'POST', { confirm: 'RETRY', ...(step ? { step } : {}) }); await loadOrders(); status('Email queued for retry.'); });
+  });
+  return button;
+}
 function renderOrder(order) {
   const article = document.createElement('article'), heading = document.createElement('h3');
   heading.textContent = `${order.payment.number} · ${labels[order.status]} · ${money(order.payment.total_cents)}`; article.append(heading);
@@ -33,7 +43,10 @@ function renderOrder(order) {
   line(article, `${order.name}\n${order.email} · ${order.phone}\n${order.street}\n${order.postal_code} ${order.city}, CZ`);
   if (order.note) line(article, `Delivery note: ${order.note}`);
   line(article, `Variable symbol: ${order.variable_symbol} · Pay by ${order.due_date}`);
-  line(article, `Notification to jan.michalek@trydigishot.com and daniel.koch@trydigishot.com: ${order.notification_status}${order.notification_error ? ` (${order.notification_error})` : ''}`);
+  line(article, `Owner email · To: jan.michalek@trydigishot.com · CC: support@trydigishot.com · ${emailStatus(order.notification_status)}${order.notification_error ? ` (${order.notification_error})` : ''}`);
+  for (const job of order.customer_emails || []) {
+    line(article, `Customer email · ${labels[job.step]} · ${emailStatus(job.status)}${job.error_code ? ` (${job.error_code})` : ''}`);
+  }
   const actions = document.createElement('div'); actions.className = 'shop-admin-actions';
   const transitions = { awaiting_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
   for (const value of transitions[order.status] || []) {
@@ -43,12 +56,9 @@ function renderOrder(order) {
       run(async () => { await api(`orders/${order.id}/status`, 'POST', { status: value, previous: order.status }); await loadOrders(); status('Order updated.'); });
     }); actions.append(button);
   }
-  if (['failed', 'uncertain'].includes(order.notification_status)) {
-    const button = document.createElement('button'); button.className = 'shop-secondary'; button.textContent = 'Retry notification';
-    button.addEventListener('click', () => {
-      if (!confirm('Check provider delivery logs first. Retrying an uncertain notification may send a duplicate. Retry?')) return;
-      run(async () => { await api(`orders/${order.id}/retry-email`, 'POST', { confirm: 'RETRY' }); await loadOrders(); status('Notification queued for retry.'); });
-    }); actions.append(button);
+  if (['failed', 'uncertain'].includes(order.notification_status)) actions.append(retryButton(order));
+  for (const job of order.customer_emails || []) {
+    if (job.step === order.status && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
   }
   article.append(actions); return article;
 }
@@ -62,7 +72,7 @@ async function loadOrders(older = false) {
 byId('connect-form').addEventListener('submit', event => { event.preventDefault(); run(async () => {
   key = byId('admin-key').value.trim(); const data = await api('settings'); saveAdminKey(key); populate(data.settings);
   byId('environment').textContent = `${data.environment.toUpperCase()} / ${data.environment === 'production' ? 'digishot' : 'digishot-dev'}`;
-  byId('sending-status').textContent = data.sending_available ? 'Order notifications are enabled. Dev previews process retries on request; use “Process pending emails” when needed.' : 'Email delivery is disabled or unavailable in this environment. Notifications remain queued.';
+  byId('sending-status').textContent = data.sending_available ? 'Owner and customer emails are sent automatically when an order is placed or updated. Dev previews process retries on request; use “Process pending emails” when needed. Provider acceptance does not confirm inbox delivery.' : 'Email delivery is disabled or unavailable in this environment. Emails remain queued.';
   byId('admin-content').hidden = false; await loadOrders(); status('Connected.');
 }); });
 byId('disconnect').addEventListener('click', () => { wipeAdminKey(); key = ''; byId('admin-key').value = ''; byId('admin-content').hidden = true; status('Key removed from this browser.'); });
@@ -74,4 +84,10 @@ byId('settings-form').addEventListener('submit', event => { event.preventDefault
 }); });
 byId('refresh').addEventListener('click', () => run(() => loadOrders()));
 byId('older').addEventListener('click', () => run(() => loadOrders(true)));
-byId('process-emails').addEventListener('click', () => run(async () => { await api('process-emails', 'POST', {}); status('Pending notifications processed.'); await loadOrders(); }));
+byId('process-emails').addEventListener('click', () => run(async () => {
+  const { emails } = await api('process-emails', 'POST', {});
+  status(emails.enabled
+    ? `Attempted: ${emails.attempted}. Accepted by provider: ${emails.accepted}. Pending: ${emails.pending}. Sending: ${emails.sending}. Failed: ${emails.failed}. Uncertain: ${emails.uncertain}.`
+    : `Email sending is disabled. Pending: ${emails.pending}.`, emails.failed > 0 || emails.uncertain > 0);
+  await loadOrders();
+}));

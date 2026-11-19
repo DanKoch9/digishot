@@ -14,8 +14,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
     const path = new URL(request.url).pathname.replace(/\/+$/, '');
     try {
         if (path === '/api/admin/shop/process-emails' && request.method === 'POST') {
-            await processOrderNotifications(env);
-            return json({ success: true });
+            return json({ success: true, emails: await processOrderNotifications(env) });
         }
         if (path === '/api/admin/shop/settings' && request.method === 'GET') {
             return json({ settings: await getShopSettings(env), environment: env.ENVIRONMENT,
@@ -38,9 +37,12 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             const orders = await env.DB.prepare(`SELECT o.*, n.status AS notification_status, n.error_code AS notification_error
                 FROM shop_orders o JOIN shop_order_notifications n ON n.order_id = o.id
                 WHERE o.id < ? ORDER BY o.id DESC LIMIT 50`).bind(before > 0 && Number.isSafeInteger(before) ? before : 10000000).all<ShopOrder>();
+            const notifications = orders.results.length ? await env.DB.prepare(`SELECT order_id, step, status, error_code
+                FROM shop_customer_notifications WHERE order_id IN (${orders.results.map(() => '?').join(',')}) ORDER BY id`)
+                .bind(...orders.results.map(order => order.id)).all<{ order_id: number; step: string; status: string; error_code: string | null }>() : { results: [] };
             return json({ orders: orders.results.map(order => {
                 const { receipt_hash: _receipt, ...safe } = order;
-                return { ...safe, payment: paymentDetails(order) };
+                return { ...safe, payment: paymentDetails(order), customer_emails: notifications.results.filter(job => job.order_id === order.id) };
             }), next_before: orders.results.length === 50 ? orders.results.at(-1)!.id : null });
         }
         const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email)$/);
@@ -55,12 +57,20 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                     || !transitions[body.previous]?.includes(body.status)) return json({ error: 'Invalid status transition' }, 400);
                 const result = await env.DB.prepare(`UPDATE shop_orders SET status = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE id = ? AND status = ? RETURNING id`).bind(body.status, id, body.previous).first();
-                return result ? json({ success: true }) : json({ error: 'Order changed. Refresh before updating.' }, 409);
+                if (!result) return json({ error: 'Order changed. Refresh before updating.' }, 409);
+                if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
+                    console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
+                }));
+                return json({ success: true });
             }
             if (body.confirm !== 'RETRY') return json({ error: 'Confirm the retry after checking email delivery. It may duplicate an uncertain email.' }, 400);
-            const result = await env.DB.prepare(`UPDATE shop_order_notifications SET status = 'pending', attempts = 0,
+            if (body.step !== undefined && (typeof body.step !== 'string' || !['awaiting_payment', 'paid', 'shipped'].includes(body.step))) return json({ error: 'Invalid email step' }, 400);
+            const customer = body.step !== undefined;
+            const result = await env.DB.prepare(`UPDATE ${customer ? 'shop_customer_notifications' : 'shop_order_notifications'} SET status = 'pending', attempts = 0,
                 next_attempt_at = 0, claim_token = NULL, claimed_at = NULL, error_code = NULL
-                WHERE order_id = ? AND status IN ('failed', 'uncertain') RETURNING order_id`).bind(id).first();
+                WHERE order_id = ? AND status IN ('failed', 'uncertain')
+                ${customer ? 'AND step = ? AND step = (SELECT status FROM shop_orders WHERE id = ?)' : ''} RETURNING order_id`)
+                .bind(...(customer ? [id, body.step, id] : [id])).first();
             if (!result) return json({ error: 'Notification cannot be retried' }, 409);
             if (ctx) ctx.waitUntil(processOrderNotifications(env));
             return json({ success: true });

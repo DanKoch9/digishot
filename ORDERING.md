@@ -17,7 +17,7 @@ There is no cart, shop platform, external QR service or bank reconciliation API.
 
 ## Enable checkout
 
-Apply `0005_shop.sql` to the target D1 before deploying the code. The separate dev
+Apply migrations through `0006_shop_customer_emails.sql` to the target D1 before deploying the code. The separate dev
 target is `wrangler.dev-migrations.toml`; production remains a separate operation.
 New installations start disabled, at 1,490 CZK plus a configurable shipping fee
 (initially zero), with no receiving bank account.
@@ -33,7 +33,9 @@ changed since the customer reviewed the total.
 Check your bank before marking an order paid. Statuses are awaiting payment,
 paid, shipped and cancelled. Paid orders can be shipped or cancelled; shipped
 and cancelled orders are terminal. Scanning or downloading a QR never marks paid.
-After the payment deadline the customer is asked to contact DigiShot before paying.
+The receipt retains the camera, prices and payment reference after payment or shipment;
+only the QR payment actions disappear. After the payment deadline the customer
+is asked to contact DigiShot before paying.
 
 The browser stores an unguessable receipt secret in localStorage, separately from
 the UUID used to deduplicate submissions. Only its SHA-256 hash is stored in D1.
@@ -44,22 +46,36 @@ Refreshing or repeating a timed-out submission returns the saved order. The
 
 An SQL trigger creates the order's notification job in the same transaction as
 the order and payment reference. Every order notifies
-`jan.michalek@trydigishot.com` and `daniel.koch@trydigishot.com` (CC) with shipping/contact details, colour, total and
+`jan.michalek@trydigishot.com` and `support@trydigishot.com` (CC) with shipping/contact details, colour, total and
 variable symbol. These notifications do not subscribe customers to marketing.
 They use Cloudflare's structured email API with HTML and text alternatives.
+Customers receive a separate confirmation at awaiting payment, paid and shipped,
+in the language selected at checkout. The first email includes frozen bank details,
+amount, reference and due date. All three include the camera, total and shipping
+address. Customer messages have no CC and use UTF-8 text/HTML MIME alternatives.
 Legacy waitlist emails retain their existing raw MIME adapter.
 
+Each customer step has one durable job, committed atomically with the order or
+status change. Duplicate requests do not duplicate emails. If an older update is
+still pending when the order advances, it is skipped so a paid customer never
+receives a stale payment request. Migration 0006 queues only the current status
+for existing active orders; it does not replay historical steps or owner emails.
+
 `ORDER_SENDING_ENABLED=true` enables sending independently of waitlist emails.
-Both production and preview have a binding; preview recipients are restricted to
-Jan and Daniel and subjects start with `[TEST]`. Local sending is disabled. **Do not pay test
+Both production and preview have a binding restricted to the verified sender
+`jan.michalek@trydigishot.com`, allowing customer recipients. Preview subjects
+start with `[TEST]` and customer messages explicitly say not to pay. Local sending is disabled. **Do not pay test
 orders**; a persistent banner identifies them on the customer payment page.
 
-Requests start processing immediately. Production's existing minute cron retries
+Checkout and status-change requests start processing immediately. Production's existing minute cron retries
 pending jobs. Cloudflare Previews have no scheduled invocations: use **Process
 pending emails** in dev admin to drain due retries during quiet periods. Known
 provider throttling is retried up to five times. Failed and uncertain jobs are
 visible per order; review provider logs before explicitly retrying uncertain
-delivery because the provider might already have accepted the email. Concurrent
+delivery because the provider might already have accepted the email. Admin lists
+owner and customer step jobs separately; the processing button reports actual
+attempts, provider acceptances and outstanding states. “Accepted by email provider”
+does not guarantee inbox delivery. Concurrent
 processors use atomic leases. Abandoned leases become uncertain after ten minutes.
 
 ## Development and checks

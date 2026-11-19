@@ -11,6 +11,7 @@
 .shop-page h1 { font-size: clamp(2.4rem, 4.4vw, 3.8rem); line-height: 1.08; font-weight: 850; letter-spacing: -.055em; white-space: pre-line; margin: 20px 0; }
 .shop-intro { color: var(--shop-muted); font-size: .95rem; max-width: 40ch; line-height: 1.7; margin: 0 0 36px; }
 .checkout-layout, .payment-layout { display: grid; grid-template-columns: 1.12fr 1fr; gap: clamp(40px, 7vw, 100px); align-items: start; }
+.payment-layout.payment-complete { grid-template-columns: minmax(0, 720px); }
 .shop-page fieldset { border: 0; min-width: 0; }
 .shop-page fieldset:disabled { opacity: .55; }
 .shop-page legend { margin-bottom: 20px; }
