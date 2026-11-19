@@ -1,18 +1,18 @@
-/* Checkout and receipts share the storefront's restrained camera-shop palette. */
-.shop-page { --shop-line: #25302126; --shop-muted: #626b60; --shop-panel: #e8ece4; --shop-bg: #f5f6f2; --shop-ink: #20251f; background: var(--shop-bg); color: var(--shop-ink); }
-html.dark .shop-page { --shop-line: #eff6e426; --shop-muted: #a1aa9a; --shop-panel: #191e17; --shop-bg: #10120f; --shop-ink: #f0f2e9; background: var(--shop-bg); color: var(--shop-ink); }
+/* Checkout and receipts carry the storefront's warm paper and pink accent. */
+.shop-page { --shop-line: #33202d26; --shop-muted: #756a71; --shop-panel: #f2e3e6; --shop-bg: #faf4ef; --shop-ink: #241e22; --shop-accent: #ff8eaf; --shop-focus: #b82c60; background: var(--shop-bg); color: var(--shop-ink); }
+html.dark .shop-page { --shop-line: #fff3eb26; --shop-muted: #b7a8b0; --shop-panel: #272025; --shop-bg: #171416; --shop-ink: #fff3eb; --shop-focus: #ff8eaf; background: var(--shop-bg); color: var(--shop-ink); }
 .shop-page [hidden] { display: none !important; }
-.shop-page :focus-visible { outline: 2px solid #a2b997; outline-offset: 4px; }
+.shop-page :focus-visible { outline: 2px solid var(--shop-focus); outline-offset: 4px; }
 .shop-header { min-height: 82px; border-bottom: 1px solid var(--shop-line); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 20px; padding: 16px 5vw; }
 .shop-back { font-size: 12px; color: var(--shop-muted); width: fit-content; }
 .shop-back:hover { color: var(--shop-ink); }
-.shop-wordmark { font-size: 31px; font-weight: 850; letter-spacing: -.09em; line-height: 1; }
+.shop-wordmark { font-size: 31px; font-weight: 850; font-style: italic; letter-spacing: -.09em; line-height: 1; }
 .shop-wordmark span { font-size: 10px; vertical-align: super; margin-left: 4px; letter-spacing: 0; }
 .shop-header #site-preferences { justify-self: end; gap: 8px; }
 .shop-page #site-preferences select, .shop-page #site-preferences button { border: 0; border-radius: 0; background: transparent; color: var(--shop-ink); padding: 4px 6px; min-height: 36px; font-size: 11px; }
 .shop-shell { max-width: 1300px; margin: 0 auto; padding: 64px 5vw 96px; min-height: 75vh; }
 .shop-eyebrow, .shop-section-label, .shop-page legend { font: 500 11px/1.6 var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--shop-muted); }
-.shop-page h1 { font-size: clamp(36px,4vw,56px); line-height: 1.09; font-weight: 650; letter-spacing: -.06em; white-space: pre-line; margin: 20px 0; text-wrap: balance; }
+.shop-page h1 { font-size: clamp(36px,4vw,56px); line-height: 1.09; font-weight: 800; font-style: italic; letter-spacing: -.055em; white-space: pre-line; margin: 20px 0; text-wrap: balance; }
 .shop-page h1:focus { outline: none; }
 .shop-intro { color: var(--shop-muted); font-size: 14px; max-width: 43ch; line-height: 1.8; margin: 0 0 40px; }
 .checkout-layout, .payment-layout { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr); gap: 7vw; align-items: start; }
@@ -27,20 +27,20 @@ html.dark .shop-page { --shop-line: #eff6e426; --shop-muted: #a1aa9a; --shop-pan
 .shop-page label { min-width: 0; }
 .shop-page label > span:first-child { display: block; font-size: 14px; font-weight: 500; margin-bottom: 9px; }
 .shop-page input:not([type=checkbox]), .shop-page .shop-fields select, .shop-page textarea { width: 100%; border: 1px solid var(--shop-line); border-radius: 2px; padding: 12px 13px; color: inherit; background: transparent; font: inherit; font-size: 16px; transition: border-color 180ms, background 180ms; }
-.shop-page input:not([type=checkbox]):hover, .shop-page .shop-fields select:hover, .shop-page textarea:hover { border-color: #899580; }
-.shop-page input:focus, .shop-page select:focus, .shop-page textarea:focus { outline: 2px solid #a2b997; outline-offset: 2px; }
+.shop-page input:not([type=checkbox]):hover, .shop-page .shop-fields select:hover, .shop-page textarea:hover { border-color: var(--shop-muted); }
+.shop-page input:focus, .shop-page select:focus, .shop-page textarea:focus { outline: 2px solid var(--shop-focus); outline-offset: 2px; }
 .shop-page input::placeholder, .shop-page textarea::placeholder { color: var(--shop-muted); opacity: .7; }
 .shop-page textarea { resize: vertical; }
 .shop-page .shop-fields select { appearance: none; padding-right: 36px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%237b8575' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
 .shop-page select option { background: var(--shop-bg); color: var(--shop-ink); }
 .shop-section-label { margin: 32px 0 24px; padding-top: 24px; border-top: 1px solid var(--shop-line); }
 .shop-consent { display: flex; align-items: flex-start; gap: 12px; margin: 30px 0 12px; font-size: 12px; line-height: 1.8; color: var(--shop-muted); }
-.shop-consent input { accent-color: #a2b997; margin-top: 3px; flex-shrink: 0; width: 17px; height: 17px; }
+.shop-consent input { accent-color: var(--shop-focus); margin-top: 3px; flex-shrink: 0; width: 17px; height: 17px; }
 .shop-fineprint { font-size: 11px; line-height: 1.8; color: var(--shop-muted); margin: 12px 0; }
 .shop-fineprint a { text-decoration: underline; text-underline-offset: 3px; }
 .shop-primary, .shop-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; border-radius: 2px; padding: 14px 20px; font-weight: 650; font-size: 13px; cursor: pointer; transition: background 180ms, transform 180ms; text-align: center; }
-.shop-primary { background: #a2b997; color: #142010; width: 100%; margin-top: 18px; }
-.shop-primary:hover { background: #b9cbae; transform: translateY(-2px); }
+.shop-primary { background: var(--shop-accent); color: #241e22; border: 1px solid var(--shop-ink); box-shadow: 3px 3px 0 var(--shop-ink); width: 100%; margin-top: 18px; font-weight: 800; }
+.shop-primary:hover { background: #ffa8c2; transform: translateY(-2px); }
 .shop-primary:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .shop-secondary { border: 1px solid var(--shop-line); margin: 12px 0; }
 .shop-secondary:hover { background: var(--shop-panel); }
@@ -49,7 +49,7 @@ html.dark .shop-page { --shop-line: #eff6e426; --shop-muted: #a1aa9a; --shop-pan
 .shop-camera-stage { aspect-ratio: 1.2; display: flex; align-items: center; justify-content: center; margin: 8px -20px 24px; }
 .shop-camera-stage img { width: 100%; max-width: 400px; height: auto; aspect-ratio: 1; object-fit: contain; transform: rotate(-7deg); filter: drop-shadow(0 22px 18px #0001); transition: transform 350ms; }
 .shop-camera-stage:hover img { transform: rotate(-4deg) translateY(-4px); }
-.shop-product-heading h2 { font-size: 28px; letter-spacing: -.055em; font-weight: 650; }
+.shop-product-heading h2 { font-size: 28px; letter-spacing: -.055em; font-weight: 800; }
 .shop-product-tag { display: block; font: 500 9px/1.7 var(--font-mono); letter-spacing: .08em; color: var(--shop-muted); margin-top: 8px; }
 .shop-swatches { display: flex; gap: 14px; margin: 16px 0 30px; }
 .shop-swatches button { background: var(--swatch); border: 3px solid var(--shop-bg); outline: 1px solid var(--shop-line); width: 30px; height: 30px; border-radius: 2px; cursor: pointer; transition: outline-color 180ms, transform 180ms; }
@@ -65,7 +65,7 @@ html.dark .shop-page { --shop-line: #eff6e426; --shop-muted: #a1aa9a; --shop-pan
 .shop-grand-total dd { font-size: 29px; font-weight: 600; letter-spacing: -.045em; }
 .shop-summary-note { border-top: 1px solid var(--shop-line); margin-top: 24px; padding-top: 20px; color: var(--shop-muted); font-size: 11px; line-height: 1.8; }
 .shop-summary-note > span { display: none; }
-.shop-notice, .shop-error { border-left: 2px solid #a2b997; padding: 10px 16px; margin-bottom: 28px; background: rgb(162 185 151 / .06); font-size: 12px; line-height: 1.8; }
+.shop-notice, .shop-error { border-left: 2px solid var(--shop-focus); padding: 10px 16px; margin-bottom: 28px; background: rgb(255 142 175 / .06); font-size: 12px; line-height: 1.8; }
 .shop-error { border-color: #e06a5f; color: #ba4d43; background: rgb(224 106 95 / .06); }
 html.dark .shop-error { color: #f6a59b; }
 .shop-payment-details { margin: 32px 0; }

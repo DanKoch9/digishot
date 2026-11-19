@@ -267,9 +267,18 @@ function init() {
   const mobileBar = document.getElementById('mobile-bottom-bar');
   const hero = document.getElementById('hero-purchase');
   if (mobileBar && hero && typeof IntersectionObserver !== 'undefined') {
-    new IntersectionObserver(([entry]) => {
-      mobileBar.dataset.visible = String(!entry.isIntersecting && entry.boundingClientRect.bottom < 0);
-    }).observe(hero);
+    const header = document.querySelector('.front-header');
+    let purchaseObserver;
+    const observePurchase = () => {
+      purchaseObserver?.disconnect();
+      const headerHeight = Math.ceil(header?.getBoundingClientRect().height || 0);
+      purchaseObserver = new IntersectionObserver(([entry]) => {
+        mobileBar.dataset.visible = String(!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0));
+      }, { rootMargin: `-${headerHeight}px 0px 0px 0px` });
+      purchaseObserver.observe(hero);
+    };
+    observePurchase();
+    if (header && typeof ResizeObserver !== 'undefined') new ResizeObserver(observePurchase).observe(header);
   }
 
   shop.init();
