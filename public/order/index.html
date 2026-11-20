@@ -5,8 +5,9 @@
   <title>DigiShot | Objednávka</title>
   <meta name="description" content="Jeden foťák, tvoje barva, jednoduchá QR platba.">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
   <link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/styles.min.css">
-  <script src="/analytics.js" defer></script><script type="module" src="/order/order.js"></script>
+  <script type="module" src="/order/order.js"></script>
 </head>
 <body class="shop-page">
   <header class="shop-header">
@@ -24,7 +25,7 @@
         <p class="shop-eyebrow" data-text="eyebrow">DIGISHOT / OBJEDNÁVKA</p>
         <h1 data-text="title">Tvůj další příběh.<br>Bez displeje.</h1>
         <p class="shop-intro" data-text="intro">Vyplň adresu. Potvrď objednávku. Zaplať QR kódem.</p>
-        <form id="order-form">
+        <form id="order-form" method="post" action="/api/orders">
           <fieldset id="order-fields" disabled>
             <legend data-text="contact">01 / Kontakt</legend>
             <div class="shop-fields two-fields">
@@ -82,6 +83,7 @@
         <span class="shop-eyebrow">QR PLATBA / CZK</span><div id="payment-qr" class="payment-qr"></div>
         <strong id="payment-total" class="payment-total"></strong>
         <a id="download-qr" class="shop-secondary" download="digishot-qr-platba.png" data-text="download">Stáhnout QR kód ↓</a>
+        <p class="shop-fineprint" data-text="paymentDelay" role="note">Potvrzení o platbě QR kódem může trvat až 24 hodin</p>
       </aside>
     </section>
   </main>

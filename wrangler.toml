@@ -136,13 +136,17 @@ migrations_dir = "migrations"
 # -----------------------------------------------------------------------------
 # Observability
 # -----------------------------------------------------------------------------
+[observability]
+# Keep only fixed-code application diagnostics; request telemetry can contain PII.
+redact_query_string = true
+
 [observability.logs]
 enabled = true
 head_sampling_rate = 1
-invocation_logs = true
+invocation_logs = false
 persist = true
 
 [observability.traces]
-enabled = true
+enabled = false
 head_sampling_rate = 1
 persist = true

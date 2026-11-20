@@ -125,7 +125,7 @@ test('document CSP nonces are fresh, preserve the policy, and cannot pair with c
             'ETag': 'old-document', 'Last-Modified': 'Mon, 19 Oct 2026 00:00:00 GMT', 'Cache-Control': 'public',
         } });
     } };
-    const request = () => new Request('http://localhost:8787/order/', { headers: {
+    const request = () => new Request('http://localhost:8787/', { headers: {
         'If-None-Match': 'old-document', 'If-Modified-Since': 'Mon, 19 Oct 2026 00:00:00 GMT',
     } });
     const one = await handleRequest(request(), { ...env, ASSETS: assets });
@@ -145,5 +145,41 @@ test('document CSP nonces are fresh, preserve the policy, and cannot pair with c
     for (const request of assetRequests) {
         assert.equal(request.headers.get('If-None-Match'), null);
         assert.equal(request.headers.get('If-Modified-Since'), null);
+    }
+});
+
+test('every checkout document uses an uncached isolated policy without analytics or referrers', async () => {
+    const assets = { async fetch() {
+        return new Response('<!doctype html><form></form>', { headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Security-Policy': "default-src 'self'; script-src 'self' https://www.googletagmanager.com/gtag/js; connect-src https://www.google-analytics.com",
+            'Cache-Control': 'public', 'Referrer-Policy': 'unsafe-url',
+        } });
+    } };
+    for (const path of ['/order', '/order/', '/order/index.html']) {
+        const response = await handleRequest(new Request(`http://localhost:8787${path}?email=private@example.com`), { ...env, ASSETS: assets });
+        assert.equal(response.status, 200);
+        const csp = response.headers.get('Content-Security-Policy');
+        assert.match(csp, /script-src 'nonce-[^']+' 'self' https:\/\/challenges\.cloudflare\.com;/);
+        assert.match(csp, /connect-src 'self' https:\/\/challenges\.cloudflare\.com;/);
+        assert.match(csp, /img-src 'self' data:;/);
+        assert.match(csp, /form-action 'self'; frame-ancestors 'none'/);
+        assert.doesNotMatch(csp, /google|analytics|unsafe-eval/);
+        assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+        assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
+        assert.match(response.headers.get('Permissions-Policy'), /camera=\(\)/);
+        assert.doesNotMatch(await response.text(), /private@example/);
+    }
+});
+
+test('checkout redirects and errors also prevent caching and referrer disclosure', async () => {
+    for (const status of [302, 404, 503]) {
+        const assets = { async fetch() { return new Response(null, { status, headers: { Location: '/order/' } }); } };
+        const response = await handleRequest(new Request('http://localhost:8787/order'), { ...env, ASSETS: assets });
+        assert.equal(response.status, status);
+        assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
     }
 });

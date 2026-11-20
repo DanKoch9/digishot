@@ -4,6 +4,7 @@ import { initPreferences } from '../preferences.js';
 import { paymentQr } from './qr.js';
 import { COPY } from './copy.js';
 import { receiptView } from './receipt.js';
+import { saveReceiptCredentials, restoreReceiptCredentials, forgetReceiptCredentials } from './receipt-storage.js';
 import { createShopCountdown, shopOpeningDelay, shopOpeningMessage } from '../shop-opening.js';
 
 const byId = id => document.getElementById(id);
@@ -14,9 +15,6 @@ let config, credentials, order, widget, configTimer, token = '', busy = false;
 const countdown = createShopCountdown(byId('shop-countdown'), () => lang);
 const t = key => COPY[lang][key] || key;
 const money = cents => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
-const storageKey = 'digishot.current-order.v1';
-function store(value) { try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch {} }
-function restore() { try { return JSON.parse(localStorage.getItem(storageKey)); } catch { return null; } }
 function newCredentials() {
   return { request_id: crypto.randomUUID(), receipt_token: Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, '0')).join('') };
 }
@@ -61,6 +59,7 @@ document.querySelectorAll('#site-preferences select')[1]?.remove();
 selectVariant(variant); translate();
 
 function showPayment(value, focus = true) {
+  byId('order-form').reset();
   order = value; byId('checkout-view').hidden = true; byId('payment-view').hidden = false;
   byId('test-banner').hidden = !value.test; byId('payment-number').textContent = `DIGISHOT / ${value.number}`;
   const view = receiptView(value, lang);
@@ -90,7 +89,7 @@ function showPayment(value, focus = true) {
   if (focus) { byId('payment-title').focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 }
 async function loadConfig() {
-  const response = await fetch('/api/shop/config', { cache: 'no-store' });
+  const response = await fetch('/api/shop/config', { cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
   if (!response.ok) throw new Error(t('unavailable'));
   const wasEnabled = config?.enabled;
   config = await response.json(); countdown.update(config); byId('test-banner').hidden = !config.test;
@@ -125,25 +124,28 @@ function loadVerification() {
   document.getElementById('turnstile-script')?.remove();
   const script = document.createElement('script'); script.id = 'turnstile-script';
   script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; script.async = true;
+  script.referrerPolicy = 'no-referrer';
   script.onload = renderVerification;
   script.onerror = () => { byId('verification-status').textContent = t('verifyFailed'); byId('verification-retry').hidden = false; };
   document.head.append(script);
 }
 byId('verification-retry').addEventListener('click', loadVerification);
 async function refreshOrder() {
-  const response = await fetch(`/api/orders/${credentials.request_id}`, { headers: { Authorization: `Bearer ${credentials.receipt_token}` }, cache: 'no-store' });
+  const response = await fetch(`/api/orders/${credentials.request_id}`, { headers: { Authorization: `Bearer ${credentials.receipt_token}` }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
   if (response.status === 404) return false;
   if (!response.ok) throw new Error(t('network'));
   showPayment((await response.json()).order); return true;
 }
 byId('refresh-order').addEventListener('click', async () => { error(); try { if (!await refreshOrder()) error(t('network')); } catch (e) { error(e.message); } });
-byId('new-order').addEventListener('click', () => { try { localStorage.removeItem(storageKey); } catch {} location.href = `/order?variant=${variant}`; });
+byId('new-order').addEventListener('click', () => { forgetReceiptCredentials(); location.href = `/order?variant=${variant}`; });
+// Prevent contact details from remaining in hidden forms or a back/forward snapshot.
+window.addEventListener('pagehide', () => byId('order-form').reset());
 byId('order-form').addEventListener('submit', async event => {
   event.preventDefault(); if (busy || !token || !config?.enabled) return;
-  error(); busy = true; syncSubmit(); credentials ||= newCredentials(); store(credentials);
+  error(); busy = true; syncSubmit(); credentials ||= newCredentials(); saveReceiptCredentials(credentials);
   const fields = Object.fromEntries(new FormData(event.currentTarget));
   try {
-    const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
       body: JSON.stringify({ ...fields, ...credentials, variant, language: lang, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token }) });
     const data = await response.json();
     if (data.code === 'PRICE_CHANGED') { await loadConfig(); throw new Error(t('priceChanged')); }
@@ -155,7 +157,7 @@ byId('order-form').addEventListener('submit', async event => {
   finally { busy = false; syncSubmit(); }
 });
 async function init() {
-  credentials = restore(); if (!credentials?.request_id || !credentials?.receipt_token) credentials = null;
+  credentials = restoreReceiptCredentials();
   try {
     if (credentials && await refreshOrder()) return;
     await loadConfig();

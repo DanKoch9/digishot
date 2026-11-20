@@ -47,10 +47,36 @@ The receipt retains the camera, prices and payment reference after payment or sh
 only the QR payment actions disappear. After the payment deadline the customer
 is asked to contact DigiShot before paying.
 
-The browser stores an unguessable receipt secret in localStorage, separately from
-the UUID used to deduplicate submissions. Only its SHA-256 hash is stored in D1.
-Refreshing or repeating a timed-out submission returns the saved order. The
+The browser stores an unguessable receipt secret and the UUID used to deduplicate
+submissions in sessionStorage for the current tab. Customer contact and shipping
+details are never stored there. Older persistent receipt credentials are removed
+when checkout opens. Only the secret's SHA-256 hash is stored in D1.
+Refreshing or repeating a timed-out submission in the same tab returns the saved order. The
 **Order another camera** action explicitly starts another order.
+
+Checkout loads no Google Analytics, and its Content Security Policy limits scripts
+and connections to this site and Cloudflare Turnstile. Order data is sent in a
+same-origin JSON POST body, never in query parameters; receipt access uses an
+Authorization header. Checkout documents and API responses use `no-store` and
+`no-referrer`. Contact fields are cleared after successful submission and on
+navigation. QR codes are generated locally without an external QR service.
+
+Public receipt queries and responses include only payment/order status fields.
+Admin order operations and notification queues are scoped to the deployment's
+environment, providing an additional check if a database binding is misconfigured.
+Keep production and preview D1 bindings, admin secrets and Cloudflare Access policies
+separate. Admin access intentionally exposes customer details needed for fulfilment.
+The admin key is saved only in the current tab's sessionStorage; legacy persistent
+keys are deleted. Wiping the key disconnects other open admin tabs using a non-secret
+signal, without copying the key between tabs.
+
+Worker telemetry retains fixed diagnostic codes, with automatic invocation logs
+and tracing disabled and URL query-string redaction enabled. This configuration
+does not change Cloudflare's separate edge/security logs, email-provider logs or
+existing records. Cloudflare D1 and the intended fulfilment/customer mailboxes
+still process personal data; restrict account and mailbox access accordingly.
+Cloudflare documents [invocation log controls](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#invocation-logs)
+and [URL query-string redaction](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/settings/methods/get/).
 
 ## Notifications
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { campaignStats, ADMIN_KEY_STORAGE } from '../public/admin/email-model.js';
+import { campaignStats, ADMIN_KEY_STORAGE, ADMIN_KEY_REVOCATION } from '../public/admin/email-model.js';
 
 test('campaign metrics count processed outcomes and keep pending / opt-outs out of the success rate', () => {
     assert.deepEqual(campaignStats({ total: 10, sent: 3, failed: 1, uncertain: 2, deliverySkipped: 1 }), {
@@ -20,7 +20,7 @@ const reply = (code = 200) => new Response(JSON.stringify(code === 200 ? {
     campaigns: [], audience: { total: 12 }, sendingAvailable: false, testAvailable: false, environment: 'preview',
 } : { error: 'Unauthorized' }), { status: code, headers: { 'Content-Type': 'application/json' } });
 
-async function browser({ storage = new Map(), fetcher = async () => reply(), storageBlocked = false, hash = '' } = {}) {
+async function browser({ storage = new Map(), persistentStorage = new Map(), fetcher = async () => reply(), storageBlocked = false, hash = '' } = {}) {
     const nodes = new Map();
     const views = [];
     const descendants = node => [node, ...node.children.flatMap(descendants)];
@@ -63,10 +63,15 @@ async function browser({ storage = new Map(), fetcher = async () => reply(), sto
     const context = vm.createContext({ document, location,
         history: { pushState: (_state, _title, value) => { location.hash = value; } },
         window: { addEventListener: (type, handler) => { events[type] = handler; } },
-        localStorage: {
+        sessionStorage: {
             getItem: key => { if (storageBlocked) throw new Error('Storage blocked'); return storage.get(key); },
             setItem: (key, value) => { if (storageBlocked) throw new Error('Storage blocked'); storage.set(key, value); },
             removeItem: key => { if (storageBlocked) throw new Error('Storage blocked'); storage.delete(key); },
+        },
+        localStorage: {
+            getItem: key => { if (storageBlocked) throw new Error('Storage blocked'); return persistentStorage.get(key); },
+            setItem: (key, value) => { if (storageBlocked) throw new Error('Storage blocked'); persistentStorage.set(key, value); },
+            removeItem: key => { if (storageBlocked) throw new Error('Storage blocked'); persistentStorage.delete(key); },
         },
         fetch: async (...args) => { calls.push(args); return fetcher(...args); },
         FormData: class { constructor(form) { this.fields = form.elements; } *[Symbol.iterator]() {
@@ -80,25 +85,38 @@ async function browser({ storage = new Map(), fetcher = async () => reply(), sto
     await app.link(specifier => specifier === './shop.js' ? shop : model);
     await app.evaluate();
     await flush();
-    return { nodes, storage, calls, events, location };
+    return { nodes, storage, persistentStorage, calls, events, location };
 }
 
-test('verified key survives a fresh page, auto-connects, and is removed only by Wipe key', async () => {
+test('verified key survives refresh in the same tab and never becomes persistent storage', async () => {
     const first = await browser();
     first.nodes.get('token').value = 'saved-test-key';
     first.nodes.get('connect-form').emit('submit');
     await flush();
     assert.equal(first.storage.get(ADMIN_KEY_STORAGE), 'saved-test-key');
+    assert.equal(first.persistentStorage.has(ADMIN_KEY_STORAGE), false);
+    assert.equal((await browser({ persistentStorage: first.persistentStorage })).calls.length, 0, 'a new tab needs its own connection');
     assert.equal(first.nodes.get('token').value, '', 'key is cleared from the DOM');
     const next = await browser({ storage: first.storage });
     assert.equal(next.calls[0][1].headers.Authorization, 'Bearer saved-test-key');
     assert.equal(next.nodes.get('connection-state').textContent, 'Connected');
     next.nodes.get('wipe-key').emit('click');
     assert.equal(next.storage.has(ADMIN_KEY_STORAGE), false);
+    assert.match(next.persistentStorage.get(ADMIN_KEY_REVOCATION), /^[0-9a-f-]{36}$/);
+    assert.doesNotMatch(JSON.stringify([...next.persistentStorage]), /saved-test-key/);
     assert.equal(next.nodes.get('connection-state').textContent, 'Offline');
     assert.equal(next.nodes.get('refresh').disabled, true);
     const reloaded = await browser({ storage: next.storage });
     assert.equal(reloaded.calls.length, 0);
+});
+
+test('legacy persistent admin credentials are deleted without auto-connecting a new session', async () => {
+    const persistentStorage = new Map([[ADMIN_KEY_STORAGE, 'legacy-secret-key']]);
+    const app = await browser({ persistentStorage });
+    assert.equal(persistentStorage.has(ADMIN_KEY_STORAGE), false);
+    assert.equal(app.storage.has(ADMIN_KEY_STORAGE), false);
+    assert.equal(app.calls.length, 0);
+    assert.equal(app.nodes.get('token').value, '');
 });
 
 test('rejected and unavailable connections retain the stored key, without overwriting it with a bad candidate', async () => {
@@ -135,16 +153,16 @@ test('storage failure allows a tab connection and wiping in another tab disconne
     assert.equal(blocked.nodes.get('connection-state').textContent, 'Connected');
     assert.match(blocked.nodes.get('status').textContent, /could not be saved/);
     const saved = await browser({ storage: new Map([[ADMIN_KEY_STORAGE, 'cross-tab-key']]) });
-    saved.events.storage({ key: ADMIN_KEY_STORAGE, newValue: null });
+    saved.events.storage({ key: ADMIN_KEY_REVOCATION, newValue: 'nonsecret-revocation' });
     assert.equal(saved.nodes.get('connection-state').textContent, 'Offline');
+    assert.equal(saved.storage.has(ADMIN_KEY_STORAGE), false, 'reload cannot restore a revoked tab credential');
 });
 
 test('cross-tab wipe also invalidates a connection that has not finished yet', async () => {
     let resolve;
     const storage = new Map([[ADMIN_KEY_STORAGE, 'pending-key']]);
     const app = await browser({ storage, fetcher: () => new Promise(done => { resolve = done; }) });
-    storage.delete(ADMIN_KEY_STORAGE);
-    app.events.storage({ key: ADMIN_KEY_STORAGE, newValue: null });
+    app.events.storage({ key: ADMIN_KEY_REVOCATION, newValue: 'nonsecret-revocation' });
     resolve(reply());
     await flush();
     assert.equal(storage.has(ADMIN_KEY_STORAGE), false);
@@ -179,6 +197,7 @@ test('dashboard switches between newsletter and orders with one connection and s
     assert.match(textOf(app.nodes.get('orders')), /DS-0000001/);
     assert.match(textOf(app.nodes.get('orders')), /<script>customer<\/script>/, 'customer data renders as literal text');
     assert.ok(app.calls.every(([, options]) => options.headers.Authorization === 'Bearer shared-key'));
+    assert.ok(app.calls.every(([, options]) => options.redirect === 'error' && options.referrerPolicy === 'no-referrer' && options.cache === 'no-store'));
     app.nodes.get('payment-settings-toggle').emit('click');
     assert.equal(app.nodes.get('payment-settings').hidden, false);
     app.location.hash = '#compose'; app.events.popstate();

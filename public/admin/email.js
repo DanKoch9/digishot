@@ -1,4 +1,4 @@
-import { ADMIN_KEY_STORAGE, readAdminKey, saveAdminKey, wipeAdminKey, campaignStats } from './email-model.js';
+import { ADMIN_KEY_STORAGE, ADMIN_KEY_REVOCATION, readAdminKey, saveAdminKey, wipeAdminKey, campaignStats } from './email-model.js';
 import { createOrders } from './shop.js';
 
 const byId = id => document.getElementById(id);
@@ -58,7 +58,7 @@ async function api(path = '', body, method = body === undefined ? 'GET' : 'POST'
             method,
             headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-            cache: 'no-store', signal: controller.signal,
+            cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal,
         });
         if (!response.headers.get('Content-Type')?.includes('application/json')) {
             throw new Error('Your access session may have expired. Reload this page to sign in again. Your saved key is retained.');
@@ -319,7 +319,7 @@ async function connect() {
         const saved = saveAdminKey(key);
         byId('token').value = '';
         byId('access-details').open = false;
-        status(saved ? 'Connected. Your key is saved in this browser until you wipe it.' : 'Connected for this tab. Browser storage is unavailable, so the key could not be saved.', saved ? 'success' : 'info');
+        status(saved ? 'Connected. Your key is saved for this tab’s session.' : 'Connected in memory. Tab storage is unavailable, so the key could not be saved.', saved ? 'success' : 'info');
     } catch (error) {
         if (current === generation) key = previousKey;
         throw error;
@@ -333,12 +333,13 @@ byId('focus-key').addEventListener('click', focusKey);
 byId('wipe-key').addEventListener('click', () => {
     const cleared = wipeAdminKey();
     disconnect();
-    status(cleared ? 'Key wiped from this browser. You are disconnected.' : 'Disconnected. Browser storage could not be cleared. Clear this site’s browser data to remove the saved key.', cleared ? 'success' : 'error');
+    status(cleared ? 'Key wiped. Open admin tabs are disconnected.' : 'Disconnected. Browser storage could not be updated. Clear this site’s browser data to remove any saved keys.', cleared ? 'success' : 'error');
 });
 window.addEventListener('storage', event => {
-    if ((event.key === ADMIN_KEY_STORAGE || event.key === null) && (key || connected || busy)) {
+    if ((event.key === ADMIN_KEY_STORAGE || event.key === ADMIN_KEY_REVOCATION || event.key === null) && (key || connected || busy)) {
+        wipeAdminKey(false);
         disconnect();
-        status('The saved key changed in another tab. Connect again to continue.');
+        status('An admin session was cleared in another tab. Connect again to continue.');
     }
 });
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));

@@ -12,8 +12,8 @@ import { receiptView } from '../public/order/receipt.js';
 const iban = 'CZ5855000000001265098001';
 const token = 'a'.repeat(64);
 const local = 'http://localhost:8787';
-function setup(t) {
-  const db = createDatabase(); t.after(() => db.close());
+function setup(t, databaseOptions) {
+  const db = createDatabase(databaseOptions); t.after(() => db.close());
   db.sqlite.prepare(`UPDATE shop_settings SET enabled = 1, iban = ?, recipient = 'DigiShot',
     shipping_cents = 7900, vs_prefix = '26' WHERE id = 1`).run(iban);
   const env = { DB: db.DB, ENVIRONMENT: 'local', ALLOWED_ORIGINS: local, TURNSTILE_HOSTNAMES: 'localhost',
@@ -34,7 +34,13 @@ function setup(t) {
       headers: { Origin: local, Authorization: 'Bearer fixture-admin-key', 'Content-Type': 'application/json', ...headers },
       ...(body ? { body: JSON.stringify(body) } : {}) }), env);
   }
-  return { ...db, env, body, post, admin, verifications: () => verifications };
+  function previewAdmin(path, method = 'GET', body, headers = {}) {
+    const origin = 'https://dev.admin.trydigishot.com';
+    return handleRequest(new Request(`${origin}/api/admin/shop/${path}`, { method,
+      headers: { Origin: origin, Authorization: 'Bearer fixture-admin-key', 'Content-Type': 'application/json', ...headers },
+      ...(body ? { body: JSON.stringify(body) } : {}) }), { ...env, ENVIRONMENT: 'preview' });
+  }
+  return { ...db, env, body, post, admin, previewAdmin, verifications: () => verifications };
 }
 
 test('Prague launch blocks new orders until exactly 18:00 and preserves receipts and the manual pause', async t => {
@@ -116,6 +122,104 @@ test('receipt requires the secret, exposes payment data without customer PII, an
   assert.equal((await handleRequest(new Request('https://evil.example/api/shop/config'), { ...f.env, ENVIRONMENT: 'production' })).status, 403);
 });
 
+test('public creation, retry and receipt queries read and return only payment fields', async t => {
+  const queries = [];
+  const f = setup(t, { beforeExecute: query => queries.push(query) });
+  const body = f.body({ note: 'private customer note' });
+  const responses = [await f.post(body), await f.post(body), await handleRequest(new Request(
+    `${local}/api/orders/${body.request_id}`, { headers: { Authorization: `Bearer ${token}` } }), f.env)];
+  for (const response of responses) {
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+    const data = await response.json();
+    assert.deepEqual(Object.keys(data.order).sort(), ['number', 'variant', 'status', 'price_cents', 'shipping_cents',
+      'total_cents', 'currency', 'iban', 'recipient', 'variable_symbol', 'constant_symbol', 'specific_symbol',
+      'due_date', 'message', 'spayd', 'test'].sort());
+    const output = JSON.stringify(data);
+    for (const value of [body.name, body.email, body.phone, body.street, body.city, body.note, body.request_id, body.receipt_token]) {
+      assert.equal(output.includes(value), false);
+    }
+  }
+  const selects = queries.filter(query => /^SELECT[\s\S]*FROM shop_orders\b/.test(query));
+  assert.equal(selects.length, 4);
+  for (const query of selects) {
+    const projection = query.split(/FROM shop_orders\b/)[0];
+    assert.doesNotMatch(projection, /\*|\b(?:name|email|phone|street|city|postal_code|country|note|request_id|language)\b/);
+  }
+});
+
+test('receipt credentials cannot authorize a different order or a different deployment', async t => {
+  const f = setup(t), first = f.body(), second = f.body({ receipt_token: 'b'.repeat(64) });
+  await f.post(first); await f.post(second);
+  const url = `${local}/api/orders/${first.request_id}`;
+  for (const authorization of ['', token, `Basic ${token}`, `Bearer ${second.receipt_token}`, `Bearer ${token} extra`]) {
+    const response = await handleRequest(new Request(url, { headers: { Authorization: authorization } }), f.env);
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'Order not found' });
+  }
+  assert.equal((await handleRequest(new Request(`${url}?receipt_token=${token}`), f.env)).status, 404);
+  f.sqlite.prepare("UPDATE shop_orders SET environment = 'preview' WHERE request_id = ?").run(first.request_id);
+  assert.equal((await handleRequest(new Request(url, { headers: { Authorization: `Bearer ${token}` } }), f.env)).status, 404);
+  const retry = await f.post(first);
+  assert.equal(retry.status, 409);
+  assert.equal('order' in await retry.json(), false);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 2);
+});
+
+test('checkout parsing rejects misleading media types and malformed UTF-8 without persisting customer details', async t => {
+  const f = setup(t);
+  for (const mediaType of ['application/jsonp', 'application/json-extra', 'text/plain', '']) {
+    assert.equal((await f.post(f.body(), { 'Content-Type': mediaType })).status, 400);
+  }
+  const raw = new TextEncoder().encode(JSON.stringify(f.body({ name: 'bad_utf8_marker' })));
+  raw[new TextDecoder().decode(raw).indexOf('bad_utf8_marker')] = 255;
+  const invalid = await handleRequest(new Request(`${local}/api/orders`, { method: 'POST',
+    headers: { Origin: local, 'Content-Type': 'application/json' }, body: raw }), f.env);
+  assert.equal(invalid.status, 400);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
+  assert.equal((await f.post(f.body(), { 'Content-Type': 'Application/JSON; charset=utf-8' })).status, 201);
+});
+
+test('checkout errors keep customer data and database diagnostics out of responses and logs', async t => {
+  const f = setup(t), body = f.body({ note: 'private customer note' }), logs = [];
+  t.mock.method(console, 'error', (...args) => logs.push(args));
+  f.env.DB = { prepare() { throw new Error(JSON.stringify(body)); } };
+  const response = await f.post(body);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: 'Orders are temporarily unavailable. Please try again.' });
+  assert.deepEqual(logs, [['{"event":"order_request_failed"}']]);
+});
+
+test('public checkout and receipt rate limits fail closed before accessing customer records', async t => {
+  const queries = [], f = setup(t, { beforeExecute: query => queries.push(query) });
+  const goodNative = { limit: async () => ({ success: true }) };
+  const shared = (limit, limitDaily = async () => ({ success: true, retryAfter: 60 })) => ({ getByName: () => ({ limit, limitDaily }) });
+  const cases = [
+    { status: 503 },
+    { status: 503, WAITLIST_RATE_LIMITER: shared(async () => { throw new Error('unavailable'); }) },
+    { status: 429, WAITLIST_RATE_LIMITER: shared(async () => ({ success: false })) },
+    { status: 429, WAITLIST_RATE_LIMITER: shared(async () => ({ success: true })), native: { limit: async () => ({ success: false }) } },
+    { status: 503, WAITLIST_RATE_LIMITER: shared(async () => ({ success: true }), async () => { throw new Error('unavailable'); }) },
+  ];
+  t.mock.method(console, 'error', () => {});
+  queries.length = 0;
+  for (const scenario of cases) {
+    const env = { ...f.env, ENVIRONMENT: 'production', ALLOWED_ORIGINS: 'https://trydigishot.com',
+      WAITLIST_RATE_LIMITER: scenario.WAITLIST_RATE_LIMITER,
+      WAITLIST_POST_LIMITER: scenario.native ?? goodNative, WAITLIST_GET_LIMITER: scenario.native ?? goodNative };
+    for (const [path, method] of [['/api/orders', 'POST'], ['/api/shop/config', 'GET'], [`/api/orders/${crypto.randomUUID()}`, 'GET']]) {
+      const response = await handleRequest(new Request(`https://trydigishot.com${path}`, { method,
+        headers: { Origin: 'https://trydigishot.com', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        ...(method === 'POST' ? { body: JSON.stringify(f.body()) } : {}) }), env);
+      assert.equal(response.status, scenario.status);
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    }
+  }
+  assert.equal(queries.length, 0);
+  assert.equal(f.verifications(), 0);
+});
+
 test('invalid shipping, missing consent, stale prices and failed verification never create orders', async t => {
   const f = setup(t);
   for (const invalid of [{ country: 'SK' }, { city: '' }, { postal_code: '123456' }, { variant: 'unknown' },
@@ -195,17 +299,20 @@ test('customer receives distinct awaiting, paid and shipped emails in their chec
   } } };
   const first = await processOrderNotifications(env);
   assert.equal(first.accepted, 2); assert.equal(first.pending, 0);
-  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 200);
+  assert.equal((await f.previewAdmin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 200);
   await processOrderNotifications(env);
-  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 200);
+  assert.equal((await f.previewAdmin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 200);
   await processOrderNotifications(env);
-  assert.equal((await f.post(body)).status, 200); await processOrderNotifications(env);
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'local'");
+  assert.equal((await f.post(body)).status, 200);
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  await processOrderNotifications(env);
   const updates = emails.filter(email => email.to === body.email);
   assert.equal(updates.length, 3); assert.ok(updates.every(email => email.language === 'en' && !email.cc));
   assert.match(updates[0].subject, /awaiting payment/); assert.match(updates[0].text, /Payment details:/);
   assert.match(updates[1].text, /received your payment/); assert.doesNotMatch(updates[1].text, /Payment details:|Pay by:/);
   assert.match(updates[2].text, /has been shipped/); assert.doesNotMatch(updates[2].text, /Payment details:|Pay by:/);
-  const list = await (await f.admin('orders')).json();
+  const list = await (await f.previewAdmin('orders')).json();
   assert.deepEqual(list.orders[0].customer_emails.map(job => [job.step, job.status]), [
     ['awaiting_payment', 'sent'], ['paid', 'sent'], ['shipped', 'sent'],
   ]);
@@ -225,7 +332,7 @@ test('delayed processing skips stale payment requests and sends only the current
   assert.deepEqual(f.sqlite.prepare('SELECT step, status FROM shop_customer_notifications ORDER BY id').all().map(row => [row.step, row.status]), [
     ['awaiting_payment', 'skipped'], ['paid', 'skipped'], ['shipped', 'sent'],
   ]);
-  assert.equal((await f.admin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'awaiting_payment' })).status, 409);
+  assert.equal((await f.previewAdmin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'awaiting_payment' })).status, 409);
 });
 
 test('customer queue failure rolls back checkout and status changes atomically', async t => {
@@ -251,9 +358,9 @@ test('customer delivery failure stays independent of owner mail and admin report
   assert.equal(result.accepted, 1); assert.equal(result.failed, 1);
   assert.equal(f.sqlite.prepare('SELECT status FROM shop_order_notifications').get().status, 'sent');
   assert.equal(f.sqlite.prepare('SELECT error_code FROM shop_customer_notifications').get().error_code, 'E_RECIPIENT_SUPPRESSED');
-  assert.equal((await f.admin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'paid' })).status, 409);
-  assert.equal((await f.admin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'awaiting_payment' })).status, 200);
-  const processed = await (await f.admin('process-emails', 'POST', {})).json();
+  assert.equal((await f.previewAdmin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'paid' })).status, 409);
+  assert.equal((await f.previewAdmin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'awaiting_payment' })).status, 200);
+  const processed = await (await f.previewAdmin('process-emails', 'POST', {})).json();
   assert.equal(processed.emails.enabled, false); assert.equal(processed.emails.accepted, 0); assert.equal(processed.emails.pending, 1);
 });
 
@@ -285,8 +392,8 @@ test('known mail throttling retries, ambiguous delivery requires review, and dis
   await processOrderNotifications(env); job = f.sqlite.prepare('SELECT * FROM shop_order_notifications').get();
   assert.equal(job.status, 'uncertain'); assert.equal(job.attempts, 2);
   await processOrderNotifications(env); assert.equal(f.sqlite.prepare('SELECT attempts FROM shop_order_notifications').get().attempts, 2);
-  assert.equal((await f.admin('orders/1/retry-email', 'POST', {})).status, 400);
-  assert.equal((await f.admin('orders/1/retry-email', 'POST', { confirm: 'RETRY' })).status, 200);
+  assert.equal((await f.previewAdmin('orders/1/retry-email', 'POST', {})).status, 400);
+  assert.equal((await f.previewAdmin('orders/1/retry-email', 'POST', { confirm: 'RETRY' })).status, 200);
 });
 
 test('Czech QR payments retain exact cents and symbols and render with the self-hosted encoder', () => {

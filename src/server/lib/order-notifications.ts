@@ -39,8 +39,10 @@ export async function processOrderNotifications(env: ServerEnv): Promise<Process
         await processQueue(env, true, result);
     }
     const counts = await env.DB.prepare(`SELECT status, COUNT(*) AS count FROM (
-        SELECT status FROM shop_order_notifications UNION ALL SELECT status FROM shop_customer_notifications
-    ) GROUP BY status`).all<{ status: string; count: number }>();
+        SELECT n.status FROM shop_order_notifications n JOIN shop_orders o ON o.id = n.order_id WHERE o.environment = ?
+        UNION ALL
+        SELECT n.status FROM shop_customer_notifications n JOIN shop_orders o ON o.id = n.order_id WHERE o.environment = ?
+    ) GROUP BY status`).bind(env.ENVIRONMENT, env.ENVIRONMENT).all<{ status: string; count: number }>();
     for (const row of counts.results) {
         if (row.status === 'pending' || row.status === 'sending' || row.status === 'failed' || row.status === 'uncertain') result[row.status] = row.count;
     }
@@ -52,15 +54,19 @@ async function processQueue(env: ServerEnv, customer: boolean, result: Processin
     const table = customer ? 'shop_customer_notifications' : 'shop_order_notifications';
     const key = customer ? 'id' : 'order_id';
     await env.DB.prepare(`UPDATE ${table} SET status = 'uncertain', error_code = 'CLAIM_EXPIRED'
-        WHERE status = 'sending' AND claimed_at < ?`).bind(Date.now() - 10 * 60_000).run();
+        WHERE status = 'sending' AND claimed_at < ?
+        AND order_id IN (SELECT id FROM shop_orders WHERE environment = ?)`)
+        .bind(Date.now() - 10 * 60_000, env.ENVIRONMENT).run();
     for (let i = 0; i < 10; i++) {
         const claim = crypto.randomUUID();
         const job = await env.DB.prepare(`UPDATE ${table}
             SET status = 'sending', claim_token = ?, claimed_at = ?, attempts = attempts + 1
             WHERE ${key} = (SELECT ${key} FROM ${table}
-                WHERE status = 'pending' AND next_attempt_at <= ? AND attempts < 5 ORDER BY ${key} LIMIT 1)
+                WHERE status = 'pending' AND next_attempt_at <= ? AND attempts < 5
+                AND order_id IN (SELECT id FROM shop_orders WHERE environment = ?)
+                ORDER BY ${key} LIMIT 1)
             AND status = 'pending' RETURNING ${key} AS id, order_id, ${customer ? 'step' : "'owner' AS step"}, attempts, claim_token`)
-            .bind(claim, Date.now(), Date.now()).first<Notification>();
+            .bind(claim, Date.now(), Date.now(), env.ENVIRONMENT).first<Notification>();
         if (!job) return;
         const order = await env.DB.prepare('SELECT * FROM shop_orders WHERE id = ?').bind(job.order_id).first<ShopOrder>();
         if (!order) continue;

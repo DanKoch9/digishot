@@ -15,6 +15,8 @@ const DOCUMENT_PATHS = new Set([
     '/landing', '/landing/', '/landing/index.html', '/order', '/order/', '/order/index.html',
 ]);
 
+const CHECKOUT_CSP = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
 async function serveDocument(request: Request, env: ServerEnv): Promise<Response> {
     // A fresh nonce must accompany a fresh document. Do not return a 304 that
     // would pair an old injected script with a new CSP nonce in the browser.
@@ -22,9 +24,21 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     requestHeaders.delete('If-None-Match');
     requestHeaders.delete('If-Modified-Since');
     const response = await env.ASSETS.fetch(new Request(request, { headers: requestHeaders }));
-    if (response.status !== 200 || !response.headers.get('Content-Type')?.startsWith('text/html')) return response;
-
+    const checkout = new URL(request.url).pathname === '/order' || new URL(request.url).pathname.startsWith('/order/');
     const headers = new Headers(response.headers);
+    if (checkout) {
+        // Checkout has no analytics or other third-party script/network access.
+        headers.set('Content-Security-Policy', CHECKOUT_CSP);
+        headers.set('Cache-Control', 'no-store');
+        headers.set('Referrer-Policy', 'no-referrer');
+        headers.set('X-Content-Type-Options', 'nosniff');
+        headers.set('X-Frame-Options', 'DENY');
+        headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()');
+    }
+    if (response.status !== 200 || !response.headers.get('Content-Type')?.startsWith('text/html')) {
+        return checkout ? new Response(response.body, { status: response.status, headers }) : response;
+    }
+
     const policy = headers.get('Content-Security-Policy');
     if (!policy || !/(^|;)\s*script-src\s/.test(policy)) {
         return new Response('Service temporarily unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });

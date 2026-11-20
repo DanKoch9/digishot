@@ -16,6 +16,12 @@ export interface ShopOrder {
     created_at: string; language: 'cz' | 'en';
 }
 
+// Public receipt queries never need customer details or the stored credential.
+export const ORDER_PAYMENT_COLUMNS = 'id, variant, status, price_cents, shipping_cents, iban, recipient, '
+    + 'variable_symbol, constant_symbol, specific_symbol, due_date, message_template, environment';
+export type OrderPayment = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'price_cents' | 'shipping_cents' | 'iban'
+    | 'recipient' | 'variable_symbol' | 'constant_symbol' | 'specific_symbol' | 'due_date' | 'message_template' | 'environment'>;
+
 export const ORDER_NOTIFICATION_TO = 'jan.michalek@trydigishot.com';
 export const ORDER_NOTIFICATION_CC = ['support@trydigishot.com'];
 export const VARIANTS = ['blush', 'white', 'brown', 'purple', 'black'];
@@ -40,7 +46,7 @@ export function json(value: unknown, status = 200): Response {
 }
 
 export async function readJson(request: Request): Promise<Record<string, unknown>> {
-    if (!request.headers.get('Content-Type')?.startsWith('application/json')) throw new Error('INVALID_BODY');
+    if (request.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') throw new Error('INVALID_BODY');
     const reader = request.body?.getReader();
     if (!reader) throw new Error('INVALID_BODY');
     const chunks: Uint8Array[] = [];
@@ -55,7 +61,10 @@ export async function readJson(request: Request): Promise<Record<string, unknown
     const bytes = new Uint8Array(length);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    let decoded: string;
+    try { decoded = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes); }
+    catch { throw new Error('INVALID_BODY'); }
+    const body: unknown = JSON.parse(decoded);
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('INVALID_BODY');
     return body as Record<string, unknown>;
 }
@@ -100,7 +109,7 @@ export function orderNumber(order: Pick<ShopOrder, 'id'>): string {
     return `DS-${String(order.id).padStart(7, '0')}`;
 }
 
-export function paymentDetails(order: ShopOrder) {
+export function paymentDetails(order: OrderPayment) {
     const number = orderNumber(order);
     const total = order.price_cents + order.shipping_cents;
     const message = order.message_template.replaceAll('{order}', number).replaceAll('{vs}', order.variable_symbol).slice(0, 60);

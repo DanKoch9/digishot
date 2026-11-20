@@ -7,6 +7,8 @@
   const MEASUREMENT_ID = 'G-Q3JYTK9CNQ';
   const production = ['https://trydigishot.com', 'https://www.trydigishot.com']
     .includes(window.location.origin);
+  // Checkout contains contact and shipping fields; never load third-party analytics there.
+  if (/^\/order(?:\/|$)/i.test(window.location.pathname || '/')) return;
   if (!production || document.getElementById('digishot-google-analytics')) return;
 
   window.dataLayer = window.dataLayer || [];

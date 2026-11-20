@@ -1,6 +1,6 @@
 import type { ServerEnv } from '../env.ts';
 import { checkNativeRateLimit, checkDailyRateLimit, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
-import { cleanString, getShopSettings, hashToken, json, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type ShopOrder } from '../lib/shop.ts';
+import { cleanString, getShopSettings, hashToken, json, ORDER_PAYMENT_COLUMNS, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type OrderPayment } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 
 function customer(body: Record<string, unknown>) {
@@ -38,10 +38,11 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         }
         await checkDailyRateLimit(method, env);
         if (receipt) {
-            const token = request.headers.get('Authorization')?.replace(/^Bearer /, '') || '';
+            const token = request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1] || '';
             if (!UUID.test(receipt[1]) || !RECEIPT_TOKEN.test(token)) return json({ error: 'Order not found' }, 404);
-            const order = await env.DB.prepare('SELECT * FROM shop_orders WHERE request_id = ? AND receipt_hash = ?')
-                .bind(receipt[1], await hashToken(token)).first<ShopOrder>();
+            const order = await env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
+                WHERE request_id = ? AND receipt_hash = ? AND environment = ?`)
+                .bind(receipt[1], await hashToken(token), env.ENVIRONMENT).first<OrderPayment>();
             return order ? json({ order: paymentDetails(order) }) : json({ error: 'Order not found' }, 404);
         }
         const settings = await getShopSettings(env);
@@ -55,9 +56,11 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         const token = typeof body.receipt_token === 'string' ? body.receipt_token : '';
         if (!UUID.test(requestId) || !RECEIPT_TOKEN.test(token)) return json({ error: 'Invalid order reference' }, 400);
         const tokenHash = await hashToken(token);
-        const existing = await env.DB.prepare('SELECT * FROM shop_orders WHERE request_id = ?').bind(requestId).first<ShopOrder>();
+        const existing = await env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS}, receipt_hash = ? AS authenticated
+            FROM shop_orders WHERE request_id = ? AND environment = ?`)
+            .bind(tokenHash, requestId, env.ENVIRONMENT).first<OrderPayment & { authenticated: number }>();
         // A lost response can be retried after a single-use Turnstile token was spent.
-        if (existing) return existing.receipt_hash === tokenHash
+        if (existing) return existing.authenticated === 1
             ? json({ order: paymentDetails(existing) }) : json({ error: 'Order reference already used' }, 409);
         if (!availability.enabled) return json({ error: 'Orders are currently unavailable', code: 'SHOP_NOT_OPEN', ...availability }, 503);
         const details = customer(body);
@@ -76,9 +79,10 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
                     env.ENVIRONMENT, body.language ?? 'cz', settings.version),
-            env.DB.prepare('SELECT * FROM shop_orders WHERE request_id = ? AND receipt_hash = ?').bind(requestId, tokenHash),
+            env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
+                WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
         ]);
-        const order = result[1].results[0] as ShopOrder | undefined;
+        const order = result[1].results[0] as OrderPayment | undefined;
         if (!order) return json({ error: 'Settings changed. Review your order and try again.', code: 'PRICE_CHANGED' }, 409);
         // The trigger already queued notification durably. Cron recovers known failures.
         if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {

@@ -158,6 +158,18 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
     });
 
+    await t.test('checkout policy blocks analytics while preserving Turnstile and local QR rendering', async () => {
+        const response = await server.fetch('/order/');
+        const csp = response.headers.get('Content-Security-Policy');
+        assert.match(csp, /script-src 'nonce-[^']+' 'self' https:\/\/challenges\.cloudflare\.com;/);
+        assert.match(csp, /connect-src 'self' https:\/\/challenges\.cloudflare\.com;/);
+        assert.match(csp, /img-src 'self' data:;/);
+        assert.doesNotMatch(csp, /google|analytics/);
+        assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        assert.equal(response.headers.get('Strict-Transport-Security'), 'max-age=31536000');
+    });
+
     await t.test('API requests and browser navigations reach the backend despite matching files', async () => {
         for (const headers of [{}, { Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' }]) {
             for (const path of ['/api/waitlist', '/api/waitlist/', '/api/waitlist/config', '/api/waitlist/config/']) {

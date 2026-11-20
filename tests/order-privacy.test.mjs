@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createDatabase } from './helpers/sqlite-d1.mjs';
+import { handleShopAdmin } from '../src/server/routes/shop-admin.ts';
+import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
+
+const origin = 'https://dev.admin.trydigishot.com';
+function setup(t) {
+    const db = createDatabase();
+    t.after(() => db.close());
+    const env = { DB: db.DB, ENVIRONMENT: 'preview', EMAIL_ADMIN_TOKEN: 'private-admin-token' };
+    function insert(environment, overrides = {}) {
+        const values = { request_id: crypto.randomUUID(), receipt_hash: 'a'.repeat(64), name: `${environment} customer`,
+            email: `${environment}@example.com`, note: '', ...overrides };
+        return Number(db.sqlite.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email,
+            phone, street, city, postal_code, country, note, price_cents, shipping_cents, iban, recipient,
+            message_template, vs_prefix, constant_symbol, specific_symbol, due_date, environment)
+            VALUES (?, ?, 'black', ?, ?, '+420777123456', 'Dlouhá 12', 'Praha', '11000', 'CZ', ?,
+                149000, 7900, 'CZ5855000000001265098001', 'DigiShot', 'DigiShot {vs}', '26', '', '',
+                '2026-12-01', ?)`).run(values.request_id, values.receipt_hash, values.name, values.email,
+                    values.note, environment).lastInsertRowid);
+    }
+    function admin(path = 'orders', { method = 'GET', body, headers = {}, host = origin } = {}) {
+        return handleShopAdmin(new Request(`${host}/api/admin/shop/${path}`, {
+            method, headers: { Authorization: 'Bearer private-admin-token', Origin: origin,
+                'Content-Type': 'application/json', ...headers },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }), env);
+    }
+    return { ...db, env, insert, admin };
+}
+
+test('shop admin lists only its environment and explicitly limits returned order fields', async t => {
+    const f = setup(t);
+    const production = f.insert('production');
+    const preview = f.insert('preview');
+    f.sqlite.exec("ALTER TABLE shop_orders ADD COLUMN future_private_field TEXT DEFAULT 'private-future-data'");
+    const response = await f.admin();
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+    const data = await response.json();
+    assert.deepEqual(data.orders.map(order => order.id), [preview]);
+    assert.notEqual(data.orders[0].id, production);
+    assert.equal(data.orders[0].name, 'preview customer');
+    assert.equal(data.orders[0].email, 'preview@example.com');
+    assert.deepEqual(data.orders[0].payment, { number: 'DS-0000002', total_cents: 156900 });
+    assert.deepEqual(Object.keys(data.orders[0]).sort(), [
+        'id', 'variant', 'status', 'name', 'email', 'phone', 'street', 'city', 'postal_code', 'note',
+        'price_cents', 'shipping_cents', 'variable_symbol', 'due_date', 'created_at',
+        'notification_status', 'notification_error', 'payment', 'customer_emails',
+    ].sort());
+    assert.doesNotMatch(JSON.stringify(data), /production customer|production@example|private-future-data/);
+});
+
+test('shop admin cannot mutate or retry another environment even with its valid admin key', async t => {
+    const f = setup(t);
+    const production = f.insert('production');
+    const preview = f.insert('preview');
+    f.sqlite.exec("UPDATE shop_order_notifications SET status = 'failed'; UPDATE shop_customer_notifications SET status = 'failed'");
+    assert.equal((await f.admin(`orders/${production}/status`, { method: 'POST',
+        body: { previous: 'awaiting_payment', status: 'paid' } })).status, 409);
+    for (const extra of [{}, { step: 'awaiting_payment' }]) {
+        assert.equal((await f.admin(`orders/${production}/retry-email`, {
+            method: 'POST', body: { confirm: 'RETRY', ...extra },
+        })).status, 409);
+    }
+    assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders WHERE id = ?').get(production).status, 'awaiting_payment');
+    assert.equal(f.sqlite.prepare('SELECT status FROM shop_order_notifications WHERE order_id = ?').get(production).status, 'failed');
+    assert.equal(f.sqlite.prepare('SELECT status FROM shop_customer_notifications WHERE order_id = ?').get(production).status, 'failed');
+    assert.equal((await f.admin(`orders/${preview}/status`, { method: 'POST',
+        body: { previous: 'awaiting_payment', status: 'paid' } })).status, 200);
+    assert.equal((await f.admin(`orders/${preview}/retry-email`, { method: 'POST', body: { confirm: 'RETRY' } })).status, 200);
+});
+
+test('shop admin rejects missing keys, public hosts and cross-origin mutations before reading orders', async t => {
+    const f = setup(t);
+    f.env.DB = { prepare() { assert.fail('Rejected requests must not query customer data'); } };
+    assert.equal((await f.admin('orders', { headers: { Authorization: '' } })).status, 401);
+    assert.equal((await f.admin('orders', { headers: { Authorization: 'Bearer wrong' } })).status, 401);
+    assert.equal((await f.admin('orders', { headers: { Authorization: 'private-admin-token' } })).status, 401);
+    assert.equal((await f.admin('orders', { headers: { Authorization: 'Basic private-admin-token' } })).status, 401);
+    assert.equal((await f.admin('orders', { host: 'https://trydigishot.com' })).status, 403);
+    assert.equal((await f.admin('orders', { host: 'https://admin.trydigishot.com' })).status, 403);
+    for (const untrustedOrigin of ['', 'https://attacker.example']) {
+        assert.equal((await f.admin('orders/1/status', { method: 'POST',
+            body: { previous: 'awaiting_payment', status: 'paid' }, headers: { Origin: untrustedOrigin } })).status, 403);
+    }
+});
+
+test('notification processing cannot send or change another environment’s queued customer data', async t => {
+    const f = setup(t);
+    const production = f.insert('production');
+    const expired = f.insert('production', { email: 'expired@example.com' });
+    const preview = f.insert('preview');
+    f.sqlite.prepare("UPDATE shop_order_notifications SET status = 'sending', claimed_at = 0 WHERE order_id = ?").run(expired);
+    f.sqlite.prepare("UPDATE shop_customer_notifications SET status = 'sending', claimed_at = 0 WHERE order_id = ?").run(expired);
+    const deliveries = [];
+    f.env.ORDER_SENDING_ENABLED = 'true';
+    f.env.EMAIL = { async send(message) { deliveries.push(message); return { messageId: `accepted-${deliveries.length}` }; } };
+    const result = await processOrderNotifications(f.env);
+    assert.equal(result.accepted, 2);
+    assert.equal(result.pending, 0);
+    assert.equal(result.sending, 0);
+    assert.equal(result.uncertain, 0);
+    assert.deepEqual(deliveries.map(message => message.to).sort(), ['jan.michalek@trydigishot.com', 'preview@example.com']);
+    assert.ok(deliveries.every(message => !/production customer|production@example|expired@example/.test(message.text)));
+    for (const table of ['shop_order_notifications', 'shop_customer_notifications']) {
+        assert.deepEqual({ ...f.sqlite.prepare(`SELECT status, attempts, error_code FROM ${table} WHERE order_id = ?`).get(production) },
+            { status: 'pending', attempts: 0, error_code: null });
+        assert.deepEqual({ ...f.sqlite.prepare(`SELECT status, attempts, error_code FROM ${table} WHERE order_id = ?`).get(expired) },
+            { status: 'sending', attempts: 0, error_code: null });
+        assert.equal(f.sqlite.prepare(`SELECT status FROM ${table} WHERE order_id = ?`).get(preview).status, 'sent');
+    }
+});
+
+test('notification markup is escaped, recipients stay fixed, and provider errors do not expose customer data', async t => {
+    const f = setup(t);
+    f.insert('preview', { name: '<img src="https://attacker.example/collect">', note: '</div><script>steal()</script>&' });
+    const deliveries = [];
+    f.env.ORDER_SENDING_ENABLED = 'true';
+    f.env.EMAIL = { async send(message) {
+        deliveries.push(message);
+        throw Object.assign(new Error('private-provider-detail: preview@example.com +420777123456'),
+            { code: 'UNKNOWN_PRIVATE_preview@example.com' });
+    } };
+    const result = await processOrderNotifications(f.env);
+    assert.equal(result.uncertain, 2);
+    const owner = deliveries.find(message => message.to === 'jan.michalek@trydigishot.com');
+    const customer = deliveries.find(message => message.to === 'preview@example.com');
+    assert.deepEqual(owner.cc, ['support@trydigishot.com']);
+    assert.equal(customer.cc, undefined);
+    for (const message of deliveries) {
+        assert.equal(message.replyTo, 'jan.michalek@trydigishot.com');
+        assert.doesNotMatch(message.html, /<img|<script>/);
+        assert.match(message.html, /&lt;img/);
+    }
+    for (const table of ['shop_order_notifications', 'shop_customer_notifications']) {
+        assert.equal(f.sqlite.prepare(`SELECT error_code FROM ${table}`).get().error_code, 'SEND_OUTCOME_UNCERTAIN');
+    }
+    assert.doesNotMatch(JSON.stringify(await (await f.admin()).json()), /private-provider-detail|UNKNOWN_PRIVATE/);
+});
