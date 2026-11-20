@@ -5,7 +5,7 @@ import { createDatabase } from './helpers/sqlite-d1.mjs';
 import { handleRequest } from '../src/server/request-handler.ts';
 import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
 import { validIban, validateSettings, paymentDetails, shopAvailability } from '../src/server/lib/shop.ts';
-import { shopOpeningDelay, shopOpeningMessage } from '../public/shop-opening.js';
+import { formatShopCountdown, shopOpeningDelay, shopOpeningMessage } from '../public/shop-opening.js';
 import { QrCode } from '../public/lib/qrcodegen.js';
 import { receiptView } from '../public/order/receipt.js';
 
@@ -74,6 +74,13 @@ test('invalid launch settings fail closed and browser timing uses the server clo
   assert.equal(shopOpeningDelay({ ...config, opens_at: null }), null);
   assert.equal(shopOpeningDelay({ ...config, server_time: 'invalid' }), null);
   for (const lang of ['cz', 'en']) assert.match(shopOpeningMessage(config.opens_at, lang), /18:00/);
+});
+
+test('launch countdown keeps the last second visible and stops at zero', () => {
+  assert.equal(formatShopCountdown(3_661_000), '01:01:01');
+  assert.equal(formatShopCountdown(999), '00:00:01');
+  assert.equal(formatShopCountdown(0), '00:00:00');
+  assert.equal(formatShopCountdown(-1000), '00:00:00');
 });
 
 test('checkout commits a single camera, immutable bank details and one notification; retries use the same order', async t => {

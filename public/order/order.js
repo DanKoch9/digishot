@@ -4,13 +4,14 @@ import { initPreferences } from '../preferences.js';
 import { paymentQr } from './qr.js';
 import { COPY } from './copy.js';
 import { receiptView } from './receipt.js';
-import { shopOpeningDelay, shopOpeningMessage } from '../shop-opening.js';
+import { createShopCountdown, shopOpeningDelay, shopOpeningMessage } from '../shop-opening.js';
 
 const byId = id => document.getElementById(id);
 let lang = getPreference('digishot_lang') === 'en' ? 'en' : 'cz';
 let variant = new URLSearchParams(location.search).get('variant') || 'blush';
 if (!VARIANTS[variant]) variant = 'blush';
 let config, credentials, order, widget, configTimer, token = '', busy = false;
+const countdown = createShopCountdown(byId('shop-countdown'), () => lang);
 const t = key => COPY[lang][key] || key;
 const money = cents => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
 const storageKey = 'digishot.current-order.v1';
@@ -50,6 +51,7 @@ function translate() {
     byId('order-total').textContent = money(config.price_cents + config.shipping_cents);
     if (config.opens_at) error(shopOpeningMessage(config.opens_at, lang));
   }
+  countdown.render();
   if (order) showPayment(order, false); syncSubmit();
 }
 const theme = getPreference('digishot_theme');
@@ -91,7 +93,7 @@ async function loadConfig() {
   const response = await fetch('/api/shop/config', { cache: 'no-store' });
   if (!response.ok) throw new Error(t('unavailable'));
   const wasEnabled = config?.enabled;
-  config = await response.json(); byId('test-banner').hidden = !config.test;
+  config = await response.json(); countdown.update(config); byId('test-banner').hidden = !config.test;
   byId('order-fields').disabled = !config.enabled;
   error(config.enabled ? '' : config.opens_at ? shopOpeningMessage(config.opens_at, lang) : t('unavailable'));
   translate(); clearTimeout(configTimer);

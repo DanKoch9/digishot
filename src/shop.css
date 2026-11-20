@@ -1,6 +1,11 @@
 .shop-page { --shop-line: rgb(100 116 139 / .2); --shop-muted: #647269; --shop-panel: #eef2eb; }
 .dark .shop-page { --shop-muted: #a3ada7; --shop-panel: #121713; }
 .shop-page [hidden] { display: none !important; }
+.shop-countdown { display: flex; justify-content: center; align-items: baseline; flex-wrap: wrap; gap: 12px; margin-top: 16px; font-family: var(--font-mono); }
+.shop-countdown[hidden] { display: none; }
+.shop-countdown [data-countdown-label] { font-size: 11px; font-weight: 500; opacity: .75; }
+.shop-countdown [data-countdown-value] { font-size: 28px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: .025em; }
+.shop-page .shop-countdown { justify-content: flex-start; margin: 0 0 28px; }
 .shop-header { min-height: 88px; border-bottom: 1px solid var(--shop-line); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; padding: 1rem max(5vw, 20px); }
 .shop-back { font-size: .75rem; color: var(--shop-muted); }
 .shop-wordmark { font-size: 1.9rem; font-weight: 900; letter-spacing: -.09em; }

@@ -17,6 +17,7 @@
   <main class="shop-shell">
     <div id="test-banner" class="shop-notice" hidden data-text="test"></div>
     <div id="order-error" class="shop-error" role="alert" hidden></div>
+    <div id="shop-countdown" class="shop-countdown" role="timer" aria-live="off" hidden><span data-countdown-label>Spouštíme za</span><span data-countdown-value>00:00:00</span></div>
     <noscript>Pro objednání zapni JavaScript, nebo napiš na jan.michalek@trydigishot.com.</noscript>
     <section id="checkout-view" class="checkout-layout">
       <div class="checkout-details">
@@ -60,6 +61,7 @@
           <div><dt data-text="delivery">Doručení po ČR</dt><dd id="shipping-price">—</dd></div>
           <div class="shop-grand-total"><dt data-text="total">Celkem</dt><dd id="order-total">—</dd></div>
         </dl>
+        <p id="delivery-info" class="shop-fineprint" data-text="deliveryInfo">Objednávka bude doručena do nejbližšího Z-BOXu</p>
         <div class="shop-summary-note"><span>↗</span><p data-text="summaryNote">Jedna objednávka. Jeden foťák. Po přijetí platby připravíme tvoji zásilku.</p></div>
       </aside>
     </section>

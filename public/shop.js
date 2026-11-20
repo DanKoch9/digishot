@@ -1,6 +1,6 @@
 import { I18N } from './i18n.js';
 import { renderPricing, setShopPrice } from './product.js';
-import { shopOpeningDelay, shopOpeningMessage } from './shop-opening.js';
+import { createShopCountdown, shopOpeningDelay, shopOpeningMessage } from './shop-opening.js';
 
 // The storefront now sells directly; historical waitlist records stay private.
 Object.assign(I18N.cz, {
@@ -24,6 +24,7 @@ Object.assign(I18N.en, {
 
 export function createShop({ getLanguage, getVariant }) {
   let settings, refreshTimer;
+  const countdown = createShopCountdown(document.getElementById('shop-countdown'), getLanguage);
   function render() {
     document.querySelectorAll('[data-order-link]').forEach(link => {
       link.setAttribute('href', `/order?variant=${encodeURIComponent(getVariant())}`);
@@ -38,13 +39,15 @@ export function createShop({ getLanguage, getVariant }) {
     const microcopy = document.getElementById('hero-microcopy');
     if (microcopy) microcopy.textContent = settings?.opens_at
       ? shopOpeningMessage(settings.opens_at, getLanguage()) : I18N[en ? 'en' : 'cz'].heroMicrocopy;
+    countdown.render();
   }
   async function refresh() {
     clearTimeout(refreshTimer);
     try {
       const response = await fetch('/api/shop/config', { cache: 'no-store' });
       if (!response.ok) throw new Error('Shop configuration unavailable');
-      settings = await response.json(); setShopPrice(settings.price_cents); renderPricing('CZK'); render();
+      settings = await response.json(); countdown.update(settings);
+      setShopPrice(settings.price_cents); renderPricing('CZK'); render();
       const delay = shopOpeningDelay(settings);
       if (delay !== null) refreshTimer = setTimeout(refresh, delay);
     } catch {
