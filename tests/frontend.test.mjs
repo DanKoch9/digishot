@@ -81,6 +81,7 @@ test('purchase links preserve colour, ignore historical waitlist state and use t
   globalThis.document = {
     querySelectorAll: selector => selector === '[data-order-link]' ? links : [],
     getElementById: id => elements.get(id),
+    addEventListener() {},
   };
   t.after(() => { if (original === undefined) delete globalThis.document; else globalThis.document = original; setShopPrice(149000); });
   t.mock.method(globalThis, 'fetch', async url => { assert.equal(url, '/api/shop/config'); return reply(200, { price_cents: 159000 }); });

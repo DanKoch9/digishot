@@ -4,12 +4,13 @@ import { initPreferences } from '../preferences.js';
 import { paymentQr } from './qr.js';
 import { COPY } from './copy.js';
 import { receiptView } from './receipt.js';
+import { shopOpeningDelay, shopOpeningMessage } from '../shop-opening.js';
 
 const byId = id => document.getElementById(id);
 let lang = getPreference('digishot_lang') === 'en' ? 'en' : 'cz';
 let variant = new URLSearchParams(location.search).get('variant') || 'blush';
 if (!VARIANTS[variant]) variant = 'blush';
-let config, credentials, order, widget, token = '', busy = false;
+let config, credentials, order, widget, configTimer, token = '', busy = false;
 const t = key => COPY[lang][key] || key;
 const money = cents => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
 const storageKey = 'digishot.current-order.v1';
@@ -47,6 +48,7 @@ function translate() {
     byId('camera-price').textContent = money(config.price_cents);
     byId('shipping-price').textContent = money(config.shipping_cents);
     byId('order-total').textContent = money(config.price_cents + config.shipping_cents);
+    if (config.opens_at) error(shopOpeningMessage(config.opens_at, lang));
   }
   if (order) showPayment(order, false); syncSubmit();
 }
@@ -88,10 +90,22 @@ function showPayment(value, focus = true) {
 async function loadConfig() {
   const response = await fetch('/api/shop/config', { cache: 'no-store' });
   if (!response.ok) throw new Error(t('unavailable'));
+  const wasEnabled = config?.enabled;
   config = await response.json(); byId('test-banner').hidden = !config.test;
   byId('order-fields').disabled = !config.enabled;
-  if (!config.enabled) error(t('unavailable')); translate();
+  error(config.enabled ? '' : config.opens_at ? shopOpeningMessage(config.opens_at, lang) : t('unavailable'));
+  translate(); clearTimeout(configTimer);
+  const delay = shopOpeningDelay(config);
+  if (delay !== null) refreshConfigAfter(delay);
+  if (config.enabled && !wasEnabled && config.sitekey) loadVerification();
 }
+function refreshConfigAfter(delay) {
+  clearTimeout(configTimer);
+  configTimer = setTimeout(() => { void loadConfig().catch(() => refreshConfigAfter(5000)); }, delay);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && config?.opens_at && !busy) void loadConfig().catch(() => refreshConfigAfter(5000));
+});
 function resetVerification() {
   token = ''; syncSubmit();
   if (widget !== undefined && window.turnstile) window.turnstile.reset(widget);
@@ -131,6 +145,9 @@ byId('order-form').addEventListener('submit', async event => {
       body: JSON.stringify({ ...fields, ...credentials, variant, language: lang, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token }) });
     const data = await response.json();
     if (data.code === 'PRICE_CHANGED') { await loadConfig(); throw new Error(t('priceChanged')); }
+    if (data.code === 'SHOP_NOT_OPEN') {
+      await loadConfig(); throw new Error(config.opens_at ? shopOpeningMessage(config.opens_at, lang) : t('unavailable'));
+    }
     if (!response.ok) throw new Error(data.error || t('network')); showPayment(data.order);
   } catch (e) { error(e.message || t('network')); resetVerification(); }
   finally { busy = false; syncSubmit(); }
@@ -139,7 +156,7 @@ async function init() {
   credentials = restore(); if (!credentials?.request_id || !credentials?.receipt_token) credentials = null;
   try {
     if (credentials && await refreshOrder()) return;
-    await loadConfig(); if (config.enabled && config.sitekey) loadVerification();
+    await loadConfig();
   } catch (e) { error(e.message || t('network')); }
 }
 init();

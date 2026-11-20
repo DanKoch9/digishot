@@ -1,6 +1,6 @@
 import type { ServerEnv } from '../env.ts';
 import { checkNativeRateLimit, checkDailyRateLimit, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
-import { cleanString, getShopSettings, hashToken, json, paymentDetails, readJson, RECEIPT_TOKEN, UUID, VARIANTS, type ShopOrder } from '../lib/shop.ts';
+import { cleanString, getShopSettings, hashToken, json, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type ShopOrder } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 
 function customer(body: Record<string, unknown>) {
@@ -45,7 +45,8 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             return order ? json({ order: paymentDetails(order) }) : json({ error: 'Order not found' }, 404);
         }
         const settings = await getShopSettings(env);
-        if (!isPost) return json({ version: settings.version, enabled: !!settings.enabled,
+        const availability = shopAvailability(settings.enabled, env.SHOP_OPENS_AT);
+        if (!isPost) return json({ version: settings.version, ...availability,
             price_cents: settings.price_cents, shipping_cents: settings.shipping_cents, currency: 'CZK',
             country: 'CZ', sitekey: env.TURNSTILE_SITEKEY || '', test: env.ENVIRONMENT !== 'production' });
 
@@ -58,7 +59,7 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         // A lost response can be retried after a single-use Turnstile token was spent.
         if (existing) return existing.receipt_hash === tokenHash
             ? json({ order: paymentDetails(existing) }) : json({ error: 'Order reference already used' }, 409);
-        if (!settings.enabled) return json({ error: 'Orders are currently unavailable' }, 503);
+        if (!availability.enabled) return json({ error: 'Orders are currently unavailable', code: 'SHOP_NOT_OPEN', ...availability }, 503);
         const details = customer(body);
         if (!details) return json({ error: 'Please check your contact and Czech shipping details and accept the order terms.' }, 400);
         if (body.version !== settings.version) return json({ error: 'The price or payment settings changed. Review the updated total before ordering.', code: 'PRICE_CHANGED' }, 409);

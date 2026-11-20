@@ -1,5 +1,6 @@
 import { I18N } from './i18n.js';
 import { renderPricing, setShopPrice } from './product.js';
+import { shopOpeningDelay, shopOpeningMessage } from './shop-opening.js';
 
 // The storefront now sells directly; historical waitlist records stay private.
 Object.assign(I18N.cz, {
@@ -22,6 +23,7 @@ Object.assign(I18N.en, {
 });
 
 export function createShop({ getLanguage, getVariant }) {
+  let settings, refreshTimer;
   function render() {
     document.querySelectorAll('[data-order-link]').forEach(link => {
       link.setAttribute('href', `/order?variant=${encodeURIComponent(getVariant())}`);
@@ -33,15 +35,30 @@ export function createShop({ getLanguage, getVariant }) {
       ['footer-subscribe-btn-text', en ? 'Order camera →' : 'Objednat foťák →'],
       ['variant-payment-badge', en ? 'QR PAYMENT · DIRECTLY ON THE SITE' : 'QR PLATBA · PŘÍMO NA WEBU'],
     ]) { const element = document.getElementById(id); if (element) element.textContent = text; }
+    const microcopy = document.getElementById('hero-microcopy');
+    if (microcopy) microcopy.textContent = settings?.opens_at
+      ? shopOpeningMessage(settings.opens_at, getLanguage()) : I18N[en ? 'en' : 'cz'].heroMicrocopy;
+  }
+  async function refresh() {
+    clearTimeout(refreshTimer);
+    try {
+      const response = await fetch('/api/shop/config', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Shop configuration unavailable');
+      settings = await response.json(); setShopPrice(settings.price_cents); renderPricing('CZK'); render();
+      const delay = shopOpeningDelay(settings);
+      if (delay !== null) refreshTimer = setTimeout(refresh, delay);
+    } catch {
+      if (settings?.opens_at) refreshTimer = setTimeout(refresh, 5000);
+    }
   }
   function init() {
     render();
     document.querySelectorAll('#site-preferences select')[1]?.remove();
     const euro = document.getElementById('currency-eur'); if (euro) euro.hidden = true;
-    void fetch('/api/shop/config', { cache: 'no-store' }).then(async response => {
-      if (!response.ok) return;
-      const settings = await response.json(); setShopPrice(settings.price_cents); renderPricing('CZK');
-    }).catch(() => {});
+    void refresh();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && settings?.opens_at) void refresh();
+    });
   }
   return { init, render };
 }

@@ -22,6 +22,16 @@ export const VARIANTS = ['blush', 'white', 'brown', 'purple', 'black'];
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const RECEIPT_TOKEN = /^[a-f0-9]{64}$/;
 
+export function shopAvailability(enabled: number, opensAt?: string, now = Date.now()) {
+    const opening = opensAt ? Date.parse(opensAt) : null;
+    const valid = opening === null || Number.isFinite(opening);
+    return {
+        enabled: !!enabled && valid && (opening === null || now >= opening),
+        opens_at: enabled && opening !== null && valid && now < opening ? new Date(opening).toISOString() : null,
+        server_time: new Date(now).toISOString(),
+    };
+}
+
 export function json(value: unknown, status = 200): Response {
     return Response.json(value, { status, headers: {
         'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',

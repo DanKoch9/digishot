@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
 import { handleRequest } from '../src/server/request-handler.ts';
 import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
-import { validIban, validateSettings, paymentDetails } from '../src/server/lib/shop.ts';
+import { validIban, validateSettings, paymentDetails, shopAvailability } from '../src/server/lib/shop.ts';
+import { shopOpeningDelay, shopOpeningMessage } from '../public/shop-opening.js';
 import { QrCode } from '../public/lib/qrcodegen.js';
 import { receiptView } from '../public/order/receipt.js';
 
@@ -35,6 +36,45 @@ function setup(t) {
   }
   return { ...db, env, body, post, admin, verifications: () => verifications };
 }
+
+test('Prague launch blocks new orders until exactly 18:00 and preserves receipts and the manual pause', async t => {
+  const f = setup(t), body = f.body();
+  f.env.SHOP_OPENS_AT = '2026-11-20T18:00:00+01:00';
+  let now = Date.parse(f.env.SHOP_OPENS_AT) - 1;
+  t.mock.method(Date, 'now', () => now);
+  const config = () => handleRequest(new Request(`${local}/api/shop/config`), f.env).then(r => r.json());
+  const before = await config();
+  assert.equal(before.enabled, false);
+  assert.equal(before.opens_at, '2026-11-20T17:00:00.000Z');
+  assert.equal(before.server_time, '2026-11-20T16:59:59.999Z');
+  const blocked = await f.post(body);
+  assert.equal(blocked.status, 503); assert.equal((await blocked.json()).code, 'SHOP_NOT_OPEN');
+  assert.equal(f.verifications(), 0);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
+  now++;
+  assert.equal((await config()).enabled, true);
+  assert.equal((await config()).opens_at, null);
+  const accepted = await f.post(body); assert.equal(accepted.status, 201);
+  const { order } = await accepted.json();
+  f.sqlite.exec('UPDATE shop_settings SET enabled = 0');
+  assert.equal((await config()).enabled, false);
+  assert.equal((await f.post(f.body())).status, 503);
+  assert.deepEqual((await (await f.post(body)).json()).order, order);
+});
+
+test('invalid launch settings fail closed and browser timing uses the server clock and Prague timezone', t => {
+  const now = Date.parse('2026-11-20T16:59:59.000Z');
+  assert.equal(shopAvailability(1, undefined, now).enabled, true);
+  assert.equal(shopAvailability(1, 'invalid', now).enabled, false);
+  assert.equal(shopAvailability(0, undefined, now).enabled, false);
+  const config = shopAvailability(1, '2026-11-20T17:00:00Z', now);
+  t.mock.method(Date, 'now', () => Date.parse('2040-01-01T00:00:00Z'));
+  assert.equal(shopOpeningDelay(config), 1250);
+  assert.equal(shopOpeningDelay({ ...config, enabled: true }), null);
+  assert.equal(shopOpeningDelay({ ...config, opens_at: null }), null);
+  assert.equal(shopOpeningDelay({ ...config, server_time: 'invalid' }), null);
+  for (const lang of ['cz', 'en']) assert.match(shopOpeningMessage(config.opens_at, lang), /18:00/);
+});
 
 test('checkout commits a single camera, immutable bank details and one notification; retries use the same order', async t => {
   const f = setup(t), body = f.body({ price_cents: 1, shipping_cents: -1 });

@@ -46,6 +46,8 @@ TURNSTILE_SITEKEY = "0x4AAAAAAFW_3XQvVBM5dyW1"
 # Send confirmations for production signups and pending outbox jobs.
 CONFIRMATION_SENDING_ENABLED = "true"
 ORDER_SENDING_ENABLED = "true"
+# 20 November 2026, 18:00 Europe/Prague (CET). Preview and local stay independent.
+SHOP_OPENS_AT = "2026-11-20T18:00:00+01:00"
 
 [[send_email]]
 name = "EMAIL"

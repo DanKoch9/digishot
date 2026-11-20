@@ -32,6 +32,14 @@ The unique seven-digit order ID is appended to the prefix. The server freezes
 prices and payment settings on each order, and refuses a submission if settings
 changed since the customer reviewed the total.
 
+Production also enforces `SHOP_OPENS_AT` before accepting new orders. The launch
+is **20 November 2026 at 18:00 Europe/Prague** (`17:00 UTC`). `Accept orders` must
+still be enabled; turning it off always closes checkout. Public configuration
+includes the opening time and server time, so pages opened before launch show
+the Prague opening time and refresh automatically when buying becomes available.
+Preview and local have no opening gate unless explicitly configured. Existing
+receipts and retries remain accessible while new orders are closed.
+
 Check your bank before marking an order paid. Statuses are awaiting payment,
 paid, shipped and cancelled. Paid orders can be shipped or cancelled; shipped
 and cancelled orders are terminal. Scanning or downloading a QR never marks paid.
