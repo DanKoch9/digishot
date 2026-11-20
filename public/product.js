@@ -66,13 +66,6 @@ export function renderVariant(variantId, lang) {
   const cameraImg = document.getElementById('camera-render-img');
   setResponsiveImage(cameraImg, v.image);
   if (cameraImg) cameraImg.alt = v.name;
-  const heroImg = document.getElementById('hero-camera-img');
-  if (heroImg) {
-    setResponsiveImage(heroImg, v.image);
-    heroImg.alt = v.name;
-    heroImg.sizes = '(max-width: 760px) 76vw, (min-width: 1382px) 760px, 55vw';
-    heroImg.closest('picture')?.querySelectorAll('source').forEach(source => { source.sizes = heroImg.sizes; });
-  }
   const ambientGlow = document.getElementById('camera-ambient-glow');
   if (ambientGlow) {
     ambientGlow.className = `absolute w-[300px] h-[300px] sm:w-[420px] sm:h-[420px] rounded-full filter blur-3xl -z-10 pointer-events-none transition-colors duration-700 animate-pulse-glow ${v.glowClass}`;

@@ -170,14 +170,12 @@ function init() {
     mobileMenuToggle.addEventListener('click', function() {
       sound.playClick();
       mobileMenu.classList.toggle('hidden');
-      mobileMenuToggle.setAttribute('aria-expanded', String(!mobileMenu.classList.contains('hidden')));
       if (hamburgerIcon) hamburgerIcon.classList.toggle('hidden');
       if (closeMenuIcon) closeMenuIcon.classList.toggle('hidden');
     });
     document.querySelectorAll('.mobile-nav-link').forEach(link => {
       link.addEventListener('click', function() {
         mobileMenu.classList.add('hidden');
-        mobileMenuToggle.setAttribute('aria-expanded', 'false');
         if (hamburgerIcon) hamburgerIcon.classList.remove('hidden');
         if (closeMenuIcon) closeMenuIcon.classList.add('hidden');
       });
@@ -267,18 +265,9 @@ function init() {
   const mobileBar = document.getElementById('mobile-bottom-bar');
   const hero = document.getElementById('hero-purchase');
   if (mobileBar && hero && typeof IntersectionObserver !== 'undefined') {
-    const header = document.querySelector('.front-header');
-    let purchaseObserver;
-    const observePurchase = () => {
-      purchaseObserver?.disconnect();
-      const headerHeight = Math.ceil(header?.getBoundingClientRect().height || 0);
-      purchaseObserver = new IntersectionObserver(([entry]) => {
-        mobileBar.dataset.visible = String(!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0));
-      }, { rootMargin: `-${headerHeight}px 0px 0px 0px` });
-      purchaseObserver.observe(hero);
-    };
-    observePurchase();
-    if (header && typeof ResizeObserver !== 'undefined') new ResizeObserver(observePurchase).observe(header);
+    new IntersectionObserver(([entry]) => {
+      mobileBar.dataset.visible = String(!entry.isIntersecting && entry.boundingClientRect.bottom < 0);
+    }).observe(hero);
   }
 
   shop.init();
