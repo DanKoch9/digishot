@@ -111,16 +111,18 @@ async function run(task) {
 }
 
 function loadOrdersView() {
-    if (activeView !== 'orders' || !connected || orders.loaded) return;
+    if (!['orders', 'cancelled-orders'].includes(activeView) || !connected || orders.loaded) return;
     if (busy) ordersRequested = true;
     else run(orders.refresh);
 }
 
 function showView(view, focus = true, navigate = true) {
-    activeView = ['campaigns', 'compose', 'orders'].includes(view) ? view : 'campaigns';
-    for (const name of ['campaigns', 'compose', 'orders']) byId(`${name}-view`).hidden = name !== activeView;
-    byId('view-label').textContent = { campaigns: 'Newsletter / Campaigns', compose: 'Newsletter / Compose new', orders: 'Orders' }[activeView];
-    if (activeView !== 'orders') byId('newsletter-menu').open = true;
+    activeView = ['campaigns', 'compose', 'orders', 'cancelled-orders'].includes(view) ? view : 'campaigns';
+    const workspaceView = activeView === 'cancelled-orders' ? 'orders' : activeView;
+    for (const name of ['campaigns', 'compose', 'orders']) byId(`${name}-view`).hidden = name !== workspaceView;
+    byId('view-label').textContent = { campaigns: 'Newsletter / Campaigns', compose: 'Newsletter / Compose new', orders: 'Orders', 'cancelled-orders': 'Orders / Cancelled' }[activeView];
+    if (workspaceView === 'orders') orders.setView(activeView === 'cancelled-orders');
+    else byId('newsletter-menu').open = true;
     document.querySelectorAll('.studio-nav [data-view]').forEach(button => {
         if (button.dataset.view === activeView) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
@@ -129,7 +131,7 @@ function showView(view, focus = true, navigate = true) {
     status('');
     loadOrdersView();
     if (focus) {
-        const target = activeView === 'compose' ? byId('subject') : byId(`${activeView}-title`);
+        const target = activeView === 'compose' ? byId('subject') : byId(`${workspaceView}-title`);
         if (activeView !== 'compose') target.tabIndex = -1;
         target.focus({ preventScroll: true });
         byId('workspace').scrollIntoView({ behavior: 'instant', block: 'start' });
@@ -324,7 +326,7 @@ async function connect() {
         if (current === generation) key = previousKey;
         throw error;
     }
-    if (activeView === 'orders') await orders.refresh();
+    if (['orders', 'cancelled-orders'].includes(activeView)) await orders.refresh();
 }
 
 byId('connect-form').addEventListener('submit', event => { event.preventDefault(); run(connect); });

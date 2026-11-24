@@ -268,6 +268,27 @@ test('order status changes are admin-only and require the current state', async 
   assert.equal(list.orders[0].name, 'Jan Novák');
 });
 
+test('admin order lists separate cancelled orders before pagination and retain environment isolation', async t => {
+  const f = setup(t);
+  for (let i = 0; i < 55; i++) assert.equal((await f.post(f.body())).status, 201);
+  f.sqlite.exec("UPDATE shop_orders SET status = 'cancelled' WHERE id <= 52");
+  f.sqlite.exec("UPDATE shop_orders SET status = 'shipped' WHERE id = 53");
+  f.sqlite.exec("UPDATE shop_orders SET status = 'paid' WHERE id = 54");
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview' WHERE id = 55");
+  const main = await (await f.admin('orders')).json();
+  assert.deepEqual(main.orders.map(order => order.id), [54, 53]);
+  assert.equal(main.next_before, null);
+  const cancelled = await (await f.admin('orders?status=cancelled')).json();
+  assert.equal(cancelled.orders.length, 50);
+  assert.ok(cancelled.orders.every(order => order.status === 'cancelled'));
+  assert.equal(cancelled.next_before, 3);
+  const older = await (await f.admin(`orders?status=cancelled&before=${cancelled.next_before}`)).json();
+  assert.deepEqual(older.orders.map(order => order.id), [2, 1]);
+  assert.equal(older.next_before, null);
+  const preview = await (await f.previewAdmin('orders?status=cancelled')).json();
+  assert.deepEqual(preview.orders, []);
+});
+
 test('owner email goes to Jan with support CC; concurrent processors send each owner/customer email once', async t => {
   const f = setup(t); await f.post(f.body({ note: '<script>hello</script>' }));
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");

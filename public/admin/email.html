@@ -27,6 +27,9 @@
             </div>
         </details>
         <button type="button" data-view="orders" aria-controls="orders-view"><span aria-hidden="true">▢</span> Orders</button>
+        <div class="studio-subnav">
+            <button type="button" data-view="cancelled-orders" aria-controls="orders-view">Cancelled</button>
+        </div>
     </nav>
     <div class="studio-sidebar-bottom">
         <div class="studio-environment"><span class="studio-dot" aria-hidden="true"></span><span id="environment">Checking environment…</span></div>
@@ -106,7 +109,7 @@
                     <button id="save-settings" class="studio-button studio-primary" type="submit" disabled>Save settings</button>
                 </form>
             </section>
-            <div class="studio-list-heading studio-orders-heading"><h2>Recent orders <span id="order-count" class="studio-muted"></span></h2><div class="studio-order-actions"><button id="process-emails" class="studio-button studio-secondary" type="button" disabled>Process pending emails</button><button id="orders-refresh" class="studio-button studio-secondary" type="button" disabled><span class="studio-refresh-icon" aria-hidden="true">↻</span> Refresh</button></div></div>
+            <div class="studio-list-heading studio-orders-heading"><h2><span id="orders-list-title">Recent orders</span> <span id="order-count" class="studio-muted"></span></h2><div class="studio-order-actions"><button id="process-emails" class="studio-button studio-secondary" type="button" disabled>Process pending emails</button><button id="orders-refresh" class="studio-button studio-secondary" type="button" disabled><span class="studio-refresh-icon" aria-hidden="true">↻</span> Refresh</button></div></div>
             <p id="sending-status" class="studio-list-note" hidden></p>
             <div id="orders" class="studio-campaigns" aria-busy="false"><div class="studio-empty"><span class="studio-empty-icon" aria-hidden="true">▢</span><h3>Your orders, at a glance</h3><p>Connect with your admin key to manage orders and payment settings.</p><button id="orders-focus-key" class="studio-button studio-secondary" type="button">Connect to your workspace</button></div></div>
             <button id="older" class="studio-button studio-secondary studio-load-older" type="button" hidden disabled>Load older orders</button>

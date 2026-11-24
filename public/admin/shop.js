@@ -5,6 +5,7 @@ export function createOrders({ api, run, status, focusKey }) {
     const labels = { awaiting_payment: 'Awaiting payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled' };
     const emailStatus = value => value === 'sent' ? 'accepted by email provider' : value;
     let settings, nextBefore, count = 0, loaded = false;
+    let cancelled = false, viewRevision = 0;
 
     function element(tag, className, text) {
         const node = document.createElement(tag);
@@ -96,8 +97,8 @@ export function createOrders({ api, run, status, focusKey }) {
         const empty = element('div', 'studio-empty');
         const icon = element('span', 'studio-empty-icon', '▢');
         icon.setAttribute('aria-hidden', 'true');
-        empty.append(icon, element('h3', '', offline ? 'Your orders, at a glance' : 'No orders yet'),
-            element('p', '', offline ? 'Connect with your admin key to manage orders and payment settings.' : 'New orders will appear here with their payment and delivery status.'));
+        empty.append(icon, element('h3', '', offline ? 'Your orders, at a glance' : cancelled ? 'No cancelled orders' : 'No orders yet'),
+            element('p', '', offline ? 'Connect with your admin key to manage orders and payment settings.' : cancelled ? 'Orders you cancel will appear here.' : 'New orders will appear here with their payment and delivery status.'));
         if (offline) {
             const button = element('button', 'studio-button studio-secondary', 'Connect to your workspace');
             button.type = 'button';
@@ -108,7 +109,12 @@ export function createOrders({ api, run, status, focusKey }) {
     }
 
     async function loadOrders(older = false) {
-        const data = await api(`orders${older && nextBefore ? `?before=${nextBefore}` : ''}`);
+        const revision = viewRevision;
+        const params = new URLSearchParams();
+        if (cancelled) params.set('status', 'cancelled');
+        if (older && nextBefore) params.set('before', nextBefore);
+        const data = await api(`orders${params.size ? `?${params}` : ''}`);
+        if (revision !== viewRevision) return false;
         const articles = data.orders.map(renderOrder);
         if (older) byId('orders').append(...articles);
         else byId('orders').replaceChildren(...(articles.length ? articles : [emptyState()]));
@@ -116,10 +122,13 @@ export function createOrders({ api, run, status, focusKey }) {
         byId('order-count').textContent = `(${count})`;
         nextBefore = data.next_before;
         byId('older').hidden = !nextBefore;
+        return true;
     }
 
     async function refresh() {
+        const revision = viewRevision;
         const data = await api('settings');
+        if (revision !== viewRevision) return;
         // Preserve unsaved payment settings when refreshing the order list.
         if (!settings) populate(data.settings);
         byId('sending-status').hidden = false;
@@ -127,8 +136,21 @@ export function createOrders({ api, run, status, focusKey }) {
             ? 'Owner and customer emails are sent when an order is placed or updated. In dev, use “Process pending emails” for retries. Provider acceptance does not confirm inbox delivery.'
             : 'Email delivery is disabled or unavailable in this environment. Emails remain queued.';
         byId('process-emails').hidden = !data.sending_available;
-        await loadOrders();
-        loaded = true;
+        loaded = await loadOrders();
+    }
+
+    function setView(value) {
+        byId('orders-title').textContent = value ? 'Cancelled orders' : 'Orders';
+        byId('orders-list-title').textContent = value ? 'Cancelled orders' : 'Recent orders';
+        if (cancelled === value) return;
+        cancelled = value;
+        viewRevision++;
+        loaded = false;
+        nextBefore = undefined;
+        count = 0;
+        byId('order-count').textContent = '';
+        byId('older').hidden = true;
+        byId('orders').replaceChildren(emptyState(!settings));
     }
 
     function updateControls({ connected, busy }) {
@@ -141,6 +163,7 @@ export function createOrders({ api, run, status, focusKey }) {
     }
 
     function reset() {
+        viewRevision++;
         settings = undefined;
         nextBefore = undefined;
         count = 0;
@@ -190,5 +213,5 @@ export function createOrders({ api, run, status, focusKey }) {
         await loadOrders();
     }));
 
-    return { refresh, updateControls, reset, get loaded() { return loaded; } };
+    return { refresh, updateControls, reset, setView, get loaded() { return loaded; } };
 }

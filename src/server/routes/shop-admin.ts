@@ -39,13 +39,15 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
         if (path === '/api/admin/shop/orders' && request.method === 'GET') {
             const url = new URL(request.url);
             const before = Number(url.searchParams.get('before'));
+            const cancelled = url.searchParams.get('status') === 'cancelled';
             // Keep receipt credentials, request IDs and unrelated future columns out of the dashboard response.
             const orders = await env.DB.prepare(`SELECT o.id, o.variant, o.status, o.name, o.email, o.phone,
                 o.street, o.city, o.postal_code, o.note, o.price_cents, o.shipping_cents,
                 o.variable_symbol, o.due_date, o.created_at,
                 n.status AS notification_status, n.error_code AS notification_error
                 FROM shop_orders o JOIN shop_order_notifications n ON n.order_id = o.id
-                WHERE o.environment = ? AND o.id < ? ORDER BY o.id DESC LIMIT 50`)
+                WHERE o.environment = ? AND o.id < ? AND o.status ${cancelled ? '=' : '!='} 'cancelled'
+                ORDER BY o.id DESC LIMIT 50`)
                 .bind(env.ENVIRONMENT, before > 0 && Number.isSafeInteger(before) ? before : 10000000).all<AdminOrder>();
             const notifications = orders.results.length ? await env.DB.prepare(`SELECT order_id, step, status, error_code
                 FROM shop_customer_notifications WHERE order_id IN (${orders.results.map(() => '?').join(',')}) ORDER BY id`)

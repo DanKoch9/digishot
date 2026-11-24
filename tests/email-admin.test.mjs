@@ -52,7 +52,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
     for (const match of readFileSync(new URL('../public/admin/email.html', import.meta.url), 'utf8').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
         document.getElementById(match[1]).hidden = /\shidden[\s>]/.test(match[0]);
     }
-    for (const view of ['campaigns', 'compose', 'orders']) {
+    for (const view of ['campaigns', 'compose', 'orders', 'cancelled-orders']) {
         const node = new Element(`nav-${view}`); node.dataset.view = view; views.push(node); nodes.set(node.id, node);
     }
     const fields = ['enabled', 'price_cents', 'shipping_cents', 'iban', 'recipient', 'message_template', 'due_days', 'vs_prefix', 'constant_symbol', 'specific_symbol']
@@ -77,7 +77,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
         FormData: class { constructor(form) { this.fields = form.elements; } *[Symbol.iterator]() {
             for (const field of this.fields) if (!field.disabled && field.name !== 'enabled') yield [field.name, field.value];
         } },
-        confirm: () => true, AbortController, setTimeout, clearTimeout, Intl, crypto,
+        confirm: () => true, AbortController, setTimeout, clearTimeout, Intl, crypto, URLSearchParams,
     });
     const model = new vm.SourceTextModule(readFileSync(new URL('../public/admin/email-model.js', import.meta.url), 'utf8'), { context });
     const shop = new vm.SourceTextModule(readFileSync(new URL('../public/admin/shop.js', import.meta.url), 'utf8'), { context });
@@ -250,4 +250,71 @@ test('wiping while orders load prevents late responses from restoring customer d
     assert.equal(app.nodes.get('connection-state').textContent, 'Offline');
     assert.doesNotMatch(textOf(app.nodes.get('orders')), /DS-0000001|customer@example/);
     assert.equal(app.nodes.get('save-settings').disabled, true);
+});
+
+test('cancelling removes an order from the main view and the sidebar opens cancelled orders', async () => {
+    let current = { ...order };
+    const app = await browser({ hash: '#orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: (path, options) => {
+        if (path.endsWith('/status')) {
+            current = { ...current, status: JSON.parse(options.body).status };
+            return json({ success: true });
+        }
+        if (path.includes('/orders')) {
+            const cancelled = path.includes('status=cancelled');
+            return json({ orders: (current.status === 'cancelled') === cancelled ? [current] : [], next_before: null });
+        }
+        return shopReply(path, options);
+    } });
+    const buttons = node => [node, ...node.children.flatMap(buttons)];
+    buttons(app.nodes.get('orders')).find(node => node.textContent === 'Mark cancelled').emit('click');
+    await flush();
+    assert.doesNotMatch(textOf(app.nodes.get('orders')), /DS-0000001/);
+    assert.equal(app.nodes.get('order-count').textContent, '(0)');
+    app.nodes.get('nav-cancelled-orders').emit('click');
+    await flush();
+    assert.equal(app.location.hash, '#cancelled-orders');
+    assert.equal(app.nodes.get('orders-view').hidden, false);
+    assert.equal(app.nodes.get('view-label').textContent, 'Orders / Cancelled');
+    assert.equal(app.nodes.get('orders-title').textContent, 'Cancelled orders');
+    assert.equal(app.nodes.get('nav-cancelled-orders')['aria-current'], 'page');
+    assert.equal(app.nodes.get('nav-orders')['aria-current'], undefined);
+    assert.match(textOf(app.nodes.get('orders')), /DS-0000001/);
+    app.location.hash = '#orders'; app.events.popstate();
+    await flush();
+    assert.equal(app.nodes.get('orders-title').textContent, 'Orders');
+    assert.doesNotMatch(textOf(app.nodes.get('orders')), /DS-0000001/);
+});
+
+test('cancelled orders deep links, pagination and refresh keep the selected filter', async () => {
+    const app = await browser({ hash: '#cancelled-orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: (path, options) =>
+        path.includes('/orders') ? json({ orders: [{ ...order, status: 'cancelled' }], next_before: path.includes('before=') ? null : 1 }) : shopReply(path, options) });
+    assert.equal(app.nodes.get('orders-view').hidden, false);
+    assert.equal(app.nodes.get('older').hidden, false);
+    app.nodes.get('older').emit('click');
+    await flush();
+    assert.ok(app.calls.some(([path]) => path.endsWith('/orders?status=cancelled&before=1')));
+    assert.equal(app.nodes.get('older').hidden, true);
+    app.nodes.get('orders-refresh').emit('click');
+    await flush();
+    assert.equal(app.calls.at(-1)[0], '/api/admin/shop/orders?status=cancelled');
+    app.nodes.get('nav-orders').emit('click');
+    await flush();
+    assert.equal(app.calls.at(-1)[0], '/api/admin/shop/orders');
+});
+
+test('switching order views during a request discards the previous view response', async () => {
+    let resolveActive, resolveCancelled;
+    const app = await browser({ hash: '#orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: (path, options) =>
+        path.endsWith('/orders') ? new Promise(resolve => { resolveActive = resolve; })
+            : path.includes('status=cancelled') ? new Promise(resolve => { resolveCancelled = resolve; }) : shopReply(path, options) });
+    app.nodes.get('nav-cancelled-orders').emit('click');
+    resolveActive(json({ orders: [order], next_before: 1 }));
+    await flush();
+    assert.doesNotMatch(textOf(app.nodes.get('orders')), /DS-0000001/);
+    assert.equal(app.nodes.get('older').hidden, true);
+    assert.ok(resolveCancelled);
+    resolveCancelled(json({ orders: [], next_before: null }));
+    await flush();
+    assert.match(textOf(app.nodes.get('orders')), /No cancelled orders/);
+    assert.equal(app.nodes.get('order-count').textContent, '(0)');
 });
