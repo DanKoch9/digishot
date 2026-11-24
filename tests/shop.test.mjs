@@ -8,6 +8,7 @@ import { validIban, validateSettings, paymentDetails, shopAvailability } from '.
 import { formatShopCountdown, shopOpeningDelay, shopOpeningMessage } from '../public/shop-opening.js';
 import { QrCode } from '../public/lib/qrcodegen.js';
 import { receiptView } from '../public/order/receipt.js';
+import { verifyPaymentDraft } from '../src/server/lib/order-draft.ts';
 
 const iban = 'CZ5855000000001265098001';
 const token = 'a'.repeat(64);
@@ -439,4 +440,93 @@ test('all purchase entry points lead to /order without an email-first waitlist o
   const checkout = readFileSync(new URL('../public/order/index.html', import.meta.url), 'utf8');
   for (const name of ['name', 'email', 'phone', 'street', 'city', 'postal_code', 'country', 'accept_terms']) assert.ok(checkout.includes(`name="${name}"`));
   assert.doesNotMatch(checkout, /add.to.cart|Shopify|Stripe/i);
+});
+
+function preparePayment(f, body) {
+  return handleRequest(new Request(`${local}/api/orders/preview`, { method: 'POST',
+    headers: { Origin: local, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), f.env);
+}
+
+test('payment preview writes no order or notifications; I paid commits the displayed payment and awaits admin verification', async t => {
+  const f = setup(t), body = f.body();
+  f.sqlite.prepare("UPDATE shop_settings SET message_template = 'Díky {order} / {vs}'").run();
+  const response = await preparePayment(f, body);
+  assert.equal(response.status, 200);
+  const preview = await response.json();
+  assert.equal(preview.order.status, 'awaiting_payment');
+  assert.match(preview.order.variable_symbol, /^26\d{8}$/);
+  assert.match(preview.order.spayd, /AM:1569\.00/);
+  assert.doesNotMatch(JSON.stringify(preview), /Jan Novák|jan@example|777 123|Dlouhá/);
+  for (const table of ['shop_orders', 'shop_order_notifications', 'shop_customer_notifications']) {
+    assert.equal(f.sqlite.prepare(`SELECT COUNT(*) n FROM ${table}`).get().n, 0);
+  }
+  assert.equal(f.verifications(), 1);
+  const payload = { ...body, payment_draft: preview.payment_draft, payment_confirmed: true,
+    status: 'paid', price_cents: 1, 'cf-turnstile-response': 'expired-token' };
+  // A verified draft retains its original terms even when the shop is paused or repriced.
+  f.sqlite.exec('UPDATE shop_settings SET price_cents = 200000, shipping_cents = 20000, enabled = 0, version = version + 1');
+  const saved = await f.post(payload);
+  assert.equal(saved.status, 201);
+  const { order } = await saved.json();
+  assert.equal(order.status, 'awaiting_payment');
+  for (const key of ['spayd', 'message', 'variable_symbol', 'iban', 'due_date', 'total_cents', 'variant']) {
+    assert.equal(order[key], preview.order[key], key);
+  }
+  assert.equal(f.verifications(), 1, 'the signed preview replaces the spent single-use Turnstile token');
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_order_notifications').get().n, 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_customer_notifications').get().n, 1);
+  const retry = await f.post(payload);
+  assert.equal(retry.status, 200);
+  assert.deepEqual((await retry.json()).order, order);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
+  const confirmed = await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'paid');
+});
+
+test('payment drafts reject missing confirmation, tampering, changed customers and use in another environment', async t => {
+  const f = setup(t), body = f.body();
+  const preview = await (await preparePayment(f, body)).json();
+  const payload = { ...body, payment_draft: preview.payment_draft, payment_confirmed: true };
+  assert.equal((await f.post({ ...payload, payment_confirmed: false })).status, 400);
+  assert.equal((await f.post({ ...payload, email: 'someone@example.com' })).status, 409);
+  assert.equal((await f.post({ ...payload, variant: 'white' })).status, 409);
+  assert.equal((await f.post({ ...payload, receipt_token: 'b'.repeat(64) })).status, 409);
+  assert.equal((await f.post({ ...payload, request_id: crypto.randomUUID() })).status, 409);
+  const [encoded, signature] = preview.payment_draft.split('.');
+  const modified = JSON.parse(Buffer.from(encoded, 'base64').toString());
+  modified.payment.price_cents = 1;
+  assert.equal((await f.post({ ...payload,
+    payment_draft: `${Buffer.from(JSON.stringify(modified)).toString('base64')}.${signature}` })).status, 409);
+  assert.equal(await verifyPaymentDraft(preview.payment_draft, { ...f.env, ENVIRONMENT: 'preview' },
+    body.request_id, modified.receipt_hash, modified.customer_hash), null);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
+  t.mock.method(Date, 'now', () => Date.parse(`${preview.order.due_date}T00:00:00Z`) + 86400000);
+  assert.equal((await f.post(payload)).status, 409);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
+});
+
+test('payment preview requires valid details, consent, current prices, same origin and Turnstile', async t => {
+  const f = setup(t);
+  assert.equal((await preparePayment(f, f.body({ accept_terms: false }))).status, 400);
+  assert.equal((await preparePayment(f, f.body({ version: 2 }))).status, 409);
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ success: false }));
+  assert.notEqual((await preparePayment(f, f.body())).status, 200);
+  const foreign = await handleRequest(new Request(`${local}/api/orders/preview`, { method: 'POST',
+    headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: JSON.stringify(f.body()) }), f.env);
+  assert.equal(foreign.status, 403);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
+});
+
+test('I paid rolls back all order and notification records if the payment reference conflicts', async t => {
+  const f = setup(t), body = f.body();
+  const preview = await (await preparePayment(f, body)).json();
+  await f.post(f.body());
+  f.sqlite.prepare('UPDATE shop_orders SET variable_symbol = ?').run(preview.order.variable_symbol);
+  const response = await f.post({ ...body, payment_draft: preview.payment_draft, payment_confirmed: true });
+  assert.equal(response.status, 503);
+  for (const table of ['shop_orders', 'shop_order_notifications', 'shop_customer_notifications']) {
+    assert.equal(f.sqlite.prepare(`SELECT COUNT(*) n FROM ${table}`).get().n, 1);
+  }
 });

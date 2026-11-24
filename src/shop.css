@@ -63,6 +63,12 @@
 .shop-payment-details dd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 500 .85rem var(--font-mono); overflow-wrap: anywhere; }
 .shop-payment-details button { color: var(--shop-muted); font: 500 .65rem var(--font-sans); cursor: pointer; text-decoration: underline; flex-shrink: 0; }
 .payment-qr-panel { padding: 36px; text-align: center; border: 1px solid var(--shop-line); border-radius: 24px; background: var(--shop-panel); }
+.bank-payment { border-bottom: 1px solid var(--shop-line); padding-bottom: 20px; margin-bottom: 24px; }
+.bank-payment .shop-fineprint { font-size: .875rem; }
+.bank-payment .shop-primary { margin-top: 0; }
+#bank-payment-status:empty { display: none; }
+#confirm-payment.is-confirmed:disabled { opacity: 1; background: rgb(162 185 151 / .15); color: inherit; border: 1px solid #a2b997; }
+#payment-confirmation:empty { display: none; }
 .payment-qr { background: white; padding: 12px; border-radius: 12px; margin: 24px auto; max-width: 320px; }
 .payment-qr svg { display: block; width: 100%; height: auto; }
 .payment-total { display: block; font-size: 2rem; font-weight: 800; letter-spacing: -.04em; }

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { saveReceiptCredentials, restoreReceiptCredentials, forgetReceiptCredentials } from '../public/order/receipt-storage.js';
+import { receiptView } from '../public/order/receipt.js';
+import { COPY } from '../public/order/copy.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const orderSource = read('../public/order/order.js').replace(/^import .+;\n/gm, '')
@@ -70,40 +72,59 @@ class Element {
   focus() {}
 }
 
-async function checkout({ succeed = true, existing } = {}) {
+const androidChrome = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+const iphoneSafari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
+async function checkout({ succeed = true, existing, paymentOrder, navigator = {}, autoVerify = true, missing = [], credentialError = false, confirmFailures = 0, holdConfirmation = false } = {}) {
+  navigator.userAgent ??= androidChrome;
   const elements = new Map();
   const element = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
   const form = element('order-form');
   form.values = { ...contact };
   form.reset = () => { form.values = {}; };
+  form.checkValidity = () => true;
+  form.requestSubmit = () => { form.submission = form.events.submit({ preventDefault() {}, currentTarget: form }); };
   const requests = [], events = {};
+  let releaseConfirmation;
+  const timers = new Map(); let timerId = 0, verificationOptions;
   const browser = { sessionStorage: storage(existing ? [[storageKey, JSON.stringify(existing)]] : []), localStorage: storage() };
   const document = {
-    getElementById: element,
+    getElementById: id => missing.includes(id) ? null : element(id),
     documentElement: { classList: { remove() {} } },
     querySelectorAll: () => [], createElement: () => new Element(),
     addEventListener() {}, head: { append() {} },
   };
-  const window = { addEventListener: (type, listener) => { events[type] = listener; }, scrollTo() {}, turnstile: { render(selector, options) { options.callback('verification-token'); return 1; }, reset() {} } };
+  const window = { addEventListener: (type, listener) => { events[type] = listener; }, scrollTo() {}, turnstile: {
+    render(selector, options) { verificationOptions = options; if (autoVerify) options.callback('verification-token'); return 1; },
+    reset() { if (autoVerify) verificationOptions.callback('verification-token'); },
+  } };
   const context = vm.createContext({
-    document, window, location: { search: '?variant=blush' }, URLSearchParams, Intl, crypto: webcrypto,
-    VARIANTS: { blush: { id: 'blush', name: 'Blush', image: 'pink', colorDot: '#fff' } }, COPY: { cz: {} },
+    document, window, navigator, File, atob, location: { search: '?variant=blush' }, URLSearchParams, Intl,
+    crypto: credentialError ? { randomUUID() { throw new Error('Credentials unavailable'); } } : webcrypto,
+    VARIANTS: { blush: { id: 'blush', name: 'Blush', image: 'pink', colorDot: '#fff' } }, COPY,
     getPreference: () => null, setPreference() {}, initPreferences() {},
     createShopCountdown: () => ({ render() {}, update() {} }), shopOpeningDelay: () => null, shopOpeningMessage: () => '',
-    receiptView: () => ({ payable: false, details: [], status: 'paid', title: 'Paid' }),
+    receiptView: paymentOrder ? receiptView : () => ({ payable: false, details: [], status: 'paid', title: 'Paid' }),
+    paymentQr: () => ({ svg: '<svg></svg>', png: 'data:image/png;base64,cGF5bWVudCBRUiBieXRlcw==' }),
     saveReceiptCredentials: value => saveReceiptCredentials(value, browser),
     restoreReceiptCredentials: () => restoreReceiptCredentials(browser), forgetReceiptCredentials: () => forgetReceiptCredentials(browser),
     FormData: class { constructor(form) { return Object.entries(form.values); } },
-    clearTimeout, setTimeout,
+    clearTimeout: id => timers.delete(id), setTimeout: callback => { const id = ++timerId; timers.set(id, callback); return id; },
     fetch: async (url, options) => {
       requests.push({ url, options });
       if (url === '/api/shop/config') return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100 }) };
-      return { ok: succeed, status: succeed ? 201 : 503, json: async () => succeed ? { order: { number: '123', total_cents: 200 } } : { error: 'Please try again' } };
+      if (url === '/api/orders' && holdConfirmation) await new Promise(resolve => { releaseConfirmation = resolve; });
+      const ok = succeed && !(url === '/api/orders' && confirmFailures-- > 0);
+      return { ok, status: ok ? 201 : 503, json: async () => ok ? { order: paymentOrder || { number: '123', total_cents: 200 },
+        ...(url === '/api/orders/preview' ? { payment_draft: 'signed-payment-draft' } : {}) } : { error: 'Please try again' } };
     },
   });
   vm.runInContext(orderSource, context);
   await context.checkoutInitialized;
-  return { form, requests, browser, events, submit: () => form.events.submit({ preventDefault() {}, currentTarget: form }) };
+  return { form, requests, browser, events, element, showPayment: context.showPayment,
+    confirm: () => element('confirm-payment').events.click(), releaseConfirmation: () => releaseConfirmation(),
+    verification: () => verificationOptions, expireTimer: () => { for (const callback of [...timers.values()]) callback(); },
+    submit: () => form.events.submit({ preventDefault() {}, currentTarget: form }) };
 }
 
 test('checkout sends PII only in a same-origin POST body, rejects redirects and clears confirmed contact fields', async () => {
@@ -111,7 +132,7 @@ test('checkout sends PII only in a same-origin POST body, rejects redirects and 
   await app.submit();
   assert.equal(app.requests.length, 2);
   const request = app.requests[1];
-  assert.equal(request.url, '/api/orders');
+  assert.equal(request.url, '/api/orders/preview');
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.redirect, 'error');
   assert.equal(request.options.referrerPolicy, 'no-referrer');
@@ -140,5 +161,242 @@ test('refresh restores only payment state using an authorization header without 
   assert.equal(request.options.referrerPolicy, 'no-referrer');
   assert.equal(request.options.cache, 'no-store');
   assert.doesNotMatch(request.url, /receipt|token|Private|private@/);
+  assert.deepEqual(app.form.values, {});
+});
+
+test('clicking Order during verification submits once automatically when verification finishes', async () => {
+  const app = await checkout({ autoVerify: false });
+  assert.equal(app.element('order-submit').disabled, false);
+  await app.submit(); await app.submit();
+  assert.equal(app.requests.length, 1, 'no order is sent without a verification token');
+  assert.equal(app.element('order-error').textContent, COPY.cz.verifyPending);
+  app.verification().callback('fresh-token'); await app.form.submission;
+  assert.equal(app.requests.length, 2);
+  assert.equal(JSON.parse(app.requests[1].options.body)['cf-turnstile-response'], 'fresh-token');
+});
+
+test('invalid mobile form fields produce a visible explanation rather than a silent blocked click', async () => {
+  const app = await checkout();
+  app.form.checkValidity = () => false;
+  app.form.querySelector = () => ({ validationMessage: 'Please fill out this field.',
+    closest: () => ({ querySelector: () => ({ textContent: 'Celé jméno' }) }) });
+  await app.submit();
+  assert.equal(app.requests.length, 1);
+  assert.equal(app.element('order-error').hidden, false);
+  assert.match(app.element('order-error').textContent, /Celé jméno.*Please fill out this field/);
+  app.form.checkValidity = () => true;
+  await app.submit(); assert.equal(app.requests.length, 2);
+});
+
+test('unchecked order confirmation is identified separately from completed Cloudflare verification', async () => {
+  const app = await checkout();
+  let focused = false;
+  app.form.checkValidity = () => false;
+  app.form.querySelector = () => ({ name: 'accept_terms', validationMessage: 'Please check this box.',
+    focus: () => { focused = true; } });
+  await app.submit();
+  assert.equal(app.requests.length, 1, 'an unchecked confirmation must not place an order');
+  assert.equal(app.element('order-error').hidden, false);
+  assert.equal(app.element('order-error').textContent, COPY.cz.checkConsent);
+  assert.match(app.element('order-error').textContent, /^Zaškrtni.*Potvrzuji správnost údajů/);
+  assert.doesNotMatch(app.element('order-error').textContent, /Please check this box/);
+  assert.equal(focused, true);
+  app.form.checkValidity = () => true;
+  await app.submit();
+  assert.equal(app.requests.length, 2, 'confirmation permits checkout with the existing verification');
+});
+
+test('stalled verification offers retry and cancels the pending order until the user submits again', async () => {
+  const app = await checkout({ autoVerify: false }); await app.submit(); app.expireTimer();
+  assert.equal(app.element('verification-retry').hidden, false);
+  assert.equal(app.element('order-error').textContent, COPY.cz.verifyFailed);
+  app.verification().callback('late-token');
+  assert.equal(app.requests.length, 1, 'late verification must not unexpectedly place the order');
+  await app.submit(); assert.equal(app.requests.length, 2);
+});
+
+test('expired and failed verification clear old tokens before retrying an order', async () => {
+  for (const name of ['expired-callback', 'error-callback', 'timeout-callback']) {
+    const app = await checkout({ autoVerify: false });
+    app.verification().callback('expired-token'); app.verification()[name]();
+    await app.submit(); assert.equal(app.requests.length, 1);
+    app.verification().callback('replacement-token'); await app.form.submission;
+    assert.equal(JSON.parse(app.requests[1].options.body)['cf-turnstile-response'], 'replacement-token');
+  }
+});
+
+test('optional bank controls cannot stop checkout on older HTML and credential failures release the order button', async () => {
+  const app = await checkout({ missing: ['pay-in-bank', 'bank-payment', 'bank-payment-status'] });
+  await app.submit(); assert.equal(app.requests.length, 2);
+  const failed = await checkout({ credentialError: true }); await failed.submit();
+  assert.equal(failed.element('order-submit').disabled, false);
+  assert.equal(failed.element('order-error').textContent, 'Credentials unavailable');
+});
+
+const paymentOrder = { number: 'DS-0000001', variant: 'blush', status: 'awaiting_payment', due_date: '2099-12-01',
+  price_cents: 149000, shipping_cents: 7900, total_cents: 156900, iban: 'CZ5855000000001265098001',
+  variable_symbol: '260000001', spayd: 'SPD*1.0*ACC:CZ5855000000001265098001*AM:1569.00*CC:CZK*X-VS:260000001' };
+
+test('bank payment opens the chooser immediately with only the QR file and never marks the order paid', async () => {
+  const sent = [];
+  let finish;
+  const app = await checkout({ paymentOrder, navigator: {
+    canShare: data => data.files[0].type === 'image/png',
+    share(data) { sent.push(data); return new Promise(resolve => { finish = resolve; }); },
+  } });
+  await app.submit();
+  assert.equal(app.element('bank-payment').hidden, false);
+  const button = app.element('pay-in-bank');
+  const opening = button.events.click();
+  assert.equal(sent.length, 1, 'share must run synchronously within the click, before activation expires');
+  assert.equal(button.disabled, true);
+  await button.events.click();
+  assert.equal(sent.length, 1, 'a second click cannot open another chooser');
+  assert.deepEqual(Object.keys(sent[0]), ['files']);
+  assert.equal(sent[0].files[0].name, 'digishot-qr-platba.png');
+  assert.equal(await sent[0].files[0].text(), 'payment QR bytes');
+  finish(); await opening;
+  assert.equal(button.disabled, false);
+  assert.equal(app.element('bank-payment-status').textContent, COPY.cz.bankPayOpened);
+  assert.equal(app.element('payment-status').textContent, COPY.cz.awaiting_payment);
+  assert.equal(app.requests.length, 2, 'handoff must not change payment state via the API');
+  assert.match(app.element('download-qr').href, /^data:image\/png;base64,/);
+});
+
+test('bank handoff is limited to mobile Safari and Android Chrome even when other browsers can share files', async () => {
+  const desktopSafari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+  const cases = [
+    [androidChrome, {}, true],
+    [androidChrome, { userAgentData: { brands: [{ brand: 'Google Chrome' }] } }, true],
+    [iphoneSafari, {}, true],
+    [iphoneSafari.replace(/iPhone/g, 'iPad'), {}, true],
+    [desktopSafari, { maxTouchPoints: 5 }, true],
+    [desktopSafari, { maxTouchPoints: 0 }, false],
+    [androidChrome.replace('Linux; Android 10; K', 'Windows NT 10.0; Win64; x64'), {}, false],
+    [androidChrome + ' EdgA/143.0.0.0', {}, false],
+    [androidChrome + ' OPR/92.0.0.0', {}, false],
+    [androidChrome.replace('Chrome/', 'SamsungBrowser/28.0 Chrome/'), {}, false],
+    [androidChrome.replace('Chrome/', 'Version/4.0 Chrome/'), {}, false],
+    [androidChrome, { userAgentData: { brands: [{ brand: 'Chromium' }] } }, false],
+    [iphoneSafari.replace('Version/18.0', 'CriOS/143.0.0.0'), {}, false],
+    [iphoneSafari.replace('Version/18.0', 'FxiOS/143.0'), {}, false],
+    [iphoneSafari.replace('Version/18.0', 'Version/13.0'), {}, false],
+    ['Mozilla/5.0 (Android 16; Mobile; rv:143.0) Gecko/143.0 Firefox/143.0', {}, false],
+    ['', {}, false],
+  ];
+  for (const [userAgent, device, allowed] of cases) {
+    let calls = 0;
+    const app = await checkout({ paymentOrder, navigator: { ...device, userAgent, canShare: () => true, share: async () => { calls++; } } });
+    await app.submit();
+    assert.equal(app.element('bank-payment').hidden, !allowed, userAgent);
+    await app.element('pay-in-bank').events.click();
+    assert.equal(calls, Number(allowed), userAgent);
+    assert.equal(app.element('payment-qr-panel').hidden, false);
+    assert.match(app.element('download-qr').href, /^data:image\/png;base64,/);
+  }
+});
+
+test('unsupported or blocked file sharing hides bank handoff and leaves QR download available', async () => {
+  for (const navigator of [{}, { share() {} }, { share() {}, canShare: () => false },
+    { share() {}, canShare() { throw new Error('Policy blocked'); } }]) {
+    const app = await checkout({ paymentOrder, navigator }); await app.submit();
+    assert.equal(app.element('bank-payment').hidden, true);
+    assert.equal(app.element('payment-qr-panel').hidden, false);
+    assert.match(app.element('download-qr').href, /^data:image\/png;base64,/);
+    let downloads = 0;
+    app.element('download-qr').click = () => { downloads++; };
+    await app.element('pay-in-bank').events.click();
+    assert.equal(downloads, 0, 'an unsupported bank handoff must not trigger a download');
+    assert.equal(app.element('bank-payment-status').textContent, '');
+    assert.equal(app.element('payment-status').textContent, COPY.cz.awaiting_payment);
+    assert.equal(app.requests.length, 2, 'unsupported handoff cannot change payment state');
+  }
+});
+
+test('cancelling the chooser stays silent; errors offer QR fallback and allow retry', async () => {
+  const navigator = { canShare: () => true, share: async () => { throw { name: 'AbortError' }; } };
+  const app = await checkout({ paymentOrder, navigator }); await app.submit();
+  const button = app.element('pay-in-bank'), status = app.element('bank-payment-status');
+  await button.events.click();
+  assert.equal(status.textContent, ''); assert.equal(button.disabled, false);
+  navigator.share = async () => { throw { name: 'NotAllowedError' }; };
+  await button.events.click();
+  assert.equal(status.textContent, COPY.cz.bankPayFailed); assert.equal(button.disabled, false);
+  navigator.share = async () => {};
+  await button.events.click();
+  assert.equal(status.textContent, COPY.cz.bankPayOpened);
+});
+
+test('paid, shipped, cancelled and expired receipts clear the file and ignore a stale handoff result', async () => {
+  for (const update of [{ status: 'paid' }, { status: 'shipped' }, { status: 'cancelled' }, { due_date: '2000-01-01' }]) {
+    let finish, calls = 0;
+    const app = await checkout({ paymentOrder, navigator: { canShare: () => true,
+      share() { calls++; return new Promise(resolve => { finish = resolve; }); },
+    } });
+    await app.submit();
+    const button = app.element('pay-in-bank'), opening = button.events.click();
+    app.showPayment({ ...paymentOrder, ...update }, false);
+    finish(); await opening;
+    assert.equal(app.element('bank-payment').hidden, true);
+    assert.equal(app.element('bank-payment-status').textContent, '');
+    await button.events.click(); assert.equal(calls, 1);
+  }
+});
+
+test('I paid saves only after an explicit click and confirms inline while payment remains awaiting', async () => {
+  const app = await checkout({ paymentOrder, holdConfirmation: true });
+  await app.submit();
+  assert.equal(app.requests.filter(request => request.url === '/api/orders').length, 0);
+  const button = app.element('confirm-payment');
+  assert.equal(button.hidden, false);
+  assert.equal(button.disabled, false);
+  assert.equal(button.textContent, COPY.cz.iPaid);
+  assert.equal(app.element('refresh-order').hidden, true);
+  const saving = app.confirm();
+  assert.equal(button.disabled, true);
+  assert.equal(button.textContent, COPY.cz.reportingPayment);
+  await app.confirm();
+  assert.equal(app.requests.filter(request => request.url === '/api/orders').length, 1);
+  const request = app.requests.at(-1);
+  const payload = JSON.parse(request.options.body);
+  assert.equal(payload.payment_confirmed, true);
+  assert.equal(payload.payment_draft, 'signed-payment-draft');
+  assert.equal(payload.email, contact.email);
+  assert.equal(request.options.redirect, 'error');
+  assert.equal(request.options.referrerPolicy, 'no-referrer');
+  app.releaseConfirmation(); await saving;
+  assert.equal(button.textContent, COPY.cz.paymentReported);
+  assert.equal(app.element('payment-title').textContent, COPY.cz.paymentReportedTitle);
+  assert.equal(button.disabled, true);
+  assert.equal(app.element('payment-confirmation').textContent, COPY.cz.paymentReportedHint);
+  assert.equal(app.element('payment-status').textContent, COPY.cz.awaiting_payment);
+  assert.equal(app.element('refresh-order').hidden, false);
+  assert.equal(app.requests.length, 3, 'the current page handles confirmation without navigation or reloading');
+  assert.doesNotMatch(JSON.stringify([...app.browser.sessionStorage.values]), /Private|private@|777123456/);
+});
+
+test('a failed I paid save stays unconfirmed and can be retried without creating another preview', async () => {
+  const app = await checkout({ paymentOrder, confirmFailures: 1 }); await app.submit();
+  await app.confirm();
+  assert.equal(app.element('confirm-payment').disabled, false);
+  assert.equal(app.element('confirm-payment').textContent, COPY.cz.iPaid);
+  assert.equal(app.element('payment-confirmation').textContent, '');
+  assert.equal(app.element('order-error').textContent, 'Please try again');
+  await app.confirm();
+  assert.equal(app.element('confirm-payment').textContent, COPY.cz.paymentReported);
+  assert.equal(app.element('order-error').hidden, true);
+  assert.equal(app.requests.filter(request => request.url === '/api/orders/preview').length, 1);
+  const writes = app.requests.filter(request => request.url === '/api/orders');
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].options.body, writes[1].options.body);
+});
+
+test('leaving an unconfirmed payment clears customer data from the back/forward snapshot', async () => {
+  const app = await checkout({ paymentOrder }); await app.submit();
+  app.events.pagehide();
+  await app.confirm();
+  assert.equal(app.requests.length, 2);
+  assert.equal(app.element('payment-view').hidden, true);
+  assert.equal(app.element('checkout-view').hidden, false);
   assert.deepEqual(app.form.values, {});
 });

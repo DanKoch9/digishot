@@ -12,7 +12,7 @@ export function workerModules() {
         'src/server/routes/campaigns.ts',
         'src/server/routes/orders.ts',
         'src/server/routes/shop-admin.ts',
-        ...['admin', 'campaign-delivery', 'confirmation-template', 'confirmation-mime', 'confirmations', 'schema', 'security', 'rate-limiter', 'shop', 'order-notifications', 'order-email-template']
+        ...['admin', 'campaign-delivery', 'confirmation-template', 'confirmation-mime', 'confirmations', 'schema', 'security', 'rate-limiter', 'shop', 'order-draft', 'order-notifications', 'order-email-template']
             .map(name => `src/server/lib/${name}.ts`),
     ].map(file => {
         const url = new URL(`../../${file}`, import.meta.url);

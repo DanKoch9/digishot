@@ -109,8 +109,7 @@ export function orderNumber(order: Pick<ShopOrder, 'id'>): string {
     return `DS-${String(order.id).padStart(7, '0')}`;
 }
 
-export function paymentDetails(order: OrderPayment) {
-    const number = orderNumber(order);
+export function paymentDetails(order: OrderPayment, number = orderNumber(order)) {
     const total = order.price_cents + order.shipping_cents;
     const message = order.message_template.replaceAll('{order}', number).replaceAll('{vs}', order.variable_symbol).slice(0, 60);
     // ASCII transliteration keeps Czech bank interoperability and compact codes.
