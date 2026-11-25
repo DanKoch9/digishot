@@ -1,24 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
+import { buildSync } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
-/** Load the actual Worker graph, keeping Cloudflare imports inside workerd. */
+/** Bundle the real entrypoint and npm cryptography code, keeping platform imports native. */
 export function workerModules() {
-    return [
-        'worker.ts',
-        'src/server/confirmation-email.ts',
-        'src/server/request-handler.ts',
-        'src/server/routes/waitlist.ts',
-        'src/server/routes/campaigns.ts',
-        'src/server/routes/orders.ts',
-        'src/server/routes/shop-admin.ts',
-        ...['admin', 'campaign-delivery', 'confirmation-template', 'confirmation-mime', 'confirmations', 'schema', 'security', 'rate-limiter', 'shop', 'order-draft', 'order-notifications', 'order-email-template']
-            .map(name => `src/server/lib/${name}.ts`),
-    ].map(file => {
-        const url = new URL(`../../${file}`, import.meta.url);
-        return {
-            type: 'ESModule', path: fileURLToPath(url),
-            contents: stripTypeScriptTypes(readFileSync(url, 'utf8')),
-        };
+    const entry = fileURLToPath(new URL('../../worker.ts', import.meta.url));
+    const result = buildSync({
+        entryPoints: [entry], bundle: true, write: false, format: 'esm',
+        platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', conditions: ['workerd', 'worker', 'browser'],
+        external: ['cloudflare:*', 'node:*'],
     });
+    return [{ type: 'ESModule', path: entry, contents: result.outputFiles[0].text }];
 }

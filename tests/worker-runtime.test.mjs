@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { BOOTSTRAP_STATEMENTS } from '../src/server/lib/schema.ts';
+import { PASSWORD_HASH, SESSION_TOKEN, digest } from './helpers/admin-session.mjs';
 import { workerModules } from './helpers/worker-modules.mjs';
 
 // Wrap the real entrypoint to observe native email arguments and waitUntil.
@@ -23,7 +24,7 @@ const fixture = `
             ALLOWED_ORIGINS: 'https://trydigishot.com',
             TURNSTILE_HOSTNAMES: 'trydigishot.com', TURNSTILE_SECRET: 'fixture-secret',
             DEFAULT_DISCOUNT_CODE: 'DROP20',
-            EMAIL_ADMIN_TOKEN: 'fixture-admin-token',
+            EMAIL_ADMIN_TOKEN: '${PASSWORD_HASH}',
             WAITLIST_POST_LIMITER: { limit: async () => ({ success: true }) },
             EMAIL: { async send(message) {
                 if (mode === 'order' && typeof message.from === 'object') {
@@ -58,6 +59,10 @@ const fixture = `
             tasks.push(promise);
             runtimeCtx.waitUntil(promise);
         } };
+        if (mode === 'order' || mode === 'campaign') {
+            await env.DB.prepare('INSERT OR REPLACE INTO admin_sessions (token_hash, environment, origin, credential_hash, expires_at) VALUES (?, ?, ?, ?, ?)')
+                .bind('${digest(SESSION_TOKEN)}', 'production', 'https://admin.trydigishot.com', '${digest(PASSWORD_HASH)}', Date.now() + 28800000).run();
+        }
         let response;
         if (mode === 'order') {
             await env.DB.prepare("UPDATE shop_settings SET enabled = 1, iban = 'CZ5855000000001265098001', recipient = 'DigiShot' WHERE id = 1").run();
@@ -73,7 +78,7 @@ const fixture = `
             const statusUpdates = [];
             for (const [previous, status] of [['awaiting_payment', 'paid'], ['paid', 'shipped']]) {
                 const updated = await worker.fetch(new Request('https://admin.trydigishot.com/api/admin/shop/orders/1/status', {
-                    method: 'POST', headers: { Origin: 'https://admin.trydigishot.com', Authorization: 'Bearer fixture-admin-token', 'Content-Type': 'application/json' },
+                    method: 'POST', headers: { Origin: 'https://admin.trydigishot.com', Cookie: '__Host-digishot-admin=${SESSION_TOKEN}', 'Content-Type': 'application/json' },
                     body: JSON.stringify({ previous, status }),
                 }), env, ctx);
                 statusUpdates.push(updated.status);
@@ -87,7 +92,7 @@ const fixture = `
                 .bind(id).run();
             await env.DB.prepare('INSERT INTO email_campaign_recipients(campaign_id, signup_id, email) VALUES (?, 999, ?)').bind(id, recipient).run();
             response = await worker.fetch(new Request('https://admin.trydigishot.com/api/admin/emails/' + id + '/send', {
-                method: 'POST', headers: { Origin: 'https://admin.trydigishot.com', Authorization: 'Bearer fixture-admin-token', 'Content-Type': 'application/json' },
+                method: 'POST', headers: { Origin: 'https://admin.trydigishot.com', Cookie: '__Host-digishot-admin=${SESSION_TOKEN}', 'Content-Type': 'application/json' },
                 body: JSON.stringify({ confirm: 'SEND' }),
             }), env, ctx);
             worker.scheduled({ cron: '* * * * *', scheduledTime: Date.now() }, env, ctx);

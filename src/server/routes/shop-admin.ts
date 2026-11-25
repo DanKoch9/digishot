@@ -1,7 +1,6 @@
-import { timingSafeEqual } from 'node:crypto';
 import type { ServerEnv } from '../env.ts';
-import { hasAdminRequestHost } from '../lib/admin.ts';
-import { getShopSettings, hashToken, json, orderNumber, readJson, validateSettings, type ShopOrder } from '../lib/shop.ts';
+import { requireAdminSession } from '../lib/admin-session.ts';
+import { getShopSettings, json, orderNumber, readJson, validateSettings, type ShopOrder } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
@@ -9,13 +8,8 @@ type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email'
     & { notification_status: string; notification_error: string | null };
 
 export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: ExecutionContext): Promise<Response> {
-    if (!hasAdminRequestHost(request, env)) return json({ error: 'Host is not allowed' }, 403);
-    if (!env.EMAIL_ADMIN_TOKEN) return json({ error: 'Admin is not configured' }, 503);
-    const token = request.headers.get('Authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
-    if (!token) return json({ error: 'Unauthorized' }, 401);
-    const [supplied, secret] = await Promise.all([hashToken(token), hashToken(env.EMAIL_ADMIN_TOKEN)]);
-    if (!timingSafeEqual(new TextEncoder().encode(supplied), new TextEncoder().encode(secret))) return json({ error: 'Unauthorized' }, 401);
-    if (request.method !== 'GET' && request.headers.get('Origin') !== new URL(request.url).origin) return json({ error: 'Same-origin request required' }, 403);
+    const denied = await requireAdminSession(request, env);
+    if (denied) return denied;
     const path = new URL(request.url).pathname.replace(/\/+$/, '');
     try {
         if (path === '/api/admin/shop/process-emails' && request.method === 'POST') {

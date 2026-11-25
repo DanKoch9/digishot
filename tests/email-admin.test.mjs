@@ -20,7 +20,7 @@ const reply = (code = 200) => new Response(JSON.stringify(code === 200 ? {
     campaigns: [], audience: { total: 12 }, sendingAvailable: false, testAvailable: false, environment: 'preview',
 } : { error: 'Unauthorized' }), { status: code, headers: { 'Content-Type': 'application/json' } });
 
-async function browser({ storage = new Map(), persistentStorage = new Map(), fetcher = async () => reply(), storageBlocked = false, hash = '' } = {}) {
+async function browser({ storage = new Map(), persistentStorage = new Map(), fetcher = async () => reply(), storageBlocked = false, hash = '', session = { authenticated: false }, authFetcher } = {}) {
     const nodes = new Map();
     const views = [];
     const descendants = node => [node, ...node.children.flatMap(descendants)];
@@ -73,7 +73,21 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
             setItem: (key, value) => { if (storageBlocked) throw new Error('Storage blocked'); persistentStorage.set(key, value); },
             removeItem: key => { if (storageBlocked) throw new Error('Storage blocked'); persistentStorage.delete(key); },
         },
-        fetch: async (...args) => { calls.push(args); return fetcher(...args); },
+        fetch: async (...args) => {
+            calls.push(args);
+            const [path, options] = args;
+            if (path.startsWith('/api/admin/auth/')) {
+                if (authFetcher) return authFetcher(...args);
+                if (path.endsWith('/session')) return reply(session.authenticated ? 200 : 401);
+                if (path.endsWith('/login')) {
+                    if (JSON.parse(options.body).password === 'wrong-password') return reply(401);
+                    session.authenticated = true;
+                }
+                if (path.endsWith('/logout')) session.authenticated = false;
+                return reply();
+            }
+            return fetcher(...args);
+        },
         FormData: class { constructor(form) { this.fields = form.elements; } *[Symbol.iterator]() {
             for (const field of this.fields) if (!field.disabled && field.name !== 'enabled') yield [field.name, field.value];
         } },
@@ -88,85 +102,83 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
     return { nodes, storage, persistentStorage, calls, events, location };
 }
 
-test('verified key survives refresh in the same tab and never becomes persistent storage', async () => {
-    const first = await browser();
-    first.nodes.get('token').value = 'saved-test-key';
-    first.nodes.get('connect-form').emit('submit');
+test('password login uses cookies and never stores a password or bearer credential', async () => {
+    const session = { authenticated: false };
+    const app = await browser({ session });
+    app.nodes.get('token').value = ' password with spaces ';
+    app.nodes.get('connect-form').emit('submit');
+    assert.equal(app.nodes.get('token').value, '', 'clear password before waiting for the network');
     await flush();
-    assert.equal(first.storage.get(ADMIN_KEY_STORAGE), 'saved-test-key');
-    assert.equal(first.persistentStorage.has(ADMIN_KEY_STORAGE), false);
-    assert.equal((await browser({ persistentStorage: first.persistentStorage })).calls.length, 0, 'a new tab needs its own connection');
-    assert.equal(first.nodes.get('token').value, '', 'key is cleared from the DOM');
-    const next = await browser({ storage: first.storage });
-    assert.equal(next.calls[0][1].headers.Authorization, 'Bearer saved-test-key');
-    assert.equal(next.nodes.get('connection-state').textContent, 'Connected');
-    next.nodes.get('wipe-key').emit('click');
-    assert.equal(next.storage.has(ADMIN_KEY_STORAGE), false);
-    assert.match(next.persistentStorage.get(ADMIN_KEY_REVOCATION), /^[0-9a-f-]{36}$/);
-    assert.doesNotMatch(JSON.stringify([...next.persistentStorage]), /saved-test-key/);
-    assert.equal(next.nodes.get('connection-state').textContent, 'Offline');
-    assert.equal(next.nodes.get('refresh').disabled, true);
-    const reloaded = await browser({ storage: next.storage });
-    assert.equal(reloaded.calls.length, 0);
+    assert.equal(app.nodes.get('connection-state').textContent, 'Connected');
+    assert.deepEqual(JSON.parse(app.calls.find(([path]) => path.endsWith('/login'))[1].body), { password: ' password with spaces ' });
+    assert.equal(app.storage.size, 0);
+    assert.equal(app.persistentStorage.has(ADMIN_KEY_STORAGE), false);
+    assert.ok(app.calls.every(([, options]) => options.credentials === 'same-origin' && !options.headers.Authorization));
+    const refreshed = await browser({ session });
+    assert.equal(refreshed.nodes.get('connection-state').textContent, 'Connected');
+    assert.equal(refreshed.calls.some(([path]) => path.endsWith('/login')), false);
+    refreshed.nodes.get('wipe-key').emit('click');
+    await flush();
+    assert.equal(session.authenticated, false);
+    assert.equal(refreshed.nodes.get('connection-state').textContent, 'Offline');
+    assert.match(refreshed.persistentStorage.get(ADMIN_KEY_REVOCATION), /^[0-9a-f-]{36}$/);
+    assert.equal((await browser({ session })).nodes.get('connection-state').textContent, 'Offline');
 });
 
-test('legacy persistent admin credentials are deleted without auto-connecting a new session', async () => {
-    const persistentStorage = new Map([[ADMIN_KEY_STORAGE, 'legacy-secret-key']]);
-    const app = await browser({ persistentStorage });
+test('legacy credentials are removed from both browser stores without using them', async () => {
+    const storage = new Map([[ADMIN_KEY_STORAGE, 'old-tab-secret']]);
+    const persistentStorage = new Map([[ADMIN_KEY_STORAGE, 'old-persistent-secret']]);
+    const app = await browser({ storage, persistentStorage });
+    assert.equal(storage.has(ADMIN_KEY_STORAGE), false);
     assert.equal(persistentStorage.has(ADMIN_KEY_STORAGE), false);
-    assert.equal(app.storage.has(ADMIN_KEY_STORAGE), false);
-    assert.equal(app.calls.length, 0);
+    assert.equal(app.calls.length, 1, 'only probe the server session');
+    assert.equal(app.calls[0][0], '/api/admin/auth/session');
     assert.equal(app.nodes.get('token').value, '');
 });
 
-test('rejected and unavailable connections retain the stored key, without overwriting it with a bad candidate', async () => {
-    const storage = new Map([[ADMIN_KEY_STORAGE, 'retained-key']]);
-    const app = await browser({ storage, fetcher: async () => reply(401) });
-    assert.equal(storage.get(ADMIN_KEY_STORAGE), 'retained-key');
-    app.nodes.get('token').value = 'wrong-key';
+test('wrong passwords and expired sessions clear credentials and sensitive dashboard data', async () => {
+    const session = { authenticated: false };
+    const app = await browser({ session, fetcher: async () => reply(401) });
+    app.nodes.get('token').value = 'wrong-password';
     app.nodes.get('connect-form').emit('submit');
     await flush();
-    assert.equal(storage.get(ADMIN_KEY_STORAGE), 'retained-key');
-    assert.equal(app.nodes.get('access-details').open, true);
-    const offline = await browser({ storage, fetcher: async () => { throw new Error('Offline'); } });
-    assert.equal(storage.get(ADMIN_KEY_STORAGE), 'retained-key');
-    assert.equal(offline.nodes.get('status').dataset.tone, 'error');
-});
-
-test('wiping during an in-flight connection prevents its late response from restoring the key or dashboard', async () => {
-    let resolve;
-    const app = await browser({ storage: new Map([[ADMIN_KEY_STORAGE, 'pending-key']]), fetcher: () => new Promise(done => { resolve = done; }) });
-    app.nodes.get('wipe-key').emit('click');
-    resolve(reply());
-    await flush();
-    assert.equal(app.storage.has(ADMIN_KEY_STORAGE), false);
+    assert.equal(app.nodes.get('token').value, '');
     assert.equal(app.nodes.get('connection-state').textContent, 'Offline');
-    assert.equal(app.nodes.get('audience-total').textContent, '—');
-    assert.match(app.nodes.get('status').textContent, /Key wiped/);
+    assert.equal(app.nodes.get('access-details').open, true);
+    const expired = await browser({ session: { authenticated: true }, fetcher: async () => reply(401) });
+    assert.equal(expired.nodes.get('connection-state').textContent, 'Offline');
+    assert.equal(expired.nodes.get('audience-total').textContent, '—');
 });
 
-test('storage failure allows a tab connection and wiping in another tab disconnects this one', async () => {
-    const blocked = await browser({ storageBlocked: true });
-    blocked.nodes.get('token').value = 'memory-key';
-    blocked.nodes.get('connect-form').emit('submit');
+test('blocked browser storage does not prevent login or server logout', async () => {
+    const app = await browser({ storageBlocked: true });
+    app.nodes.get('token').value = 'password';
+    app.nodes.get('connect-form').emit('submit');
     await flush();
-    assert.equal(blocked.nodes.get('connection-state').textContent, 'Connected');
-    assert.match(blocked.nodes.get('status').textContent, /could not be saved/);
-    const saved = await browser({ storage: new Map([[ADMIN_KEY_STORAGE, 'cross-tab-key']]) });
-    saved.events.storage({ key: ADMIN_KEY_REVOCATION, newValue: 'nonsecret-revocation' });
-    assert.equal(saved.nodes.get('connection-state').textContent, 'Offline');
-    assert.equal(saved.storage.has(ADMIN_KEY_STORAGE), false, 'reload cannot restore a revoked tab credential');
+    assert.equal(app.nodes.get('connection-state').textContent, 'Connected');
+    app.nodes.get('wipe-key').emit('click');
+    await flush();
+    assert.equal(app.nodes.get('connection-state').textContent, 'Offline');
+    assert.ok(app.calls.some(([path]) => path.endsWith('/logout')));
 });
 
-test('cross-tab wipe also invalidates a connection that has not finished yet', async () => {
+test('cross-tab sign-out cancels a pending restore and ignores its late response', async () => {
     let resolve;
-    const storage = new Map([[ADMIN_KEY_STORAGE, 'pending-key']]);
-    const app = await browser({ storage, fetcher: () => new Promise(done => { resolve = done; }) });
+    const app = await browser({ authFetcher: () => new Promise(done => { resolve = done; }) });
     app.events.storage({ key: ADMIN_KEY_REVOCATION, newValue: 'nonsecret-revocation' });
     resolve(reply());
     await flush();
-    assert.equal(storage.has(ADMIN_KEY_STORAGE), false);
     assert.equal(app.nodes.get('connection-state').textContent, 'Offline');
+    assert.equal(app.calls.length, 1);
+});
+
+test('failed server logout clears displayed data and asks the user to retry revocation', async () => {
+    const app = await browser({ authFetcher: async path => reply(path.endsWith('/logout') ? 503 : 200) });
+    assert.equal(app.nodes.get('connection-state').textContent, 'Connected');
+    app.nodes.get('wipe-key').emit('click');
+    await flush();
+    assert.equal(app.nodes.get('connection-state').textContent, 'Offline');
+    assert.equal(app.nodes.get('status').dataset.tone, 'error');
 });
 
 const settings = { enabled: 1, version: 2, price_cents: 149000, shipping_cents: 9900, iban: 'CZ6508000000192000145399',
@@ -180,8 +192,8 @@ const shopReply = (path, options) => path.endsWith('/settings') ? json({ setting
 const textOf = node => [node.textContent || '', ...node.children.map(textOf)].join(' ');
 
 test('dashboard switches between newsletter and orders with one connection and supports history', async () => {
-    const app = await browser({ storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: shopReply });
-    assert.equal(app.calls.length, 1, 'orders load only when their view is opened');
+    const app = await browser({ session: { authenticated: true }, fetcher: shopReply });
+    assert.equal(app.calls.length, 2, 'orders load only when their view is opened');
     app.nodes.get('nav-compose').emit('click');
     assert.equal(app.nodes.get('compose-view').hidden, false);
     app.nodes.get('subject').value = 'Unsaved campaign';
@@ -196,7 +208,7 @@ test('dashboard switches between newsletter and orders with one connection and s
     assert.equal(app.nodes.get('orders-view').hidden, false, 'skip link keeps the current workspace open');
     assert.match(textOf(app.nodes.get('orders')), /DS-0000001/);
     assert.match(textOf(app.nodes.get('orders')), /<script>customer<\/script>/, 'customer data renders as literal text');
-    assert.ok(app.calls.every(([, options]) => options.headers.Authorization === 'Bearer shared-key'));
+    assert.ok(app.calls.every(([, options]) => options.credentials === 'same-origin' && !options.headers.Authorization));
     assert.ok(app.calls.every(([, options]) => options.redirect === 'error' && options.referrerPolicy === 'no-referrer' && options.cache === 'no-store'));
     app.nodes.get('payment-settings-toggle').emit('click');
     assert.equal(app.nodes.get('payment-settings').hidden, false);
@@ -206,13 +218,14 @@ test('dashboard switches between newsletter and orders with one connection and s
     app.location.hash = '#campaigns'; app.events.hashchange();
     assert.equal(app.nodes.get('campaigns-view').hidden, false);
     app.nodes.get('wipe-key').emit('click');
+    await flush();
     assert.doesNotMatch(textOf(app.nodes.get('orders')), /customer@example/);
     assert.equal(app.nodes.get('orders-refresh').disabled, true);
     assert.equal(app.nodes.get('payment-settings').hidden, true);
 });
 
 test('orders deep link auto-connects; settings and status actions use the shared authenticated client', async () => {
-    const app = await browser({ hash: '#orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: shopReply });
+    const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: shopReply });
     assert.equal(app.nodes.get('orders-view').hidden, false);
     const form = app.nodes.get('settings-form');
     assert.equal(form.elements.namedItem('price_cents').value, '1490.00');
@@ -241,7 +254,7 @@ test('orders deep link auto-connects; settings and status actions use the shared
 
 test('wiping while orders load prevents late responses from restoring customer data', async () => {
     let resolveOrders;
-    const app = await browser({ hash: '#orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: (path, options) =>
+    const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) =>
         path.endsWith('/orders') ? new Promise(resolve => { resolveOrders = resolve; }) : shopReply(path, options) });
     assert.ok(resolveOrders);
     app.nodes.get('wipe-key').emit('click');
@@ -254,7 +267,7 @@ test('wiping while orders load prevents late responses from restoring customer d
 
 test('cancelling removes an order from the main view and the sidebar opens cancelled orders', async () => {
     let current = { ...order };
-    const app = await browser({ hash: '#orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: (path, options) => {
+    const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) => {
         if (path.endsWith('/status')) {
             current = { ...current, status: JSON.parse(options.body).status };
             return json({ success: true });
@@ -286,7 +299,7 @@ test('cancelling removes an order from the main view and the sidebar opens cance
 });
 
 test('cancelled orders deep links, pagination and refresh keep the selected filter', async () => {
-    const app = await browser({ hash: '#cancelled-orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: (path, options) =>
+    const app = await browser({ hash: '#cancelled-orders', session: { authenticated: true }, fetcher: (path, options) =>
         path.includes('/orders') ? json({ orders: [{ ...order, status: 'cancelled' }], next_before: path.includes('before=') ? null : 1 }) : shopReply(path, options) });
     assert.equal(app.nodes.get('orders-view').hidden, false);
     assert.equal(app.nodes.get('older').hidden, false);
@@ -304,7 +317,7 @@ test('cancelled orders deep links, pagination and refresh keep the selected filt
 
 test('switching order views during a request discards the previous view response', async () => {
     let resolveActive, resolveCancelled;
-    const app = await browser({ hash: '#orders', storage: new Map([[ADMIN_KEY_STORAGE, 'shared-key']]), fetcher: (path, options) =>
+    const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) =>
         path.endsWith('/orders') ? new Promise(resolve => { resolveActive = resolve; })
             : path.includes('status=cancelled') ? new Promise(resolve => { resolveCancelled = resolve; }) : shopReply(path, options) });
     app.nodes.get('nav-cancelled-orders').emit('click');

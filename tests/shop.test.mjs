@@ -1,3 +1,4 @@
+import { PASSWORD_HASH, seedAdminSession, DEV_SESSION_TOKEN } from './helpers/admin-session.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -18,7 +19,9 @@ function setup(t, databaseOptions) {
   db.sqlite.prepare(`UPDATE shop_settings SET enabled = 1, iban = ?, recipient = 'DigiShot',
     shipping_cents = 7900, vs_prefix = '26' WHERE id = 1`).run(iban);
   const env = { DB: db.DB, ENVIRONMENT: 'local', ALLOWED_ORIGINS: local, TURNSTILE_HOSTNAMES: 'localhost',
-    TURNSTILE_SECRET: 'fixture-secret', TURNSTILE_SITEKEY: 'fixture-sitekey', EMAIL_ADMIN_TOKEN: 'fixture-admin-key' };
+    TURNSTILE_SECRET: 'fixture-secret', TURNSTILE_SITEKEY: 'fixture-sitekey', EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH };
+  const cookie = seedAdminSession(db, env, local);
+  const previewCookie = seedAdminSession(db, { ...env, ENVIRONMENT: 'preview' }, 'https://dev.admin.trydigishot.com', DEV_SESSION_TOKEN);
   let verifications = 0;
   t.mock.method(globalThis, 'fetch', async () => { verifications++; return Response.json({ success: true, hostname: 'localhost', action: 'camera_order' }); });
   function body(overrides = {}) {
@@ -32,13 +35,13 @@ function setup(t, databaseOptions) {
   }
   function admin(path, method = 'GET', body, headers = {}) {
     return handleRequest(new Request(`${local}/api/admin/shop/${path}`, { method,
-      headers: { Origin: local, Authorization: 'Bearer fixture-admin-key', 'Content-Type': 'application/json', ...headers },
+      headers: { Origin: local, Cookie: cookie, 'Content-Type': 'application/json', ...headers },
       ...(body ? { body: JSON.stringify(body) } : {}) }), env);
   }
   function previewAdmin(path, method = 'GET', body, headers = {}) {
     const origin = 'https://dev.admin.trydigishot.com';
     return handleRequest(new Request(`${origin}/api/admin/shop/${path}`, { method,
-      headers: { Origin: origin, Authorization: 'Bearer fixture-admin-key', 'Content-Type': 'application/json', ...headers },
+      headers: { Origin: origin, Cookie: previewCookie, 'Content-Type': 'application/json', ...headers },
       ...(body ? { body: JSON.stringify(body) } : {}) }), { ...env, ENVIRONMENT: 'preview' });
   }
   return { ...db, env, body, post, admin, previewAdmin, verifications: () => verifications };
@@ -246,7 +249,7 @@ test('the SQL trigger rolls back an order if notification persistence fails', as
 
 test('admin enforces authentication, same-origin writes, valid bank details and optimistic settings updates', async t => {
   const f = setup(t);
-  assert.equal((await f.admin('settings', 'GET', null, { Authorization: 'Bearer wrong' })).status, 401);
+  assert.equal((await f.admin('settings', 'GET', null, { Cookie: 'digishot-admin-local=wrong' })).status, 401);
   assert.equal((await f.admin('settings', 'PUT', {}, { Origin: 'https://evil.example' })).status, 403);
   const { settings } = await (await f.admin('settings')).json();
   assert.equal((await f.admin('settings', 'PUT', { ...settings, iban: 'CZ00123' })).status, 400);

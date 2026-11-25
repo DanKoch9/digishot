@@ -37,15 +37,15 @@
         <section class="studio-access" aria-labelledby="access-title">
             <div class="studio-access-heading"><h2 id="access-title">Connection</h2><span id="connection-state">Offline</span></div>
             <details id="access-details" open>
-                <summary>Admin key <span aria-hidden="true">⌄</span></summary>
+                <summary>Password <span aria-hidden="true">⌄</span></summary>
                 <form id="connect-form">
-                    <label class="studio-sr-only" for="token">Admin key</label>
-                    <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your admin key" aria-describedby="key-help">
-                    <button id="connect" class="studio-button studio-primary" type="submit">Connect</button>
+                    <label class="studio-sr-only" for="token">Password</label>
+                    <input id="token" name="password" type="password" required maxlength="1024" autocomplete="current-password" spellcheck="false" placeholder="Enter your password" aria-describedby="key-help">
+                    <button id="connect" class="studio-button studio-primary" type="submit">Sign in</button>
                 </form>
-                <p id="key-help">Saved for this tab’s session after connecting. Wipe key disconnects open admin tabs.</p>
+                <p id="key-help">Sign in after Cloudflare Access. Your password is never saved in this browser.</p>
             </details>
-            <button id="wipe-key" class="studio-wipe" type="button" disabled>Wipe key</button>
+            <button id="wipe-key" class="studio-wipe" type="button" disabled>Sign out</button>
         </section>
         <p class="studio-sidebar-note">DigiShot administration</p>
     </div>
@@ -68,7 +68,7 @@
             </div>
             <div class="studio-list-heading"><h2>Recent campaigns <span id="list-count"></span></h2><div class="studio-refresh"><span id="last-sync">Not connected</span><button id="refresh" class="studio-button studio-secondary" type="button" disabled><span class="studio-refresh-icon" aria-hidden="true">↻</span> Refresh</button></div></div>
             <div id="campaigns" class="studio-campaigns" aria-busy="false">
-                <div class="studio-empty"><span class="studio-empty-icon" aria-hidden="true">↗</span><h3>Your campaigns, at a glance</h3><p>Connect with your admin key to see progress and delivery outcomes.</p><button id="focus-key" type="button" class="studio-button studio-secondary">Connect to your workspace</button></div>
+                <div class="studio-empty"><span class="studio-empty-icon" aria-hidden="true">↗</span><h3>Your campaigns, at a glance</h3><p>Sign in with your password to see progress and delivery outcomes.</p><button id="focus-key" type="button" class="studio-button studio-secondary">Connect to your workspace</button></div>
             </div>
             <p class="studio-list-note">Latest 20 campaigns · Active sends refresh every 15 seconds</p>
         </section>
@@ -111,7 +111,7 @@
             </section>
             <div class="studio-list-heading studio-orders-heading"><h2><span id="orders-list-title">Recent orders</span> <span id="order-count" class="studio-muted"></span></h2><div class="studio-order-actions"><button id="process-emails" class="studio-button studio-secondary" type="button" disabled>Process pending emails</button><button id="orders-refresh" class="studio-button studio-secondary" type="button" disabled><span class="studio-refresh-icon" aria-hidden="true">↻</span> Refresh</button></div></div>
             <p id="sending-status" class="studio-list-note" hidden></p>
-            <div id="orders" class="studio-campaigns" aria-busy="false"><div class="studio-empty"><span class="studio-empty-icon" aria-hidden="true">▢</span><h3>Your orders, at a glance</h3><p>Connect with your admin key to manage orders and payment settings.</p><button id="orders-focus-key" class="studio-button studio-secondary" type="button">Connect to your workspace</button></div></div>
+            <div id="orders" class="studio-campaigns" aria-busy="false"><div class="studio-empty"><span class="studio-empty-icon" aria-hidden="true">▢</span><h3>Your orders, at a glance</h3><p>Sign in with your password to manage orders and payment settings.</p><button id="orders-focus-key" class="studio-button studio-secondary" type="button">Connect to your workspace</button></div></div>
             <button id="older" class="studio-button studio-secondary studio-load-older" type="button" hidden disabled>Load older orders</button>
         </section>
     </div>

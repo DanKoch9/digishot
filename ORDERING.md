@@ -10,7 +10,7 @@ There is no cart, shop platform, external QR service or bank reconciliation API.
 - `/order`: contact/address form followed by QR Platba and payment details.
 - `/email`: shared dashboard with Newsletter (Campaigns / Compose new) and Orders
   on `dev.admin.trydigishot.com` (preview) or `admin.trydigishot.com` (production).
-  One admin key connects both sections. `/admin/shop` redirects to `/email#orders`;
+  One password login and secure server session connects both sections. `/admin/shop` redirects to `/email#orders`;
   payment settings are available inside Orders.
 - `/api/shop/config`: public price, shipping fee, availability and widget key.
 - `/api/orders`: creates an order; `/api/orders/:request_id` retrieves payment
@@ -66,9 +66,7 @@ Admin order operations and notification queues are scoped to the deployment's
 environment, providing an additional check if a database binding is misconfigured.
 Keep production and preview D1 bindings, admin secrets and Cloudflare Access policies
 separate. Admin access intentionally exposes customer details needed for fulfilment.
-The admin key is saved only in the current tab's sessionStorage; legacy persistent
-keys are deleted. Wiping the key disconnects other open admin tabs using a non-secret
-signal, without copying the key between tabs.
+The dashboard uses an eight-hour HttpOnly cookie session after Cloudflare Access and password login. Browser storage never holds passwords or session tokens; legacy keys are deleted. Sign out revokes the server session and clears displayed customer data across open tabs. Production and development have separate PBKDF2-HMAC-SHA-256 password hashes; see `EMAIL_CAMPAIGNS.md` for generation, limits and rollout.
 
 Worker telemetry retains fixed diagnostic codes, with automatic invocation logs
 and tracing disabled and URL query-string redaction enabled. This configuration

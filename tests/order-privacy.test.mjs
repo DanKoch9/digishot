@@ -1,3 +1,4 @@
+import { PASSWORD_HASH, seedAdminSession } from './helpers/admin-session.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
@@ -8,7 +9,8 @@ const origin = 'https://dev.admin.trydigishot.com';
 function setup(t) {
     const db = createDatabase();
     t.after(() => db.close());
-    const env = { DB: db.DB, ENVIRONMENT: 'preview', EMAIL_ADMIN_TOKEN: 'private-admin-token' };
+    const env = { DB: db.DB, ENVIRONMENT: 'preview', EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH };
+    const cookie = seedAdminSession(db, env, origin);
     function insert(environment, overrides = {}) {
         const values = { request_id: crypto.randomUUID(), receipt_hash: 'a'.repeat(64), name: `${environment} customer`,
             email: `${environment}@example.com`, note: '', ...overrides };
@@ -22,7 +24,7 @@ function setup(t) {
     }
     function admin(path = 'orders', { method = 'GET', body, headers = {}, host = origin } = {}) {
         return handleShopAdmin(new Request(`${host}/api/admin/shop/${path}`, {
-            method, headers: { Authorization: 'Bearer private-admin-token', Origin: origin,
+            method, headers: { Cookie: cookie, Origin: origin,
                 'Content-Type': 'application/json', ...headers },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         }), env);
@@ -76,10 +78,10 @@ test('shop admin cannot mutate or retry another environment even with its valid 
 test('shop admin rejects missing keys, public hosts and cross-origin mutations before reading orders', async t => {
     const f = setup(t);
     f.env.DB = { prepare() { assert.fail('Rejected requests must not query customer data'); } };
-    assert.equal((await f.admin('orders', { headers: { Authorization: '' } })).status, 401);
-    assert.equal((await f.admin('orders', { headers: { Authorization: 'Bearer wrong' } })).status, 401);
-    assert.equal((await f.admin('orders', { headers: { Authorization: 'private-admin-token' } })).status, 401);
-    assert.equal((await f.admin('orders', { headers: { Authorization: 'Basic private-admin-token' } })).status, 401);
+    assert.equal((await f.admin('orders', { headers: { Cookie: '' } })).status, 401);
+    assert.equal((await f.admin('orders', { headers: { Cookie: 'Bearer wrong' } })).status, 401);
+    assert.equal((await f.admin('orders', { headers: { Cookie: 'private-admin-token' } })).status, 401);
+    assert.equal((await f.admin('orders', { headers: { Cookie: 'Basic private-admin-token' } })).status, 401);
     assert.equal((await f.admin('orders', { host: 'https://trydigishot.com' })).status, 403);
     assert.equal((await f.admin('orders', { host: 'https://admin.trydigishot.com' })).status, 403);
     for (const untrustedOrigin of ['', 'https://attacker.example']) {
@@ -139,4 +141,23 @@ test('notification markup is escaped, recipients stay fixed, and provider errors
         assert.equal(f.sqlite.prepare(`SELECT error_code FROM ${table}`).get().error_code, 'SEND_OUTCOME_UNCERTAIN');
     }
     assert.doesNotMatch(JSON.stringify(await (await f.admin()).json()), /private-provider-detail|UNKNOWN_PRIVATE/);
+});
+
+test('admin APIs reject legacy bearer credentials and never fall back to production configuration', async t => {
+    const f = setup(t);
+    f.env.EMAIL_ADMIN_TOKEN = PASSWORD_HASH;
+    const endpoints = ['/api/admin/shop/orders', '/api/admin/emails'];
+    const { handleCampaignRequest } = await import('../src/server/routes/campaigns.ts');
+    for (const path of endpoints) {
+        const handler = path.endsWith('emails') ? handleCampaignRequest : handleShopAdmin;
+        const request = (host, token) => new Request(host + path, {
+            headers: { Authorization: 'Bearer ' + token },
+        });
+        // Invalid credentials must fail before either API queries its database.
+        assert.equal((await handler(request(origin, f.env.EMAIL_ADMIN_TOKEN), f.env)).status, 401);
+        const production = { ...f.env, ENVIRONMENT: 'production' };
+        assert.equal((await handler(request('https://admin.trydigishot.com', f.env.EMAIL_ADMIN_TOKEN_DEV), production)).status, 401);
+        const missingDev = { ...f.env, EMAIL_ADMIN_TOKEN_DEV: undefined };
+        assert.equal((await handler(request(origin, f.env.EMAIL_ADMIN_TOKEN), missingDev)).status, 503);
+    }
 });

@@ -1,6 +1,5 @@
 import type { ServerEnv } from '../env.ts';
-import { timingSafeEqual } from 'node:crypto';
-import { hasAdminRequestHost } from '../lib/admin.ts';
+import { requireAdminSession } from '../lib/admin-session.ts';
 import { campaignMessage, UNSUBSCRIBE_PLACEHOLDER } from '../lib/campaign-delivery.ts';
 
 const MAX_BODY = 220_000;
@@ -11,13 +10,6 @@ function json(value: unknown, status = 200): Response {
         'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
     } });
-}
-
-async function authorized(request: Request, secret: string): Promise<boolean> {
-    const supplied = request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '';
-    const hash = (value: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-    const [a, b] = await Promise.all([hash(supplied), hash(secret)]);
-    return timingSafeEqual(new Uint8Array(a), new Uint8Array(b));
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
@@ -56,12 +48,8 @@ function content(body: Record<string, unknown>) {
 
 /** Campaign launch only queues recipients; the existing cron handles delivery. */
 export async function handleCampaignRequest(request: Request, env: ServerEnv): Promise<Response> {
-    if (!hasAdminRequestHost(request, env)) return json({ error: 'Host is not allowed' }, 403);
-    if (!env.EMAIL_ADMIN_TOKEN) return json({ error: 'Email admin is not configured' }, 503);
-    if (!await authorized(request, env.EMAIL_ADMIN_TOKEN)) return json({ error: 'Unauthorized' }, 401);
-    if (request.method === 'POST' && request.headers.get('Origin') !== new URL(request.url).origin) {
-        return json({ error: 'Same-origin request required' }, 403);
-    }
+    const denied = await requireAdminSession(request, env);
+    if (denied) return denied;
     const path = new URL(request.url).pathname.replace(/\/+$/, '');
     try {
         if (path === '/api/admin/emails' && request.method === 'GET') {

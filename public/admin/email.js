@@ -1,4 +1,4 @@
-import { ADMIN_KEY_STORAGE, ADMIN_KEY_REVOCATION, readAdminKey, saveAdminKey, wipeAdminKey, campaignStats } from './email-model.js';
+import { ADMIN_KEY_STORAGE, ADMIN_KEY_REVOCATION, wipeAdminKey, campaignStats } from './email-model.js';
 import { createOrders } from './shop.js';
 
 const byId = id => document.getElementById(id);
@@ -8,9 +8,10 @@ const status = (message, tone = 'info') => {
     byId('status').dataset.tone = tone;
     byId('status').hidden = !message;
 };
-let key = readAdminKey();
+wipeAdminKey(false);
 let connected = false;
 let busy = false;
+let signingOut = false;
 let sendingAvailable = false;
 let testAvailable = false;
 let pendingDraft;
@@ -31,9 +32,9 @@ function environment(value) {
 }
 
 function updateControls() {
-    byId('connect').disabled = busy;
-    byId('connect').textContent = connected ? 'Update key' : 'Connect';
-    byId('wipe-key').disabled = !key && !readAdminKey();
+    byId('connect').disabled = busy || connected || signingOut;
+    byId('connect').textContent = connected ? 'Signed in' : 'Sign in';
+    byId('wipe-key').disabled = signingOut || (busy && !connected);
     byId('refresh').disabled = !connected || busy;
     byId('refresh').setAttribute('aria-busy', String(busy && connected));
     byId('test').disabled = !connected || busy || !testAvailable;
@@ -56,22 +57,28 @@ async function api(path = '', body, method = body === undefined ? 'GET' : 'POST'
     try {
         const response = await fetch(`${base}${path}`, {
             method,
-            headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
             cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal,
         });
+        if (current !== generation) throw new Error('Connection changed.');
         if (!response.headers.get('Content-Type')?.includes('application/json')) {
-            throw new Error('Your access session may have expired. Reload this page to sign in again. Your saved key is retained.');
+            disconnect();
+            const error = new Error('Your access session may have expired. Reload this page to sign in again.');
+            status(error.message, 'error');
+            throw error;
         }
         const result = await response.json();
         if (current !== generation) throw new Error('Connection changed.');
         if (!response.ok) {
             if (response.status === 401) {
-                connected = false;
-                clearTimeout(refreshTimer);
-                byId('access-details').open = true;
+                disconnect();
+                status(result.error || 'Sign in to continue.', 'error');
             }
-            throw new Error(result.error || 'Request failed');
+            const error = new Error(result.error || 'Request failed');
+            error.status = response.status;
+            throw error;
         }
         return result;
     } catch (error) {
@@ -285,7 +292,6 @@ function disconnect() {
     generation++;
     requestController?.abort();
     clearTimeout(refreshTimer);
-    key = '';
     connected = false;
     busy = false;
     sendingAvailable = false;
@@ -303,45 +309,63 @@ function disconnect() {
     byId('campaign-count').textContent = '0';
     byId('list-count').textContent = '';
     byId('last-sync').textContent = 'Not connected';
-    byId('campaigns').replaceChildren(emptyState('Your campaigns, at a glance', 'Connect with your admin key to see progress and delivery outcomes.'));
+    byId('campaigns').replaceChildren(emptyState('Your campaigns, at a glance', 'Sign in with your password to see progress and delivery outcomes.'));
     updateControls();
 }
 
 async function connect() {
     const current = generation;
-    const candidate = byId('token').value.trim() || key;
-    if (!candidate) return focusKey();
-    const previousKey = key;
-    if (candidate !== key) orders.reset();
-    key = candidate;
-    status('Connecting to your workspace…');
+    let password = byId('token').value;
+    byId('token').value = '';
+    if (!password) return focusKey();
+    status('Signing in…');
     try {
-        await refresh();
-        if (current !== generation) return;
-        const saved = saveAdminKey(key);
-        byId('token').value = '';
-        byId('access-details').open = false;
-        status(saved ? 'Connected. Your key is saved for this tab’s session.' : 'Connected in memory. Tab storage is unavailable, so the key could not be saved.', saved ? 'success' : 'info');
-    } catch (error) {
-        if (current === generation) key = previousKey;
-        throw error;
+        await api('/login', { password }, 'POST', '/api/admin/auth');
+    } finally { password = ''; }
+    if (current !== generation) return;
+    await refresh();
+    if (current !== generation) return;
+    byId('access-details').open = false;
+    status('Signed in. Your session lasts up to 8 hours.', 'success');
+    if (['orders', 'cancelled-orders'].includes(activeView)) await orders.refresh();
+}
+
+async function restoreSession() {
+    try { await api('/session', undefined, 'GET', '/api/admin/auth'); }
+    catch (error) {
+        if (error.status !== 401) throw error;
+        status('Enter your workspace password to continue.');
+        return;
     }
+    await refresh();
+    byId('access-details').open = false;
     if (['orders', 'cancelled-orders'].includes(activeView)) await orders.refresh();
 }
 
 byId('connect-form').addEventListener('submit', event => { event.preventDefault(); run(connect); });
 byId('refresh').addEventListener('click', () => run(async () => { await refresh(); status('Campaigns updated.', 'success'); }));
 byId('focus-key').addEventListener('click', focusKey);
-byId('wipe-key').addEventListener('click', () => {
-    const cleared = wipeAdminKey();
+byId('wipe-key').addEventListener('click', async () => {
+    if (signingOut || (busy && !connected)) return;
     disconnect();
-    status(cleared ? 'Key wiped. Open admin tabs are disconnected.' : 'Disconnected. Browser storage could not be updated. Clear this site’s browser data to remove any saved keys.', cleared ? 'success' : 'error');
+    signingOut = true;
+    updateControls();
+    try {
+        await api('/logout', {}, 'POST', '/api/admin/auth');
+        wipeAdminKey();
+        status('Signed out of this workspace.', 'success');
+    } catch {
+        status('Sign-out could not be confirmed. Retry Sign out to revoke your session.', 'error');
+    } finally {
+        signingOut = false;
+        updateControls();
+    }
 });
 window.addEventListener('storage', event => {
-    if ((event.key === ADMIN_KEY_STORAGE || event.key === ADMIN_KEY_REVOCATION || event.key === null) && (key || connected || busy)) {
+    if ((event.key === ADMIN_KEY_STORAGE || event.key === ADMIN_KEY_REVOCATION || event.key === null)) {
         wipeAdminKey(false);
         disconnect();
-        status('An admin session was cleared in another tab. Connect again to continue.');
+        status('Signed out in another tab. Sign in to continue.');
     }
 });
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));
@@ -390,4 +414,4 @@ byId('send-dialog').addEventListener('close', () => {
 environment(location.hostname === 'admin.trydigishot.com' ? 'production' : ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? 'local' : 'preview');
 showView(location.hash.slice(1), false, false);
 updateControls();
-if (key) run(connect);
+run(restoreSession);

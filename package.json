@@ -4,6 +4,7 @@
   "description": "DigiShot Rebuild — Pure Y2K Retro Camera Web Application",
   "type": "module",
   "scripts": {
+    "admin:password": "node scripts/admin-password.mjs",
     "dev": "npm run build:css && wrangler dev --env local",
     "build": "vite build",
     "build:css": "vite build",
@@ -12,19 +13,24 @@
     "types:generate": "wrangler types --strict-vars=false",
     "typecheck": "npm run types:generate && tsc --noEmit",
     "test": "npm run test:unit && npm run test:runtime && npm run test:schema",
-    "test:unit": "node --experimental-vm-modules --test --test-isolation=none tests/analytics.test.mjs tests/frontend.test.mjs tests/confirmations.test.mjs tests/waitlist.test.mjs tests/request-handler.test.mjs tests/campaigns.test.mjs tests/email-admin.test.mjs tests/shop.test.mjs tests/checkout-privacy.test.mjs tests/order-privacy.test.mjs",
-    "test:runtime": "node --test tests/rate-limiter.test.mjs tests/worker-runtime.test.mjs tests/assets.test.mjs",
+    "test:unit": "node --experimental-vm-modules --test --test-isolation=none tests/analytics.test.mjs tests/frontend.test.mjs tests/confirmations.test.mjs tests/waitlist.test.mjs tests/request-handler.test.mjs tests/campaigns.test.mjs tests/admin-auth.test.mjs tests/email-admin.test.mjs tests/shop.test.mjs tests/checkout-privacy.test.mjs tests/order-privacy.test.mjs",
+    "test:runtime": "node --test tests/rate-limiter.test.mjs tests/admin-auth-runtime.test.mjs tests/worker-runtime.test.mjs tests/assets.test.mjs",
     "test:schema": "python3 -m unittest discover -s tests -p 'test_confirmation_schema.py'"
   },
   "private": true,
   "devDependencies": {
     "@types/node": "^25.9.9",
     "autoprefixer": "^10.6.1",
+    "esbuild": "0.28.2",
     "miniflare": "5.20261012.0-beta",
     "postcss": "^8.5.30",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.9.3",
     "vite": "^8.3.4",
     "wrangler": "^4.151.0"
+  },
+  "dependencies": {
+    "@stablelib/pbkdf2": "2.0.2",
+    "@stablelib/sha256": "2.0.2"
   }
 }

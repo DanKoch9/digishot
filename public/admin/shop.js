@@ -98,7 +98,7 @@ export function createOrders({ api, run, status, focusKey }) {
         const icon = element('span', 'studio-empty-icon', '▢');
         icon.setAttribute('aria-hidden', 'true');
         empty.append(icon, element('h3', '', offline ? 'Your orders, at a glance' : cancelled ? 'No cancelled orders' : 'No orders yet'),
-            element('p', '', offline ? 'Connect with your admin key to manage orders and payment settings.' : cancelled ? 'Orders you cancel will appear here.' : 'New orders will appear here with their payment and delivery status.'));
+            element('p', '', offline ? 'Sign in with your password to manage orders and payment settings.' : cancelled ? 'Orders you cancel will appear here.' : 'New orders will appear here with their payment and delivery status.'));
         if (offline) {
             const button = element('button', 'studio-button studio-secondary', 'Connect to your workspace');
             button.type = 'button';

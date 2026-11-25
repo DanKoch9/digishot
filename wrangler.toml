@@ -19,9 +19,17 @@ run_worker_first = [
 ]
 not_found_handling = "none"
 
+[exports.AdminAuthenticator]
+type = "durable-object"
+storage = "sqlite"
+
 [exports.WaitlistRateLimiter]
 type = "durable-object"
 storage = "sqlite"
+
+[[durable_objects.bindings]]
+name = "ADMIN_AUTHENTICATOR"
+class_name = "AdminAuthenticator"
 
 [[durable_objects.bindings]]
 name = "WAITLIST_RATE_LIMITER"
@@ -72,6 +80,10 @@ simple = { limit = 30, period = 60 }
 [previews]
 
 [[previews.durable_objects.bindings]]
+name = "ADMIN_AUTHENTICATOR"
+class_name = "AdminAuthenticator"
+
+[[previews.durable_objects.bindings]]
 name = "WAITLIST_RATE_LIMITER"
 class_name = "WaitlistRateLimiter"
 
@@ -109,6 +121,10 @@ simple = { limit = 30, period = 60 }
 # no EMAIL binding, and no scheduler. Never deploy this environment remotely.
 [env.local]
 name = "digishot-local"
+
+[[env.local.durable_objects.bindings]]
+name = "ADMIN_AUTHENTICATOR"
+class_name = "AdminAuthenticator"
 
 [[env.local.durable_objects.bindings]]
 name = "WAITLIST_RATE_LIMITER"

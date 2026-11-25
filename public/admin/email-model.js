@@ -1,23 +1,12 @@
 export const ADMIN_KEY_STORAGE = 'digishot.email-admin.key';
 export const ADMIN_KEY_REVOCATION = 'digishot.email-admin.revocation';
 
-export function readAdminKey() {
-    // Never import an older, persistent key into a new tab session.
-    try { localStorage.removeItem(ADMIN_KEY_STORAGE); } catch {}
-    try { return sessionStorage.getItem(ADMIN_KEY_STORAGE) || ''; } catch { return ''; }
-}
-
-export function saveAdminKey(key) {
-    try { sessionStorage.setItem(ADMIN_KEY_STORAGE, key); return true; } catch { return false; }
-}
-
+// Remove credentials saved by older dashboard versions. Only a nonsecret sign-out
+// notification uses localStorage; authentication lives in an HttpOnly cookie.
 export function wipeAdminKey(notify = true) {
-    let cleared = true;
-    try { sessionStorage.removeItem(ADMIN_KEY_STORAGE); } catch { cleared = false; }
-    try { localStorage.removeItem(ADMIN_KEY_STORAGE); } catch { cleared = false; }
-    // Preserve cross-tab sign-out without sharing the bearer credential across tabs.
-    if (notify) try { localStorage.setItem(ADMIN_KEY_REVOCATION, crypto.randomUUID()); } catch { cleared = false; }
-    return cleared;
+    try { sessionStorage.removeItem(ADMIN_KEY_STORAGE); } catch {}
+    try { localStorage.removeItem(ADMIN_KEY_STORAGE); } catch {}
+    if (notify) try { localStorage.setItem(ADMIN_KEY_REVOCATION, crypto.randomUUID()); } catch {}
 }
 
 export function campaignStats(campaign) {

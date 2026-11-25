@@ -1,3 +1,4 @@
+import { PASSWORD_HASH, seedAdminSession, SESSION_TOKEN, DEV_SESSION_TOKEN } from './helpers/admin-session.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -14,10 +15,11 @@ function setup(t) {
     const db = createDatabase();
     db.sqlite.exec(readFileSync(new URL('../migrations/0003_email_campaigns.sql', import.meta.url), 'utf8'));
     t.after(db.close);
-    const env = { DB: db.DB, ENVIRONMENT: 'production', EMAIL_ADMIN_TOKEN: 'test-private-token', EMAIL: { send: async () => ({ messageId: 'cloudflare-accepted' }) } };
+    const env = { DB: db.DB, ENVIRONMENT: 'production', EMAIL_ADMIN_TOKEN: PASSWORD_HASH, EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH, EMAIL: { send: async () => ({ messageId: 'cloudflare-accepted' }) } };
+    const cookie = seedAdminSession(db, env, origin);
     const request = (path = '', body, headers = {}) => handleRequest(new Request(`${origin}/api/admin/emails${path}`, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: { Authorization: `Bearer ${env.EMAIL_ADMIN_TOKEN}`, Origin: origin, 'Content-Type': 'application/json', ...headers },
+        headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json', ...headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }), env);
     const signup = email => db.sqlite.prepare('INSERT INTO waitlist_signups(email) VALUES (?)').run(email);
@@ -29,7 +31,7 @@ test('campaign endpoints fail closed before touching D1/provider', async t => {
     const db = setup(t);
     let calls = 0;
     t.mock.method(globalThis, 'fetch', async () => { calls++; throw new Error('Unexpected network'); });
-    assert.equal((await db.request('', undefined, { Authorization: '' })).status, 401);
+    assert.equal((await db.request('', undefined, { Cookie: '' })).status, 401);
     assert.equal((await db.request('', draft, { Origin: 'https://attacker.example' })).status, 403);
     assert.equal((await db.request('', draft, { Origin: '' })).status, 403);
     db.env.EMAIL_ADMIN_TOKEN = '';
@@ -45,13 +47,13 @@ test('campaign API only accepts the HTTPS admin origin remotely, even with the c
         'http://admin.trydigishot.com', 'https://admin.trydigishot.com:8443',
     ]) {
         const response = await handleRequest(new Request(`${host}/api/admin/emails`, {
-            headers: { Authorization: `Bearer ${db.env.EMAIL_ADMIN_TOKEN}` },
+            headers: { Cookie: `__Host-digishot-admin=${SESSION_TOKEN}` },
         }), db.env);
         assert.equal(response.status, 403, host);
     }
     for (const method of ['GET', 'POST']) {
         const response = await handleRequest(new Request(`${origin}/api/admin/emails`, {
-            method, headers: { Authorization: `Bearer ${db.env.EMAIL_ADMIN_TOKEN}`, Origin: 'https://trydigishot.com' },
+            method, headers: { Cookie: `__Host-digishot-admin=${SESSION_TOKEN}`, Origin: 'https://trydigishot.com' },
             ...(method === 'POST' ? { body: '{}' } : {}),
         }), db.env);
         assert.equal(response.status, method === 'POST' ? 403 : 200);
@@ -68,9 +70,10 @@ test('development admin uses only its preview binding and rejects cross-environm
     const db = setup(t);
     db.signup('dev-only@example.com');
     const env = { ...db.env, ENVIRONMENT: 'preview', EMAIL: undefined };
+    seedAdminSession(db, env, devOrigin, DEV_SESSION_TOKEN);
     const request = (host, path = '', body) => handleRequest(new Request(`${host}/api/admin/emails${path}`, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: { Authorization: `Bearer ${env.EMAIL_ADMIN_TOKEN}`, Origin: host, 'Content-Type': 'application/json' },
+        headers: { Cookie: `__Host-digishot-admin=${DEV_SESSION_TOKEN}`, Origin: host, 'Content-Type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }), env);
     const result = await (await request(devOrigin)).json();
@@ -82,7 +85,7 @@ test('development admin uses only its preview binding and rejects cross-environm
         assert.equal((await request(host)).status, 403, host);
     }
     assert.equal((await handleRequest(new Request(`${devOrigin}/api/admin/emails`, {
-        headers: { Authorization: `Bearer ${env.EMAIL_ADMIN_TOKEN}` },
+        headers: { Cookie: `__Host-digishot-admin=${DEV_SESSION_TOKEN}` },
     }), db.env)).status, 403, 'production cannot expose its DB on the dev admin host');
     const id = crypto.randomUUID();
     assert.equal((await request(devOrigin, '', { ...draft, id })).status, 201);

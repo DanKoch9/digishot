@@ -12,3 +12,8 @@ __pycache__/
 .wrangler/
 .workfiles/
 /.env.email-admin
+
+/.env.email-admin.dev
+/.dev.vars.local
+
+/.env.admin-passwords

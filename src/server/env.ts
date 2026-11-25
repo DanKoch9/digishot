@@ -6,6 +6,7 @@ declare global {
             // Secrets are configured separately from wrangler.toml.
             TURNSTILE_SECRET?: string;
             EMAIL_ADMIN_TOKEN?: string;
+            EMAIL_ADMIN_TOKEN_DEV?: string;
         }
     }
 }

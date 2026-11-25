@@ -4,6 +4,7 @@ import { processDueConfirmations } from './src/server/lib/confirmations.ts';
 import { processDueCampaigns } from './src/server/lib/campaign-delivery.ts';
 import { processOrderNotifications } from './src/server/lib/order-notifications.ts';
 
+export { AdminAuthenticator } from './src/server/lib/admin-authenticator.ts';
 export { WaitlistRateLimiter } from './src/server/lib/rate-limiter.ts';
 
 export default {
