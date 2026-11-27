@@ -11,7 +11,7 @@ export interface ShopOrder {
     name: string; email: string; phone: string; street: string; city: string;
     postal_code: string; country: string; note: string;
     price_cents: number; shipping_cents: number; iban: string; recipient: string;
-    message_template: string; variable_symbol: string; constant_symbol: string;
+    message_template: string; vs_prefix: string; variable_symbol: string; constant_symbol: string;
     specific_symbol: string; due_date: string; status: string; environment: string;
     created_at: string; language: 'cz' | 'en';
 }

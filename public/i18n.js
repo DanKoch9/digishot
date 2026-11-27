@@ -53,6 +53,7 @@ export const I18N = {
     footerNewsletterTitle: 'Chceš vědět o tajných festivalových dropech?',
     footerNewsletterDesc: 'Zadej svůj e-mail a přidej se na VIP waitlist s 20% slevou na Drop #1.',
     footerSubscribeBtn: 'Odebírat',
+    footerSupportTitle: 'Zákaznická podpora',
     footerCopyright: '© 2026 DigiShot. Všechna práva vyhrazena. Navrženo pro party generaci.',
     modalTitle: 'VIP Rezervace do Dropu #1',
     modalSubtitle: 'Drop #1 se připravuje — limitovaná série 75 kusů. Zaregistruj se a získej přednostní nákupní přístup a slevu 20 %.',
@@ -215,6 +216,7 @@ export const I18N = {
     footerNewsletterTitle: 'Want access to secret festival drops?',
     footerNewsletterDesc: 'Enter your email to join the VIP waitlist with 20% off Drop #1.',
     footerSubscribeBtn: 'Subscribe',
+    footerSupportTitle: 'Customer support',
     footerCopyright: '© 2026 DigiShot. All rights reserved. Built for the party generation.',
     modalTitle: 'VIP Drop #1 Reservation',
     modalSubtitle: 'Drop #1 in preparation — limited 75 pieces. Register to secure priority purchase access and 20% discount.',
@@ -526,6 +528,8 @@ export function renderTranslations(lang) {
   if (fNewsD) fNewsD.innerText = t.footerNewsletterDesc;
   const fSubB = document.getElementById('footer-subscribe-btn-text');
   if (fSubB) fSubB.innerText = t.footerSubscribeBtn;
+  const fSupport = document.getElementById('footer-support-title');
+  if (fSupport) fSupport.innerText = t.footerSupportTitle;
   const fCopy = document.getElementById('footer-copyright');
   if (fCopy) fCopy.innerText = t.footerCopyright;
   const fLinkVar = document.getElementById('footer-link-variants');

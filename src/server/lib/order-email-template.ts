@@ -3,6 +3,9 @@ import type { ConfirmationEmailMessage } from './confirmation-template.ts';
 
 export function customerOrderMessage(order: ShopOrder, step: string): ConfirmationEmailMessage {
     const en = order.language === 'en';
+    // The legacy checkout stores the ID-based reference before the customer pays.
+    const paymentReported = step === 'awaiting_payment'
+        && order.variable_symbol !== `${order.vs_prefix}${String(order.id).padStart(7, '0')}`;
     const pay = paymentDetails(order);
     const money = (cents: number) => new Intl.NumberFormat(en ? 'en-GB' : 'cs-CZ', {
         style: 'currency', currency: 'CZK',
@@ -11,20 +14,29 @@ export function customerOrderMessage(order: ShopOrder, step: string): Confirmati
         ? { blush: 'Blush', white: 'White', brown: 'Brown', purple: 'Purple', black: 'Black' }
         : { blush: 'Růžová', white: 'Bílá', brown: 'Hnědá', purple: 'Fialová', black: 'Černá' };
     const subjects: Record<string, string> = en
-        ? { awaiting_payment: 'Order received — awaiting payment', paid: 'Payment received', shipped: 'Your camera has shipped' }
-        : { awaiting_payment: 'Objednávka přijata — čekáme na platbu', paid: 'Platba přijata', shipped: 'Foťák je na cestě' };
+        ? { awaiting_payment: paymentReported ? 'Payment awaiting confirmation' : 'Order received — awaiting payment',
+            paid: 'Payment received', shipped: 'Your camera has shipped' }
+        : { awaiting_payment: paymentReported ? 'Platba čeká na potvrzení' : 'Objednávka přijata — čekáme na platbu',
+            paid: 'Platba přijata', shipped: 'Foťák je na cestě' };
     const updates: Record<string, string> = en
-        ? { awaiting_payment: 'Thank you for your order. Please pay by bank transfer using the details below.',
+        ? { awaiting_payment: paymentReported
+            ? 'Thanks for letting us know you’ve sent the payment. We’ll email you once we’ve confirmed it.'
+            : 'Thank you for your order. Please pay by bank transfer using the details below.',
             paid: 'We have received your payment. We are preparing your camera for shipping. You do not need to pay again.',
             shipped: 'Your DigiShot has been shipped to the address below. Thank you for your order.' }
-        : { awaiting_payment: 'Děkujeme za objednávku. Zaplať prosím převodem podle údajů níže.',
+        : { awaiting_payment: paymentReported
+            ? 'Díky, že jsi nám dal/a vědět o odeslání platby. Jakmile platbu ověříme, pošleme ti e-mail.'
+            : 'Děkujeme za objednávku. Zaplať prosím převodem podle údajů níže.',
             paid: 'Platbu jsme přijali. Připravujeme tvůj foťák k odeslání. Znovu už nic neplať.',
             shipped: 'Tvůj DigiShot jsme odeslali na adresu níže. Děkujeme za objednávku.' };
     const test = order.environment !== 'production' ? '[TEST] ' : '';
     const lines = [
         `${test}DigiShot / ${orderNumber(order)}`, '',
         ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
-        updates[step], '', `DigiShot · ${colours[order.variant]} · 1 ${en ? 'camera' : 'kus'}`,
+        updates[step], '',
+        ...(paymentReported || step === 'paid'
+            ? [en ? 'Estimated delivery is 5–6 weeks.' : 'Odhadovaná doba doručení je 5–6 týdnů.', ''] : []),
+        `DigiShot · ${colours[order.variant]} · 1 ${en ? 'camera' : 'kus'}`,
         `${en ? 'Camera' : 'Foťák'}: ${money(order.price_cents)}`,
         `${en ? 'Shipping' : 'Doručení'}: ${money(order.shipping_cents)}`,
         `${en ? 'Total' : 'Celkem'}: ${money(pay.total_cents)}`, '',
@@ -32,7 +44,7 @@ export function customerOrderMessage(order: ShopOrder, step: string): Confirmati
         `${order.postal_code} ${order.city}`, en ? 'Czech Republic' : 'Česká republika', order.phone,
         ...(order.note ? [`${en ? 'Delivery note' : 'Poznámka k doručení'}: ${order.note}`] : []),
     ];
-    if (step === 'awaiting_payment') lines.push('',
+    if (step === 'awaiting_payment' && !paymentReported) lines.push('',
         en ? 'Payment details:' : 'Platební údaje:', `IBAN: ${order.iban}`,
         `${en ? 'Recipient' : 'Příjemce'}: ${order.recipient}`,
         `${en ? 'Amount' : 'Částka'}: ${money(pay.total_cents)}`,
