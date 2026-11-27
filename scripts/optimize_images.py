@@ -73,20 +73,14 @@ def encode(image, key, width, fmt, quality):
     return path.relative_to(PUBLIC).as_posix(), len(data)
 
 
-def variants(image, key, widths, sizes, webp_quality, avif_quality, crop_center=None, fallback_width=None):
+def variants(image, key, widths, sizes, webp_quality, avif_quality, fallback_width=None):
     sources = {'avif': [], 'webp': []}
     fallbacks = {}
     for width in widths:
-        if crop_center is not None:
-            resized = ImageOps.fit(
-                image, (width, round(width * 4 / 3)), Image.Resampling.LANCZOS,
-                centering=crop_center,
-            )
-        else:
-            resized = image.resize(
-                (width, round(image.height * width / image.width)),
-                Image.Resampling.LANCZOS,
-            )
+        resized = image.resize(
+            (width, round(image.height * width / image.width)),
+            Image.Resampling.LANCZOS,
+        )
         for fmt, quality in [('avif', avif_quality), ('webp', webp_quality)]:
             url, byte_count = encode(resized, key, width, fmt, quality)
             sources[fmt].append(f'{url} {width}w')
@@ -219,12 +213,7 @@ def main():
         with Image.open(GALLERY_ORIGINALS / f'shot{number}.JPG') as source:
             image = ImageOps.exif_transpose(source).convert('RGB')
         key = f'shot{number}-card'
-        # Leave room for the handbag on the left side of the first shot.
-        crop_center = (0.36, 0.5) if number == 1 else (0.5, 0.5)
-        assets[key] = variants(
-            image, key, GALLERY_WIDTHS, GALLERY_SIZES, 78, 48,
-            crop_center=crop_center, fallback_width=256,
-        )
+        assets[key] = variants(image, key, GALLERY_WIDTHS, GALLERY_SIZES, 78, 48, fallback_width=256)
         key = f'shot{number}-lightbox'
         assets[key] = variants(image, key, [800, 1600], LIGHTBOX_SIZES, 85, 63)
     update_frontend(assets, generate_logos())

@@ -46,7 +46,7 @@ export const IMAGE_ASSETS = {
     "webp": "assets/gallery/thumbnails/192/shot1.webp 192w, assets/gallery/thumbnails/256/shot1.webp 256w, assets/gallery/thumbnails/320/shot1.webp 320w, assets/gallery/thumbnails/384/shot1.webp 384w, assets/gallery/thumbnails/480/shot1.webp 480w, assets/gallery/thumbnails/640/shot1.webp 640w, assets/gallery/thumbnails/960/shot1.webp 960w",
     "sizes": "auto, (min-width: 1280px) 284px, (min-width: 1024px) calc(25vw - 36px), (min-width: 768px) calc(25vw - 29px), (min-width: 640px) calc(50vw - 36px), calc(50vw - 24px)",
     "width": 960,
-    "height": 1280
+    "height": 720
   },
   "shot1-lightbox": {
     "src": "assets/gallery/800/shot1.webp",
@@ -62,7 +62,7 @@ export const IMAGE_ASSETS = {
     "webp": "assets/gallery/thumbnails/192/shot2.webp 192w, assets/gallery/thumbnails/256/shot2.webp 256w, assets/gallery/thumbnails/320/shot2.webp 320w, assets/gallery/thumbnails/384/shot2.webp 384w, assets/gallery/thumbnails/480/shot2.webp 480w, assets/gallery/thumbnails/640/shot2.webp 640w, assets/gallery/thumbnails/960/shot2.webp 960w",
     "sizes": "auto, (min-width: 1280px) 284px, (min-width: 1024px) calc(25vw - 36px), (min-width: 768px) calc(25vw - 29px), (min-width: 640px) calc(50vw - 36px), calc(50vw - 24px)",
     "width": 960,
-    "height": 1280
+    "height": 720
   },
   "shot2-lightbox": {
     "src": "assets/gallery/800/shot2.webp",
@@ -78,7 +78,7 @@ export const IMAGE_ASSETS = {
     "webp": "assets/gallery/thumbnails/192/shot3.webp 192w, assets/gallery/thumbnails/256/shot3.webp 256w, assets/gallery/thumbnails/320/shot3.webp 320w, assets/gallery/thumbnails/384/shot3.webp 384w, assets/gallery/thumbnails/480/shot3.webp 480w, assets/gallery/thumbnails/640/shot3.webp 640w, assets/gallery/thumbnails/960/shot3.webp 960w",
     "sizes": "auto, (min-width: 1280px) 284px, (min-width: 1024px) calc(25vw - 36px), (min-width: 768px) calc(25vw - 29px), (min-width: 640px) calc(50vw - 36px), calc(50vw - 24px)",
     "width": 960,
-    "height": 1280
+    "height": 720
   },
   "shot3-lightbox": {
     "src": "assets/gallery/800/shot3.webp",
