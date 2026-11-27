@@ -102,7 +102,7 @@ export const IMAGE_ASSETS = {
     "webp": "assets/gallery/800/shot4.webp 800w, assets/gallery/shot4.webp 1600w",
     "sizes": "(min-width: 640px) min(848px, calc(100vw - 112px), 93.333vh), min(calc(100vw - 64px), 93.333vh)",
     "width": 1600,
-    "height": 1200
+    "height": 2133
   }
 };
 // END GENERATED IMAGE ASSETS
