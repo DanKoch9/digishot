@@ -2,7 +2,7 @@ import { I18N, renderTranslations } from './i18n.js';
 import { VARIANTS, renderVariant, renderPricing } from './product.js';
 import { setResponsiveImage } from './images.js';
 import { createDialogManager } from './dialogs.js';
-import { sound, triggerFlash } from './effects.js';
+import { sound } from './effects.js';
 import { createShop } from './shop.js';
 import { initPreferences } from './preferences.js';
 import { priceText } from './signup.js';
@@ -38,7 +38,7 @@ const shop = createShop({ getLanguage: () => currentLang, getVariant: () => sele
 
 function updateVariant(variantId) {
   selectedVariant = VARIANTS[variantId] ? variantId : 'blush';
-  renderVariant(selectedVariant, currentLang);
+  renderVariant(selectedVariant);
   shop.render();
 }
 
@@ -52,7 +52,7 @@ function updateLanguage(lang) {
   currentLang = I18N[lang] ? lang : 'cz';
   setStoredItem(STORAGE_KEY_LANG, currentLang);
   renderTranslations(currentLang);
-  renderVariant(selectedVariant, currentLang);
+  renderVariant(selectedVariant);
   shop.render();
   updatePricing();
 }
@@ -169,13 +169,15 @@ function init() {
   if (mobileMenuToggle && mobileMenu) {
     mobileMenuToggle.addEventListener('click', function() {
       sound.playClick();
-      mobileMenu.classList.toggle('hidden');
-      if (hamburgerIcon) hamburgerIcon.classList.toggle('hidden');
-      if (closeMenuIcon) closeMenuIcon.classList.toggle('hidden');
+      const open = !mobileMenu.classList.toggle('hidden');
+      mobileMenuToggle.setAttribute('aria-expanded', String(open));
+      if (hamburgerIcon) hamburgerIcon.classList.toggle('hidden', open);
+      if (closeMenuIcon) closeMenuIcon.classList.toggle('hidden', !open);
     });
     document.querySelectorAll('.mobile-nav-link').forEach(link => {
       link.addEventListener('click', function() {
         mobileMenu.classList.add('hidden');
+        mobileMenuToggle.setAttribute('aria-expanded', 'false');
         if (hamburgerIcon) hamburgerIcon.classList.remove('hidden');
         if (closeMenuIcon) closeMenuIcon.classList.add('hidden');
       });
@@ -190,10 +192,6 @@ function init() {
       updateVariant(vId);
     });
   });
-
-  // Camera Click Target
-  const cameraTarget = document.getElementById('camera-click-target');
-  if (cameraTarget) cameraTarget.addEventListener('click', triggerFlash);
 
   const lightboxModal = document.getElementById('lightbox-modal');
   const lightboxCloseBtn = document.getElementById('lightbox-close-btn');
