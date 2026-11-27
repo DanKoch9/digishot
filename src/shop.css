@@ -105,13 +105,18 @@
   .shop-totals > div { padding: 7px 0; }
   .shop-totals .shop-grand-total { padding-top: 12px; }
   .payment-qr-panel { padding: 24px; }
+  .payment-qr { max-width: 200px; margin: 16px auto; }
+  .shop-payment-details { margin: 0 0 24px; }
+  .shop-payment-details > div { padding: 8px 0; }
+  .shop-payment-details dd { align-items: center; }
+  .shop-payment-details button { min-height: 32px; padding: 0 8px; }
   .payment-layout > div { display: contents; }
   .payment-layout { gap: 0; }
   #payment-number { order: 0; }
   #payment-title { order: 1; }
-  #payment-status { order: 2; }
-  #payment-qr-panel { order: 3; margin: 0 0 24px; }
-  #payment-instructions { order: 4; }
+  #payment-status { order: 2; margin-bottom: 20px; }
+  #payment-instructions { order: 3; }
+  #payment-qr-panel { order: 4; margin: 0 0 24px; }
   #payment-view > div > .shop-fineprint { order: 5; }
   #refresh-order { order: 6; justify-self: start; }
   #new-order { order: 7; justify-self: start; }

@@ -73,7 +73,13 @@
         <h1 id="payment-title" tabindex="-1" data-text="paymentTitle">Zaplať.<br>A potvrď nám to.</h1>
         <p id="payment-status" class="shop-intro"></p>
         <div id="payment-instructions">
-          <p id="payment-scan" class="shop-fineprint" data-text="scan">Naskenuj QR kód nebo ho načti z galerie v bance.</p>
+          <div id="bank-payment" class="bank-payment" hidden>
+            <button id="pay-in-bank" type="button" class="shop-primary" aria-describedby="bank-payment-banks bank-payment-hint bank-payment-moneta" data-text="bankPay">Otevřít banku</button>
+            <p id="bank-payment-banks" class="shop-fineprint" data-text="bankPayBanks">Air Bank · KB+ · Fio · MONETA · Raiffeisenbank</p>
+            <p id="bank-payment-hint" class="shop-fineprint" data-text="bankPayHint">Vyber banku a potvrď v ní platbu. Chybí v nabídce? Použij QR kód.</p>
+            <p id="bank-payment-moneta" class="shop-fineprint" data-text="bankPayMoneta">MONETA: funkci zapni v nastavení Smart Banky → Pokročilé funkce.</p>
+            <p id="bank-payment-status" class="shop-fineprint" role="status" aria-live="polite"></p>
+          </div>
           <dl id="payment-details" class="shop-payment-details"></dl>
         </div>
         <p id="payment-saved" class="shop-fineprint" data-text="saved" hidden>Potvrzení a stav zásilky pošleme e-mailem.</p>
@@ -81,16 +87,10 @@
         <button id="new-order" class="shop-text-button" data-text="another">Objednat další foťák</button>
       </div>
       <aside id="payment-qr-panel" class="payment-qr-panel">
-        <div id="bank-payment" class="bank-payment" hidden>
-          <p id="bank-payment-banks" class="shop-fineprint" data-text="bankPayBanks">Air Bank · KB+ · Fio · MONETA · Raiffeisenbank</p>
-          <button id="pay-in-bank" type="button" class="shop-primary" aria-describedby="bank-payment-banks bank-payment-hint bank-payment-moneta" data-text="bankPay">Otevřít banku</button>
-          <p id="bank-payment-hint" class="shop-fineprint" data-text="bankPayHint">Vyber banku a potvrď v ní platbu. Chybí v nabídce? Použij QR kód.</p>
-          <p id="bank-payment-moneta" class="shop-fineprint" data-text="bankPayMoneta">MONETA: funkci zapni v nastavení Smart Banky → Pokročilé funkce.</p>
-          <p id="bank-payment-status" class="shop-fineprint" role="status" aria-live="polite"></p>
-        </div>
         <span class="shop-eyebrow">QR PLATBA / CZK</span><div id="payment-qr" class="payment-qr"></div>
         <strong id="payment-total" class="payment-total"></strong>
-        <a id="download-qr" class="shop-secondary" download="digishot-qr-platba.png" data-text="download">Stáhnout QR kód ↓</a>
+        <p id="payment-scan" class="shop-fineprint" data-text="scan">Naskenuj QR kód nebo ho načti z galerie v bance.</p>
+        <a id="download-qr" class="shop-secondary" download="digishot-qr-platba.png" data-text="download">Stáhnout QR kód (PNG) ↓</a>
         <p class="shop-fineprint" data-text="paymentDelay" role="note">Přijetí platby ověříme do 24 hodin.</p>
         <button id="confirm-payment" type="button" class="shop-primary" aria-describedby="payment-confirmation" data-text="iPaid">Zaplatil/a jsem</button>
         <p id="payment-confirmation" class="shop-fineprint" role="status" aria-live="polite"></p>

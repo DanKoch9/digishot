@@ -237,6 +237,21 @@ const paymentOrder = { number: 'DS-0000001', variant: 'blush', status: 'awaiting
   price_cents: 149000, shipping_cents: 7900, total_cents: 156900, iban: 'CZ5855000000001265098001',
   variable_symbol: '260000001', spayd: 'SPD*1.0*ACC:CZ5855000000001265098001*AM:1569.00*CC:CZK*X-VS:260000001' };
 
+test('the payment message can be copied exactly as shown to the customer', async () => {
+  const message = 'DigiShot 260000001';
+  const copied = [];
+  const app = await checkout({ paymentOrder: { ...paymentOrder, message }, navigator: {
+    clipboard: { async writeText(value) { copied.push(value); } },
+  } });
+  await app.submit();
+  const row = app.element('payment-details').children.find(({ children: [label] }) => label.textContent === COPY.cz.message);
+  const [text, button] = row.children[1].children;
+  assert.equal(text.textContent, message);
+  await button.events.click();
+  assert.deepEqual(copied, [message]);
+  assert.equal(button.textContent, COPY.cz.copied);
+});
+
 test('bank payment opens the chooser immediately with only the QR file and never marks the order paid', async () => {
   const sent = [];
   let finish;

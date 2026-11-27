@@ -105,7 +105,7 @@ function showPayment(value, focus = true) {
     if (!detail) continue;
     const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'), text = document.createElement('span');
     dt.textContent = t(key); text.textContent = detail; dd.append(text);
-    if (['iban', 'vs', 'total', 'ks', 'ss'].includes(key)) {
+    if (['iban', 'vs', 'total', 'message', 'ks', 'ss'].includes(key)) {
       const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = t('copy');
       copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(key === 'total' ? (value.total_cents / 100).toFixed(2) : detail); copy.textContent = t('copied'); } catch { text.setAttribute('tabindex', '0'); text.focus(); } }); dd.append(copy);
     }
