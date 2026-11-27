@@ -5,84 +5,54 @@ export const VARIANTS = {
     id: 'blush',
     name: 'DigiShot Blush',
     colorDot: '#FFB7C5',
-    glowClass: 'glow-blush',
-    glowColor: 'rgba(255, 112, 166, 0.45)',
-    badgeText: 'BLUSH PINK EDITION',
-    image: 'camera-pink',
-    czDesc: 'Pastelově růžová & vanilkový krém. Vlajková loď a hit TikToku, perfektní k party outfitu a festivalovému třpytkovému líčení.',
-    enDesc: 'Pastel Pink & Cream White. Flagship drop and TikTok favorite matching your party outfits and glitter makeup.'
+    image: 'camera-pink'
   },
   white: {
     id: 'white',
     name: 'DigiShot Retro White',
     colorDot: '#E2E8F0',
-    glowClass: 'glow-white',
-    glowColor: 'rgba(255, 255, 255, 0.4)',
-    badgeText: 'RETRO WHITE EDITION',
-    image: 'camera-white',
-    czDesc: 'Čistá křídově bílá evokující ikonické foťáky počátku milénia. Minimalismus v ryzí retro podobě.',
-    enDesc: 'Clean chalk white celebrating the iconic digital cameras of the early 2000s. Pure lo-fi minimalism.'
+    image: 'camera-white'
   },
   brown: {
     id: 'brown',
     name: 'DigiShot Classic',
     colorDot: '#8D4F28',
-    glowClass: 'glow-classic',
-    glowColor: 'rgba(141, 79, 40, 0.45)',
-    badgeText: 'VINTAGE CLASSIC EDITION',
-    image: 'camera-brown',
-    czDesc: 'Koňaková kůže & terakota. Nadčasová vintage estetika pro elegantní noční akce a stylové večírky.',
-    enDesc: 'Cognac Leather & Terracotta. Timeless vintage vibe built for aesthetic night raves and stylish party nights.'
+    image: 'camera-brown'
   },
   purple: {
     id: 'purple',
     name: 'DigiShot Purple',
     colorDot: '#9333EA',
-    glowClass: 'glow-purple',
-    glowColor: 'rgba(147, 51, 234, 0.45)',
-    badgeText: 'DEEP PURPLE EDITION',
-    image: 'camera-purple',
-    czDesc: 'Sytě fialový odstín s noční klubovou aurou. Navrženo pro noční ravy, neonová světla a festivalový vibe.',
-    enDesc: 'Deep electric purple with neon night vibes. Engineered for underground raves and festival lighting.'
+    image: 'camera-purple'
   },
   black: {
     id: 'black',
     name: 'DigiShot Noir',
     colorDot: '#27272A',
-    glowClass: 'glow-noir',
-    glowColor: 'rgba(39, 39, 42, 0.5)',
-    badgeText: 'CLASSIC NOIR EDITION',
-    image: 'camera-black',
-    czDesc: 'Matná černá & minimalistický industriální styl. Diskrétní společník na divoké klubové afterparty.',
-    enDesc: 'Matte noir black & industrial stealth finish. Sleek, minimal, and party-proof companion for late-night afters.'
+    image: 'camera-black'
   }
 };
 
-export function renderVariant(variantId, lang) {
+export function renderVariant(variantId) {
   if (!VARIANTS[variantId]) variantId = 'blush';
   const v = VARIANTS[variantId];
 
-  // 1. Update Camera Render Image & Glow
   const cameraImg = document.getElementById('camera-render-img');
-  setResponsiveImage(cameraImg, v.image);
-  if (cameraImg) cameraImg.alt = v.name;
-  const ambientGlow = document.getElementById('camera-ambient-glow');
-  if (ambientGlow) {
-    ambientGlow.className = `absolute w-[300px] h-[300px] sm:w-[420px] sm:h-[420px] rounded-full filter blur-3xl -z-10 pointer-events-none transition-colors duration-700 animate-pulse-glow ${v.glowClass}`;
-    ambientGlow.style.backgroundColor = v.glowColor;
+  if (cameraImg) {
+    const picture = cameraImg.closest('picture');
+    const changed = picture.dataset.image !== v.image;
+    setResponsiveImage(cameraImg, v.image);
+    cameraImg.alt = v.name;
+    if (changed && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cameraImg.decode().then(() => {
+        if (picture.dataset.image === v.image) {
+          cameraImg.animate([{ opacity: .55 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+        }
+      }, () => {});
+    }
   }
-  const badgeDot = document.getElementById('camera-badge-dot');
-  if (badgeDot) badgeDot.style.backgroundColor = v.colorDot;
-  const badgeText = document.getElementById('camera-badge-text');
-  if (badgeText) badgeText.innerText = v.badgeText;
 
-  // 2. Update Variant Details in Right Column
-  const displayTitle = document.getElementById('variant-display-title');
-  if (displayTitle) displayTitle.innerText = v.name;
-  const displayDesc = document.getElementById('variant-display-desc');
-  if (displayDesc) displayDesc.innerText = lang === 'en' ? v.enDesc : v.czDesc;
-
-  // 3. Update Hero Color Pills Active State
+  // Update Hero Color Pills Active State
   document.querySelectorAll('.variant-pill-btn').forEach(btn => {
     const isMatch = btn.getAttribute('data-variant') === variantId;
     btn.setAttribute('aria-pressed', String(isMatch));
@@ -93,21 +63,11 @@ export function renderVariant(variantId, lang) {
     }
   });
 
-  // 4. Update Variants Selector Grid Cards Active State
-  document.querySelectorAll('.variant-select-card').forEach(card => {
-    const isMatch = card.getAttribute('data-variant') === variantId;
-    card.setAttribute('aria-pressed', String(isMatch));
-    const check = card.querySelector('.active-check');
-    if (isMatch) {
-      card.className = 'variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-emerald-500/10 border-emerald-500 shadow-sm ring-1 ring-emerald-500';
-      if (check) check.classList.remove('hidden');
-    } else {
-      card.className = 'variant-select-card p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer bg-white dark:bg-white/5 border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/20 text-slate-600 dark:text-slate-400';
-      if (check) check.classList.add('hidden');
-    }
+  document.querySelectorAll('.variant-select-card').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.variant === variantId));
   });
 
-  // 5. Update Modal Variant Buttons Active State
+  // Update Modal Variant Buttons Active State
   document.querySelectorAll('.modal-variant-btn').forEach(btn => {
     const isMatch = btn.getAttribute('data-variant') === variantId;
     btn.setAttribute('aria-pressed', String(isMatch));
@@ -118,7 +78,7 @@ export function renderVariant(variantId, lang) {
     }
   });
 
-  // 6. Update Mobile Sticky Bottom Dots Active State
+  // Update Mobile Sticky Bottom Dots Active State
   document.querySelectorAll('.mobile-bottom-dot').forEach(dot => {
     const isMatch = dot.getAttribute('data-variant') === variantId;
     dot.setAttribute('aria-pressed', String(isMatch));

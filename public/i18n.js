@@ -5,8 +5,8 @@ export const I18N = {
     navGallery: 'Galerie fotek',
     navCta: 'Waitlist Drop →',
     heroBadge: 'DIGICAM COMEBACK JE TADY',
-    heroTitle: 'Fotky jako z roku 2005. Párty jako dnes.',
-    heroSubtitle: 'Retro foťák s ostrým bleskem pro ten nefalšovaný Y2K vibe. Nevidíš, co jsi vyfotil – a přesně v tom je to kouzlo.',
+    heroTitle: 'DigiShot',
+    heroSubtitle: 'Digitální foťák bez displeje.',
     heroChooseColor: 'Vyber si svůj styl:',
     heroEmailPlaceholder: 'Tvůj e-mail pro slevový kód',
     heroSubmitBtn: 'Rezervovat si místo',
@@ -29,25 +29,25 @@ export const I18N = {
     mobileRemainingLabel: 'LIMITOVANÁ SÉRIE',
     myVipPass: 'Můj VIP Pass',
     variantsTag: '5 IKONICKÝCH EDIC',
-    variantsHeading: 'Vyber si barvu, která ti sedne k outfitu.',
+    variantsHeading: 'Vyber si barvu',
     variantsSubheading: 'Všechny varianty mají drsný retro blesk a okamžité USB-C propojení s mobilem.',
     variantsSelectColor: 'Zvolit barvu:',
     variantsReserveBtn: 'Zarezervovat v dropu #1 (sleva -20 %)',
-    specNoScreenTitle: 'ŽÁDNÝ DISPLEJ',
-    specNoScreenDesc: 'Už žádné nekonečné přefocování ani zírání do obrazovky. Vyfoť to a užívej si večírek naplno.',
-    specFlashTitle: 'SILNÝ VINTAGE XENON BLESK',
-    specFlashDesc: 'Ostrý blesk s charakteristickým glow efektem, který okamžitě promění každou noční fotku v ikonický záběr.',
-    specUsbTitle: 'BLESKOVÝ USB-C PŘENOS',
-    specUsbDesc: 'Ráno po party zapoj kabel přímo do iPhonu nebo Androidu a všechny fotky máš během 5 vteřin v galerii.',
-    boxTitle: 'Co najdeš v balení:',
+    specNoScreenTitle: 'Bez displeje',
+    specNoScreenDesc: 'Fotky si prohlédneš až po přenosu.',
+    specFlashTitle: 'Xenonový blesk',
+    specFlashDesc: 'Přímý blesk pro focení ve tmě.',
+    specUsbTitle: 'USB-C',
+    specUsbDesc: 'Přenos fotek do mobilu a nabíjení.',
+    boxTitle: 'V balení',
     boxItems: [
-      'DigiShot retro fotoaparát',
-      'MicroSD paměťová karta (až 500 fotek v balení)',
-      'USB-C kabel pro okamžitý přenos do mobilu i nabíjení',
-      'Nastavitelný řemínek na ruku'
+      'Fotoaparát DigiShot',
+      'MicroSD karta (až 500 fotek)',
+      'USB-C kabel',
+      'Nastavitelný řemínek na zápěstí'
     ],
     galleryTag: 'SHOT ON DIGISHOT',
-    galleryHeading: 'Žádný displej. Čistá nostalgie.',
+    galleryHeading: 'Vyfoceno na DigiShot',
     gallerySubheading: 'Reálné momenty pořízené přímo fotoaparátem DigiShot.',
     footerTagline: 'Tajemství noci zachycené v retro stylu. Žádné displeje, žádné přetvářky.',
     footerNewsletterTitle: 'Chceš vědět o tajných festivalových dropech?',
@@ -168,8 +168,8 @@ export const I18N = {
     navGallery: 'Photo Gallery',
     navCta: 'Waitlist Drop →',
     heroBadge: 'THE DIGICAM COMEBACK IS HERE',
-    heroTitle: 'Photos like it\'s 2005. Parties like it\'s now.',
-    heroSubtitle: 'A retro camera with a harsh flash for that genuine Y2K vibe. You can\'t see what you shot – and that\'s the magic.',
+    heroTitle: 'DigiShot',
+    heroSubtitle: 'A digital camera with no screen.',
     heroChooseColor: 'Pick your style:',
     heroEmailPlaceholder: 'Your email for the discount code',
     heroSubmitBtn: 'Save my spot',
@@ -192,25 +192,25 @@ export const I18N = {
     mobileRemainingLabel: 'LIMITED RUN',
     myVipPass: 'My VIP Pass',
     variantsTag: '5 ICONIC EDITIONS',
-    variantsHeading: 'Pick the color that matches your fit.',
+    variantsHeading: 'Choose your color',
     variantsSubheading: 'All variants feature a harsh retro flash and instant USB-C phone sync.',
     variantsSelectColor: 'Select Color:',
     variantsReserveBtn: 'Reserve in Drop #1 (-20% OFF)',
-    specNoScreenTitle: 'NO SCREEN',
-    specNoScreenDesc: 'No endless retakes or staring at a glowing display. Snap the moment and live the party.',
-    specFlashTitle: 'VINTAGE XENON FLASH',
-    specFlashDesc: 'Sharp harsh flash with signature glow effect that instantly turns any night photo into an iconic shot.',
-    specUsbTitle: 'LIGHTNING USB-C SYNC',
-    specUsbDesc: 'The morning after, plug the cable into your iPhone or Android and all photos dump in 5 seconds flat.',
-    boxTitle: "What's in the box:",
+    specNoScreenTitle: 'No screen',
+    specNoScreenDesc: 'See your photos after transferring them.',
+    specFlashTitle: 'Xenon flash',
+    specFlashDesc: 'Direct flash for shooting in the dark.',
+    specUsbTitle: 'USB-C',
+    specUsbDesc: 'Transfer photos to your phone and charge the camera.',
+    boxTitle: 'In the box',
     boxItems: [
-      'DigiShot retro digital camera',
-      'MicroSD memory card (up to 500 photos)',
-      'USB-C cable for instant phone sync & fast charging',
-      'Adjustable wrist lanyard'
+      'DigiShot camera',
+      'MicroSD card (up to 500 photos)',
+      'USB-C cable',
+      'Adjustable wrist strap'
     ],
     galleryTag: 'SHOT ON DIGISHOT',
-    galleryHeading: 'No screen. Pure nostalgia.',
+    galleryHeading: 'Shot on DigiShot',
     gallerySubheading: 'Real chaotic moments captured directly with DigiShot.',
     footerTagline: 'The secret of the night captured in lo-fi retro style. No screens, no faking.',
     footerNewsletterTitle: 'Want access to secret festival drops?',
@@ -495,13 +495,7 @@ export function renderTranslations(lang) {
     bList.replaceChildren(
         ...t.boxItems.map(item => {
           const li = document.createElement('li');
-          li.className = 'flex items-start space-x-2';
-          const check = document.createElement('span');
-          check.className = 'text-emerald-500 flex-shrink-0 mt-0.5';
-          check.textContent = '✓';
-          const text = document.createElement('span');
-          text.textContent = item;
-          li.append(check, text);
+          li.textContent = item;
           return li;
         })
     );

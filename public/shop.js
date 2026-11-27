@@ -5,7 +5,7 @@ import { createShopCountdown, shopOpeningDelay, shopOpeningMessage } from './sho
 // The storefront now sells directly; historical waitlist records stay private.
 Object.assign(I18N.cz, {
   navCta: 'Objednat foťák →', heroSubmitBtn: 'Objednat foťák →',
-  heroMicrocopy: 'Vybereš barvu, vyplníš adresu a zaplatíš QR kódem.',
+  heroMicrocopy: '',
   heroStep1: 'Vyber si barvu svého DigiShot.', heroStep2: 'Vyplň adresu a potvrď objednávku.',
   heroStep3: 'Zaplať QR kódem. Po přijetí platby připravíme tvoji zásilku.',
   variantsReserveBtn: 'Objednat foťák →', mobileRemainingLabel: 'QR PLATBA · CZK',
@@ -14,7 +14,7 @@ Object.assign(I18N.cz, {
 });
 Object.assign(I18N.en, {
   navCta: 'Order camera →', heroSubmitBtn: 'Order camera →',
-  heroMicrocopy: 'Choose your colour, add your address and pay by QR code.',
+  heroMicrocopy: '',
   heroStep1: 'Choose your DigiShot colour.', heroStep2: 'Add your address and place your order.',
   heroStep3: 'Pay by QR code. We prepare your shipment after receiving payment.',
   variantsReserveBtn: 'Order camera →', mobileRemainingLabel: 'QR PAYMENT · CZK',
@@ -34,7 +34,7 @@ export function createShop({ getLanguage, getVariant }) {
       ['footer-newsletter-title', en ? 'Your next story starts here.' : 'Tvůj další příběh začíná tady.'],
       ['footer-newsletter-desc', en ? 'Choose your DigiShot edition and order directly on the site.' : 'Vyber si svou edici DigiShot a objednej rovnou na webu.'],
       ['footer-subscribe-btn-text', en ? 'Order camera →' : 'Objednat foťák →'],
-      ['variant-payment-badge', en ? 'QR PAYMENT · DIRECTLY ON THE SITE' : 'QR PLATBA · PŘÍMO NA WEBU'],
+      ['variant-payment-badge', en ? 'Pay by QR code' : 'Platba QR kódem'],
     ]) { const element = document.getElementById(id); if (element) element.textContent = text; }
     const microcopy = document.getElementById('hero-microcopy');
     if (microcopy) microcopy.textContent = settings?.opens_at
