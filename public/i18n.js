@@ -11,7 +11,6 @@ export const I18N = {
     heroEmailPlaceholder: 'Tvůj e-mail pro slevový kód',
     heroSubmitBtn: 'Rezervovat si místo',
     heroMicrocopy: 'Nic neplatíš předem. Jen ti pošleme kód na −20 % a dáme vědět, až drop odstartuje.',
-    supportTitle: 'Zákaznická podpora',
     heroChip1: 'Žádný displej, žádné přetvářky',
     heroChip2: 'Blesk, který z každé noční fotky udělá cover',
     heroChip3: 'Fotky v mobilu za 5 s přes USB-C',
@@ -54,6 +53,7 @@ export const I18N = {
     footerNewsletterTitle: 'Chceš vědět o tajných festivalových dropech?',
     footerNewsletterDesc: 'Zadej svůj e-mail a přidej se na VIP waitlist s 20% slevou na Drop #1.',
     footerSubscribeBtn: 'Odebírat',
+    footerSupportTitle: 'Zákaznická podpora',
     footerCopyright: '© 2026 DigiShot. Všechna práva vyhrazena. Navrženo pro party generaci.',
     modalTitle: 'VIP Rezervace do Dropu #1',
     modalSubtitle: 'Drop #1 se připravuje — limitovaná série 75 kusů. Zaregistruj se a získej přednostní nákupní přístup a slevu 20 %.',
@@ -174,7 +174,6 @@ export const I18N = {
     heroEmailPlaceholder: 'Your email for the discount code',
     heroSubmitBtn: 'Save my spot',
     heroMicrocopy: 'No upfront payment. We\'ll just send your 20% code and ping you when the drop goes live.',
-    supportTitle: 'Customer support',
     heroChip1: 'No screen, no faking',
     heroChip2: 'A flash that turns every night shot into a cover',
     heroChip3: 'Photos on your phone in 5 s via USB-C',
@@ -217,6 +216,7 @@ export const I18N = {
     footerNewsletterTitle: 'Want access to secret festival drops?',
     footerNewsletterDesc: 'Enter your email to join the VIP waitlist with 20% off Drop #1.',
     footerSubscribeBtn: 'Subscribe',
+    footerSupportTitle: 'Customer support',
     footerCopyright: '© 2026 DigiShot. All rights reserved. Built for the party generation.',
     modalTitle: 'VIP Drop #1 Reservation',
     modalSubtitle: 'Drop #1 in preparation — limited 75 pieces. Register to secure priority purchase access and 20% discount.',
@@ -402,8 +402,6 @@ export function renderTranslations(lang) {
   if (hSubBtn) hSubBtn.innerText = t.heroSubmitBtn;
   const hMicro = document.getElementById('hero-microcopy');
   if (hMicro) hMicro.innerText = t.heroMicrocopy;
-  const supportTitle = document.getElementById('support-title');
-  if (supportTitle) supportTitle.innerText = t.supportTitle;
   for (let i = 1; i <= 4; i++) {
     const chip = document.getElementById(`hero-chip-${i}`);
     if (chip && t[`heroChip${i}`]) chip.innerText = t[`heroChip${i}`];
@@ -530,6 +528,8 @@ export function renderTranslations(lang) {
   if (fNewsD) fNewsD.innerText = t.footerNewsletterDesc;
   const fSubB = document.getElementById('footer-subscribe-btn-text');
   if (fSubB) fSubB.innerText = t.footerSubscribeBtn;
+  const fSupport = document.getElementById('footer-support-title');
+  if (fSupport) fSupport.innerText = t.footerSupportTitle;
   const fCopy = document.getElementById('footer-copyright');
   if (fCopy) fCopy.innerText = t.footerCopyright;
   const fLinkVar = document.getElementById('footer-link-variants');
