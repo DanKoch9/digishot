@@ -46,7 +46,7 @@
             <div id="order-turnstile"></div>
             <p id="verification-status" class="shop-fineprint" aria-live="polite"></p>
             <button id="verification-retry" type="button" class="shop-text-button" hidden data-text="verifyAgain">Obnovit ověření</button>
-            <p class="shop-notice"><strong data-text="deliveryEstimate">Doručení trvá 5–6 týdnů.</strong></p>
+            <p class="shop-notice"><strong data-text="deliveryEstimate">Doručení trvá 4–5 týdnů.</strong></p>
             <button id="order-submit" class="shop-primary" type="submit" disabled data-text="submit">Pokračovat k platbě →</button>
             <p class="shop-fineprint" data-text="paymentNote">Platba převodem v Kč. Objednávku uložíme po kliknutí na „Zaplatil/a jsem“.</p>
           </fieldset>
@@ -96,7 +96,19 @@
         <p id="payment-confirmation" class="shop-fineprint" role="status" aria-live="polite"></p>
       </aside>
     </section>
-    <p class="shop-fineprint"><span data-text="orderHelp">Potřebuješ pomoct s objednávkou?</span> <a href="mailto:jan.michalek@trydigishot.com" class="underline">jan.michalek@trydigishot.com</a></p>
+    <section aria-labelledby="order-support-title" class="mt-4 flex max-w-md items-start gap-3 rounded-xl border border-black/10 p-3 dark:border-white/10">
+      <div class="h-16 w-16 flex-shrink-0 overflow-hidden rounded-full">
+        <img src="/assets/support/JanMichalek.webp" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-16 w-16 object-cover" style="transform: translate(-6px, 14px) scale(1.8)">
+      </div>
+      <div class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+        <h2 id="order-support-title" class="shop-eyebrow" data-text="supportTitle">Kdo za tím stojí</h2>
+        <p class="text-sm font-bold text-slate-900 dark:text-white">Jan Michálek</p>
+        <p data-text="supportIntro">V DigiShotu se starám o objednávky a rád ti pomůžu.</p>
+        <a href="mailto:jan.michalek@trydigishot.com" class="block underline">jan.michalek@trydigishot.com</a>
+        <a href="https://instagram.com/trydigishot" target="_blank" rel="noopener noreferrer" class="block underline">Instagram @trydigishot</a>
+        <p class="font-semibold" data-text="supportReply">Odpovídám do 24 hodin.</p>
+      </div>
+    </section>
   </main>
   <footer class="shop-footer"><span>DigiShot © 2026</span><a href="/privacy" data-text="privacyLink">Ochrana osobních údajů</a></footer>
 </body>

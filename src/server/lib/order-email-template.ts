@@ -35,7 +35,7 @@ export function customerOrderMessage(order: ShopOrder, step: string): Confirmati
         ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
         updates[step], '',
         ...(paymentReported || step === 'paid'
-            ? [en ? 'Estimated delivery is 5–6 weeks.' : 'Odhadovaná doba doručení je 5–6 týdnů.', ''] : []),
+            ? [en ? 'Estimated delivery is 4–5 weeks.' : 'Odhadovaná doba doručení je 4–5 týdnů.', ''] : []),
         `DigiShot · ${colours[order.variant]} · 1 ${en ? 'camera' : 'kus'}`,
         `${en ? 'Camera' : 'Foťák'}: ${money(order.price_cents)}`,
         `${en ? 'Shipping' : 'Doručení'}: ${money(order.shipping_cents)}`,
