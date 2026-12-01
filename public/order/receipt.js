@@ -7,7 +7,9 @@ export function receiptView(order, lang, today = new Date().toISOString().slice(
   const payable = order.status === 'awaiting_payment' && order.due_date >= today;
   return {
     payable,
-    title: copy[order.status === 'cancelled' ? 'cancelledTitle' : order.status === 'awaiting_payment' ? 'paymentTitle' : 'confirmedTitle'],
+    title: copy[{
+      awaiting_payment: 'paymentTitle', claimed_payment: 'paymentReportedTitle', cancelled: 'cancelledTitle',
+    }[order.status] || 'confirmedTitle'],
     status: copy[order.status === 'awaiting_payment' && !payable ? 'expired' : order.status],
     details: [['product', VARIANTS[order.variant]?.name], ['camera', money(order.price_cents)],
       ['delivery', money(order.shipping_cents)], ['total', money(order.total_cents)],

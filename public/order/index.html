@@ -47,8 +47,8 @@
             <p id="verification-status" class="shop-fineprint" aria-live="polite"></p>
             <button id="verification-retry" type="button" class="shop-text-button" hidden data-text="verifyAgain">Obnovit ověření</button>
             <p class="shop-notice"><strong data-text="deliveryEstimate">Doručení trvá 4–5 týdnů.</strong></p>
-            <button id="order-submit" class="shop-primary" type="submit" disabled data-text="submit">Pokračovat k platbě →</button>
-            <p class="shop-fineprint" data-text="paymentNote">Platba převodem v Kč. Objednávku uložíme po kliknutí na „Zaplatil/a jsem“.</p>
+            <button id="order-submit" class="shop-primary" type="submit" disabled data-text="submit">Objednat a přejít k platbě →</button>
+            <p class="shop-fineprint" data-text="paymentNote">Po odeslání objednávky zaplatíš převodem v Kč.</p>
           </fieldset>
         </form>
       </div>
@@ -71,7 +71,7 @@
       <div>
         <p class="shop-eyebrow" id="payment-number"></p>
         <h1 id="payment-title" tabindex="-1" data-text="paymentTitle">Zaplať.<br>A potvrď nám to.</h1>
-        <p id="payment-status" class="shop-intro"></p>
+        <p id="payment-status" class="shop-intro" role="status"></p>
         <div id="payment-instructions">
           <div id="bank-payment" class="bank-payment" hidden>
             <button id="pay-in-bank" type="button" class="shop-primary" aria-describedby="bank-payment-banks bank-payment-hint bank-payment-moneta" data-text="bankPay">Otevřít banku</button>
@@ -82,7 +82,7 @@
           </div>
           <dl id="payment-details" class="shop-payment-details"></dl>
         </div>
-        <p id="payment-saved" class="shop-fineprint" data-text="saved" hidden>Potvrzení a stav zásilky pošleme e-mailem.</p>
+        <p id="payment-saved" class="shop-fineprint" data-text="saved">Potvrzení a stav zásilky pošleme e-mailem.</p>
         <button id="refresh-order" class="shop-secondary" data-text="refresh">Obnovit stav objednávky</button>
         <button id="new-order" class="shop-text-button" data-text="another">Objednat další foťák</button>
       </div>
@@ -92,8 +92,7 @@
         <p id="payment-scan" class="shop-fineprint" data-text="scan">Naskenuj QR kód nebo ho načti z galerie v bance.</p>
         <a id="download-qr" class="shop-secondary" download="digishot-qr-platba.png" data-text="download">Stáhnout QR kód (PNG) ↓</a>
         <p class="shop-fineprint" data-text="paymentDelay" role="note">Přijetí platby ověříme do 24 hodin.</p>
-        <button id="confirm-payment" type="button" class="shop-primary" aria-describedby="payment-confirmation" data-text="iPaid">Zaplatil/a jsem</button>
-        <p id="payment-confirmation" class="shop-fineprint" role="status" aria-live="polite"></p>
+        <button id="confirm-payment" type="button" class="shop-primary" data-text="iPaid">Zaplatil/a jsem</button>
       </aside>
     </section>
     <section aria-labelledby="order-support-title" class="mt-4 flex max-w-md items-start gap-3 rounded-xl border border-black/10 p-3 dark:border-white/10">

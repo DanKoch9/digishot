@@ -52,7 +52,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
     for (const match of readFileSync(new URL('../public/admin/email.html', import.meta.url), 'utf8').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
         document.getElementById(match[1]).hidden = /\shidden[\s>]/.test(match[0]);
     }
-    for (const view of ['campaigns', 'compose', 'orders', 'cancelled-orders']) {
+    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'shipped-orders', 'cancelled-orders']) {
         const node = new Element(`nav-${view}`); node.dataset.view = view; views.push(node); nodes.set(node.id, node);
     }
     const fields = ['enabled', 'price_cents', 'shipping_cents', 'iban', 'recipient', 'message_template', 'due_days', 'vs_prefix', 'constant_symbol', 'specific_symbol']
@@ -298,18 +298,24 @@ test('cancelling removes an order from the main view and the sidebar opens cance
     assert.doesNotMatch(textOf(app.nodes.get('orders')), /DS-0000001/);
 });
 
-test('cancelled orders deep links, pagination and refresh keep the selected filter', async () => {
-    const app = await browser({ hash: '#cancelled-orders', session: { authenticated: true }, fetcher: (path, options) =>
-        path.includes('/orders') ? json({ orders: [{ ...order, status: 'cancelled' }], next_before: path.includes('before=') ? null : 1 }) : shopReply(path, options) });
+test('order status deep links, pagination and refresh keep the selected filter', async () => {
+    const app = await browser({ hash: '#claimed-payment-orders', session: { authenticated: true }, fetcher: (path, options) =>
+        path.includes('/orders') ? json({ orders: [{ ...order, status: 'claimed_payment' }], next_before: path.includes('before=') ? null : 1 }) : shopReply(path, options) });
     assert.equal(app.nodes.get('orders-view').hidden, false);
+    assert.equal(app.nodes.get('orders-title').textContent, 'Claimed payment');
     assert.equal(app.nodes.get('older').hidden, false);
     app.nodes.get('older').emit('click');
     await flush();
-    assert.ok(app.calls.some(([path]) => path.endsWith('/orders?status=cancelled&before=1')));
+    assert.ok(app.calls.some(([path]) => path.endsWith('/orders?status=claimed_payment&before=1')));
     assert.equal(app.nodes.get('older').hidden, true);
     app.nodes.get('orders-refresh').emit('click');
     await flush();
-    assert.equal(app.calls.at(-1)[0], '/api/admin/shop/orders?status=cancelled');
+    assert.equal(app.calls.at(-1)[0], '/api/admin/shop/orders?status=claimed_payment');
+    for (const value of ['awaiting_payment', 'paid', 'shipped']) {
+        app.nodes.get(`nav-${value.replaceAll('_', '-')}-orders`).emit('click');
+        await flush();
+        assert.equal(app.calls.at(-1)[0], `/api/admin/shop/orders?status=${value}`);
+    }
     app.nodes.get('nav-orders').emit('click');
     await flush();
     assert.equal(app.calls.at(-1)[0], '/api/admin/shop/orders');
@@ -328,6 +334,6 @@ test('switching order views during a request discards the previous view response
     assert.ok(resolveCancelled);
     resolveCancelled(json({ orders: [], next_before: null }));
     await flush();
-    assert.match(textOf(app.nodes.get('orders')), /No cancelled orders/);
+    assert.match(textOf(app.nodes.get('orders')), /No matching orders/);
     assert.equal(app.nodes.get('order-count').textContent, '(0)');
 });

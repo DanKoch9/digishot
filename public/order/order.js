@@ -14,7 +14,7 @@ if (!VARIANTS[variant]) variant = 'blush';
 let config, credentials, order, widget, configTimer, token = '', busy = false;
 let bankPaymentFile, bankPaymentBusy = false;
 let verificationLoading = false, verificationTimer, pendingSubmit = false;
-let pendingOrder, confirmingPayment = false;
+let confirmingPayment = false;
 const countdown = createShopCountdown(byId('shop-countdown'), () => lang);
 const t = key => COPY[lang][key] || key;
 const money = cents => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
@@ -47,16 +47,11 @@ function syncSubmit() {
 }
 function syncPaymentConfirmation() {
   const button = byId('confirm-payment');
-  const confirmed = !!order && !pendingOrder;
   button.hidden = !order || !receiptView(order, lang).payable;
-  button.disabled = confirmingPayment || confirmed;
-  button.textContent = t(confirmingPayment ? 'reportingPayment' : confirmed ? 'paymentReported' : 'iPaid');
+  button.disabled = confirmingPayment;
+  button.textContent = t(confirmingPayment ? 'reportingPayment' : 'iPaid');
   button.setAttribute('aria-busy', String(confirmingPayment));
-  button.classList.toggle('is-confirmed', confirmed);
-  if (confirmed && order.status === 'awaiting_payment') byId('payment-title').textContent = t('paymentReportedTitle');
-  byId('payment-confirmation').textContent = confirmed && order.status === 'awaiting_payment' ? t('paymentReportedHint') : '';
-  byId('refresh-order').hidden = !!pendingOrder;
-  byId('payment-saved').hidden = !!pendingOrder;
+  byId('refresh-order').disabled = confirmingPayment;
 }
 function selectVariant(value) {
   variant = value;
@@ -153,17 +148,15 @@ byId('pay-in-bank')?.addEventListener('click', async () => {
   }
 });
 byId('confirm-payment').addEventListener('click', async () => {
-  if (!pendingOrder || confirmingPayment) return;
+  if (!order || !receiptView(order, lang).payable || confirmingPayment) return;
   confirmingPayment = true; error(); syncPaymentConfirmation();
   try {
-    saveReceiptCredentials(credentials);
-    const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
-      body: JSON.stringify({ ...pendingOrder, payment_confirmed: true }) });
+    const response = await fetch(`/api/orders/${credentials.request_id}/claim-payment`, { method: 'POST',
+      headers: { Authorization: `Bearer ${credentials.receipt_token}` },
+      cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || t('network'));
-    pendingOrder = null;
-    showPayment(data.order, false);
+    showPayment(data.order);
   } catch (e) { error(e.message || t('network')); }
   finally { confirmingPayment = false; syncPaymentConfirmation(); }
 });
@@ -231,21 +224,18 @@ function loadVerification() {
 }
 byId('verification-retry').addEventListener('click', resetVerification);
 async function refreshOrder() {
+  const previous = order;
   const response = await fetch(`/api/orders/${credentials.request_id}`, { headers: { Authorization: `Bearer ${credentials.receipt_token}` }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
   if (response.status === 404) return false;
   if (!response.ok) throw new Error(t('network'));
-  showPayment((await response.json()).order); return true;
+  const data = await response.json();
+  if (order === previous) showPayment(data.order);
+  return true;
 }
-byId('refresh-order').addEventListener('click', async () => { if (pendingOrder) return; error(); try { if (!await refreshOrder()) error(t('network')); } catch (e) { error(e.message); } });
+byId('refresh-order').addEventListener('click', async () => { if (confirmingPayment) return; error(); try { if (!await refreshOrder()) error(t('network')); } catch (e) { error(e.message); } });
 byId('new-order').addEventListener('click', () => { forgetReceiptCredentials(); location.href = `/order?variant=${variant}`; });
 // Prevent contact details from remaining in hidden forms or a back/forward snapshot.
-window.addEventListener('pagehide', () => {
-  byId('order-form').reset();
-  if (pendingOrder) {
-    pendingOrder = null; order = null;
-    byId('checkout-view').hidden = false; byId('payment-view').hidden = true;
-  }
-});
+window.addEventListener('pagehide', () => { byId('order-form').reset(); });
 // Surface invalid fields beside Order instead of relying on mobile validation popups.
 byId('order-form').noValidate = true;
 byId('order-form').addEventListener('submit', async event => {
@@ -268,7 +258,7 @@ byId('order-form').addEventListener('submit', async event => {
     saveReceiptCredentials(credentials);
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     const payload = { ...fields, ...credentials, variant, language: lang, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token };
-    const response = await fetch('/api/orders/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+    const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
       body: JSON.stringify(payload) });
     const data = await response.json();
     if (data.code === 'PRICE_CHANGED') { await loadConfig(); throw new Error(t('priceChanged')); }
@@ -276,8 +266,6 @@ byId('order-form').addEventListener('submit', async event => {
       await loadConfig(); throw new Error(config.opens_at ? shopOpeningMessage(config.opens_at, lang) : t('unavailable'));
     }
     if (!response.ok) throw new Error(data.error || t('network'));
-    pendingOrder = data.payment_draft ? { ...payload, payment_draft: data.payment_draft } : null;
-    if (!pendingOrder) saveReceiptCredentials(credentials);
     showPayment(data.order);
   } catch (e) { error(e.message || t('network')); resetVerification(); }
   finally { busy = false; syncSubmit(); }

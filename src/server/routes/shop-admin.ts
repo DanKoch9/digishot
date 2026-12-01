@@ -7,6 +7,14 @@ type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email'
     | 'postal_code' | 'note' | 'price_cents' | 'shipping_cents' | 'variable_symbol' | 'due_date' | 'created_at'>
     & { notification_status: string; notification_error: string | null };
 
+const transitions: Record<string, string[]> = {
+    awaiting_payment: ['paid', 'cancelled'],
+    claimed_payment: ['paid', 'cancelled'],
+    paid: ['shipped', 'cancelled'],
+    shipped: [],
+    cancelled: [],
+};
+
 export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: ExecutionContext): Promise<Response> {
     const denied = await requireAdminSession(request, env);
     if (denied) return denied;
@@ -33,16 +41,17 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
         if (path === '/api/admin/shop/orders' && request.method === 'GET') {
             const url = new URL(request.url);
             const before = Number(url.searchParams.get('before'));
-            const cancelled = url.searchParams.get('status') === 'cancelled';
+            const status = url.searchParams.get('status');
+            if (status !== null && !Object.hasOwn(transitions, status)) return json({ error: 'Invalid order status' }, 400);
             // Keep receipt credentials, request IDs and unrelated future columns out of the dashboard response.
             const orders = await env.DB.prepare(`SELECT o.id, o.variant, o.status, o.name, o.email, o.phone,
                 o.street, o.city, o.postal_code, o.note, o.price_cents, o.shipping_cents,
                 o.variable_symbol, o.due_date, o.created_at,
                 n.status AS notification_status, n.error_code AS notification_error
                 FROM shop_orders o JOIN shop_order_notifications n ON n.order_id = o.id
-                WHERE o.environment = ? AND o.id < ? AND o.status ${cancelled ? '=' : '!='} 'cancelled'
+                WHERE o.environment = ? AND o.id < ? AND o.status ${status === null ? '!=' : '='} ?
                 ORDER BY o.id DESC LIMIT 50`)
-                .bind(env.ENVIRONMENT, before > 0 && Number.isSafeInteger(before) ? before : 10000000).all<AdminOrder>();
+                .bind(env.ENVIRONMENT, before > 0 && Number.isSafeInteger(before) ? before : 10000000, status ?? 'cancelled').all<AdminOrder>();
             const notifications = orders.results.length ? await env.DB.prepare(`SELECT order_id, step, status, error_code
                 FROM shop_customer_notifications WHERE order_id IN (${orders.results.map(() => '?').join(',')}) ORDER BY id`)
                 .bind(...orders.results.map(order => order.id)).all<{ order_id: number; step: string; status: string; error_code: string | null }>() : { results: [] };
@@ -56,11 +65,9 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             const body = await readJson(request);
             const id = Number(match[1]);
             if (match[2] === 'status') {
-                const transitions: Record<string, string[]> = {
-                    awaiting_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'], shipped: [], cancelled: [],
-                };
                 if (typeof body.previous !== 'string' || typeof body.status !== 'string'
-                    || !transitions[body.previous]?.includes(body.status)) return json({ error: 'Invalid status transition' }, 400);
+                    || !Object.hasOwn(transitions, body.previous)
+                    || !transitions[body.previous].includes(body.status)) return json({ error: 'Invalid status transition' }, 400);
                 const result = await env.DB.prepare(`UPDATE shop_orders SET status = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE id = ? AND status = ? AND environment = ? RETURNING id`)
                     .bind(body.status, id, body.previous, env.ENVIRONMENT).first();
@@ -71,7 +78,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 return json({ success: true });
             }
             if (body.confirm !== 'RETRY') return json({ error: 'Confirm the retry after checking email delivery. It may duplicate an uncertain email.' }, 400);
-            if (body.step !== undefined && (typeof body.step !== 'string' || !['awaiting_payment', 'paid', 'shipped'].includes(body.step))) return json({ error: 'Invalid email step' }, 400);
+            if (body.step !== undefined && (typeof body.step !== 'string' || !['awaiting_payment', 'claimed_payment', 'paid', 'shipped'].includes(body.step))) return json({ error: 'Invalid email step' }, 400);
             const customer = body.step !== undefined;
             const result = await env.DB.prepare(`UPDATE ${customer ? 'shop_customer_notifications' : 'shop_order_notifications'} SET status = 'pending', attempts = 0,
                 next_attempt_at = 0, claim_token = NULL, claimed_at = NULL, error_code = NULL

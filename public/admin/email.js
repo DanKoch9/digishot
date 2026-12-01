@@ -23,6 +23,14 @@ let sendingCampaign;
 let snapshot = '';
 let activeView = 'campaigns';
 let ordersRequested = false;
+const orderViews = {
+    orders: '',
+    'awaiting-payment-orders': 'awaiting_payment',
+    'claimed-payment-orders': 'claimed_payment',
+    'paid-orders': 'paid',
+    'shipped-orders': 'shipped',
+    'cancelled-orders': 'cancelled',
+};
 const orders = createOrders({ api: (path, method = 'GET', body) => api(`/${path}`, body, method, '/api/admin/shop'), run, status, focusKey });
 
 function environment(value) {
@@ -118,18 +126,21 @@ async function run(task) {
 }
 
 function loadOrdersView() {
-    if (!['orders', 'cancelled-orders'].includes(activeView) || !connected || orders.loaded) return;
+    if (!Object.hasOwn(orderViews, activeView) || !connected || orders.loaded) return;
     if (busy) ordersRequested = true;
     else run(orders.refresh);
 }
 
 function showView(view, focus = true, navigate = true) {
-    activeView = ['campaigns', 'compose', 'orders', 'cancelled-orders'].includes(view) ? view : 'campaigns';
-    const workspaceView = activeView === 'cancelled-orders' ? 'orders' : activeView;
+    const isOrderView = Object.hasOwn(orderViews, view);
+    activeView = isOrderView || view === 'compose' ? view : 'campaigns';
+    const workspaceView = isOrderView ? 'orders' : activeView;
     for (const name of ['campaigns', 'compose', 'orders']) byId(`${name}-view`).hidden = name !== workspaceView;
-    byId('view-label').textContent = { campaigns: 'Newsletter / Campaigns', compose: 'Newsletter / Compose new', orders: 'Orders', 'cancelled-orders': 'Orders / Cancelled' }[activeView];
-    if (workspaceView === 'orders') orders.setView(activeView === 'cancelled-orders');
-    else byId('newsletter-menu').open = true;
+    if (isOrderView) byId('view-label').textContent = orders.setView(orderViews[activeView]);
+    else {
+        byId('view-label').textContent = activeView === 'compose' ? 'Newsletter / Compose new' : 'Newsletter / Campaigns';
+        byId('newsletter-menu').open = true;
+    }
     document.querySelectorAll('.studio-nav [data-view]').forEach(button => {
         if (button.dataset.view === activeView) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
@@ -327,7 +338,7 @@ async function connect() {
     if (current !== generation) return;
     byId('access-details').open = false;
     status('Signed in. Your session lasts up to 8 hours.', 'success');
-    if (['orders', 'cancelled-orders'].includes(activeView)) await orders.refresh();
+    if (Object.hasOwn(orderViews, activeView)) await orders.refresh();
 }
 
 async function restoreSession() {
@@ -339,7 +350,7 @@ async function restoreSession() {
     }
     await refresh();
     byId('access-details').open = false;
-    if (['orders', 'cancelled-orders'].includes(activeView)) await orders.refresh();
+    if (Object.hasOwn(orderViews, activeView)) await orders.refresh();
 }
 
 byId('connect-form').addEventListener('submit', event => { event.preventDefault(); run(connect); });

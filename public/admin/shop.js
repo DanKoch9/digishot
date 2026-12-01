@@ -2,10 +2,10 @@
 export function createOrders({ api, run, status, focusKey }) {
     const byId = id => document.getElementById(id);
     const money = cents => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
-    const labels = { awaiting_payment: 'Awaiting payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled' };
+    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled' };
     const emailStatus = value => value === 'sent' ? 'accepted by email provider' : value;
     let settings, nextBefore, count = 0, loaded = false;
-    let cancelled = false, viewRevision = 0;
+    let orderStatus = '', viewRevision = 0;
 
     function element(tag, className, text) {
         const node = document.createElement(tag);
@@ -72,7 +72,7 @@ export function createOrders({ api, run, status, focusKey }) {
             notifications.append(element('p', '', `Customer · ${labels[job.step]} · ${emailStatus(job.status)}${job.error_code ? ` (${job.error_code})` : ''}`));
         }
         const actions = element('div', 'studio-order-actions');
-        const transitions = { awaiting_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
+        const transitions = { awaiting_payment: ['paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
         for (const value of transitions[order.status] || []) {
             actions.append(action(`Mark ${labels[value].toLowerCase()}`, async () => {
                 await api(`orders/${order.id}/status`, 'POST', { status: value, previous: order.status });
@@ -97,9 +97,9 @@ export function createOrders({ api, run, status, focusKey }) {
         const empty = element('div', 'studio-empty');
         const icon = element('span', 'studio-empty-icon', '▢');
         icon.setAttribute('aria-hidden', 'true');
-        empty.append(icon, element('h3', '', offline ? 'Your orders, at a glance' : cancelled ? 'No cancelled orders' : 'No orders yet'),
-            element('p', '', offline ? 'Sign in with your password to manage orders and payment settings.' : cancelled ? 'Orders you cancel will appear here.' : 'New orders will appear here with their payment and delivery status.'));
+        empty.append(icon, element('h3', '', offline ? 'Your orders, at a glance' : orderStatus ? 'No matching orders' : 'No orders yet'));
         if (offline) {
+            empty.append(element('p', '', 'Sign in with your password to manage orders and payment settings.'));
             const button = element('button', 'studio-button studio-secondary', 'Connect to your workspace');
             button.type = 'button';
             button.addEventListener('click', focusKey);
@@ -111,7 +111,7 @@ export function createOrders({ api, run, status, focusKey }) {
     async function loadOrders(older = false) {
         const revision = viewRevision;
         const params = new URLSearchParams();
-        if (cancelled) params.set('status', 'cancelled');
+        if (orderStatus) params.set('status', orderStatus);
         if (older && nextBefore) params.set('before', nextBefore);
         const data = await api(`orders${params.size ? `?${params}` : ''}`);
         if (revision !== viewRevision) return false;
@@ -140,17 +140,20 @@ export function createOrders({ api, run, status, focusKey }) {
     }
 
     function setView(value) {
-        byId('orders-title').textContent = value ? 'Cancelled orders' : 'Orders';
-        byId('orders-list-title').textContent = value ? 'Cancelled orders' : 'Recent orders';
-        if (cancelled === value) return;
-        cancelled = value;
-        viewRevision++;
-        loaded = false;
-        nextBefore = undefined;
-        count = 0;
-        byId('order-count').textContent = '';
-        byId('older').hidden = true;
-        byId('orders').replaceChildren(emptyState(!settings));
+        const title = value === 'cancelled' ? 'Cancelled orders' : labels[value];
+        byId('orders-title').textContent = title || 'Orders';
+        byId('orders-list-title').textContent = title || 'Recent orders';
+        if (orderStatus !== value) {
+            orderStatus = value;
+            viewRevision++;
+            loaded = false;
+            nextBefore = undefined;
+            count = 0;
+            byId('order-count').textContent = '';
+            byId('older').hidden = true;
+            byId('orders').replaceChildren(emptyState(!settings));
+        }
+        return value ? `Orders / ${labels[value]}` : 'Orders';
     }
 
     function updateControls({ connected, busy }) {
@@ -190,6 +193,7 @@ export function createOrders({ api, run, status, focusKey }) {
         const form = event.currentTarget;
         // Capture before run() disables form fields; disabled fields are omitted by FormData.
         const body = Object.fromEntries(new FormData(form));
+        body.vs_prefix = settings.vs_prefix;
         body.enabled = form.elements.namedItem('enabled').checked ? 1 : 0;
         for (const name of ['price_cents', 'shipping_cents']) body[name] = Math.round(Number(body[name]) * 100);
         body.due_days = Number(body.due_days);

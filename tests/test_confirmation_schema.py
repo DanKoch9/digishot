@@ -244,7 +244,7 @@ class ConfirmationSchemaTests(unittest.TestCase):
                 if name != "email":
                     self.assertIn(f"idx_confirmation_{name}", detail)
 
-    def test_shop_customer_migration_backfills_only_the_current_step(self):
+    def test_shop_migrations_preserve_order_references_and_notification_history(self):
         db = connect()
         self.addCleanup(db.close)
         db.executescript((ROOT / "migrations/0005_shop.sql").read_text())
@@ -260,6 +260,19 @@ class ConfirmationSchemaTests(unittest.TestCase):
                          [(1, "awaiting_payment", "pending"), (2, "paid", "pending"), (3, "shipped", "pending")])
         self.assertEqual(db.execute("SELECT COUNT(*) FROM shop_order_notifications").fetchone()[0], 4)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM shop_orders WHERE language = 'cz'").fetchone()[0], 4)
+        db.execute("UPDATE shop_orders SET variable_symbol = '2612345678' WHERE id = 1")
+        db.execute("UPDATE shop_customer_notifications SET status = 'sent', provider_message_id = 'accepted' WHERE id = 1")
+        db.execute("UPDATE sqlite_sequence SET seq = 8 WHERE name = 'shop_orders'")
+        db.execute("UPDATE sqlite_sequence SET seq = 12 WHERE name = 'shop_customer_notifications'")
+        db.executescript((ROOT / "migrations/0008_shop_claimed_payment.sql").read_text())
+        self.assertEqual([tuple(r) for r in db.execute("SELECT status, variable_symbol FROM shop_orders ORDER BY id")],
+                         [("claimed_payment", "2612345678"), ("paid", "0000002"),
+                          ("shipped", "0000003"), ("cancelled", "0000004")])
+        self.assertEqual(tuple(db.execute("SELECT step, status, provider_message_id FROM shop_customer_notifications WHERE id = 1").fetchone()),
+                         ("claimed_payment", "sent", "accepted"))
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM shop_order_notifications").fetchone()[0], 4)
+        self.assertEqual(dict(db.execute("SELECT name, seq FROM sqlite_sequence")), {"shop_orders": 8, "shop_customer_notifications": 12})
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_bootstrap_fresh_schema_and_migrations_are_equivalent(self):
         bootstrap = connect()
@@ -279,6 +292,7 @@ class ConfirmationSchemaTests(unittest.TestCase):
         migrated.executescript((ROOT / "migrations/0005_shop.sql").read_text())
         migrated.executescript((ROOT / "migrations/0006_shop_customer_emails.sql").read_text())
         migrated.executescript((ROOT / "migrations/0007_admin_sessions.sql").read_text())
+        migrated.executescript((ROOT / "migrations/0008_shop_claimed_payment.sql").read_text())
         for other in (bootstrap, migrated):
             for table in ("waitlist_signups", "waitlist_stats", "waitlist_confirmation_outbox", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications"):
                 self.assertEqual([tuple(r) for r in self.db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])

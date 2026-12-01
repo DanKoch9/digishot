@@ -2,7 +2,7 @@ import type { ServerEnv } from '../env.ts';
 import { checkNativeRateLimit, checkDailyRateLimit, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
 import { cleanString, getShopSettings, hashToken, json, ORDER_PAYMENT_COLUMNS, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type OrderPayment } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
-import { createPaymentDraft, verifyPaymentDraft } from '../lib/order-draft.ts';
+import { verifyPaymentDraft } from '../lib/order-draft.ts';
 
 function customer(body: Record<string, unknown>) {
     const fields = {
@@ -23,10 +23,10 @@ function customer(body: Record<string, unknown>) {
 export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?: ExecutionContext): Promise<Response> {
     if (!hasApprovedRequestHost(request, env)) return json({ error: 'Host is not allowed' }, 403);
     const path = new URL(request.url).pathname.replace(/\/+$/, '');
-    const isPreview = request.method === 'POST' && path === '/api/orders/preview';
-    const isPost = request.method === 'POST' && (path === '/api/orders' || isPreview);
-    const receipt = path.match(/^\/api\/orders\/([0-9a-f-]{36})$/i);
-    if (!(isPost || (request.method === 'GET' && (path === '/api/shop/config' || receipt)))) {
+    const receipt = path.match(/^\/api\/orders\/([0-9a-f-]{36})(\/claim-payment)?$/i);
+    const isClaim = request.method === 'POST' && !!receipt?.[2];
+    const isPost = request.method === 'POST' && (path === '/api/orders' || isClaim);
+    if (!(isPost || (request.method === 'GET' && (path === '/api/shop/config' || (receipt && !receipt[2]))))) {
         return json({ error: 'Method not allowed' }, 405);
     }
     if (isPost && !hasApprovedOrigin(request, env)) return json({ error: 'Origin is not allowed' }, 403);
@@ -42,9 +42,24 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         if (receipt) {
             const token = request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1] || '';
             if (!UUID.test(receipt[1]) || !RECEIPT_TOKEN.test(token)) return json({ error: 'Order not found' }, 404);
-            const order = await env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
-                WHERE request_id = ? AND receipt_hash = ? AND environment = ?`)
-                .bind(receipt[1], await hashToken(token), env.ENVIRONMENT).first<OrderPayment>();
+            const key = [receipt[1], await hashToken(token), env.ENVIRONMENT];
+            const select = env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
+                WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(...key);
+            if (isClaim) {
+                const [updated, selected] = await env.DB.batch([
+                    env.DB.prepare(`UPDATE shop_orders SET status = 'claimed_payment', updated_at = CURRENT_TIMESTAMP
+                        WHERE request_id = ? AND receipt_hash = ? AND environment = ? AND status = 'awaiting_payment'`)
+                        .bind(...key),
+                    select,
+                ]);
+                const order = selected.results[0] as OrderPayment | undefined;
+                if (!order) return json({ error: 'Order not found' }, 404);
+                if (updated.meta.changes && ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
+                    console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
+                }));
+                return json({ order: paymentDetails(order) });
+            }
+            const order = await select.first<OrderPayment>();
             return order ? json({ order: paymentDetails(order) }) : json({ error: 'Order not found' }, 404);
         }
         const settings = await getShopSettings(env);
@@ -66,30 +81,28 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             ? json({ order: paymentDetails(existing) }) : json({ error: 'Order reference already used' }, 409);
         const details = customer(body);
         if (!details) return json({ error: 'Please check your contact and Czech shipping details and accept the order terms.' }, 400);
-        const customerHash = await hashToken(JSON.stringify({ ...details, variant: body.variant, language: body.language ?? 'cz' }));
-        if (!isPreview && body.payment_draft !== undefined) {
+        // Honor references already shown to customers using the previous checkout.
+        if (body.payment_draft !== undefined) {
             if (body.payment_confirmed !== true) return json({ error: 'Confirm that you sent the payment.' }, 400);
+            const customerHash = await hashToken(JSON.stringify({ ...details, variant: body.variant, language: body.language ?? 'cz' }));
             const payment = await verifyPaymentDraft(body.payment_draft, env, requestId, tokenHash, customerHash);
             if (!payment) return json({ error: 'Payment details expired or changed. Please contact us if you already paid.' }, 409);
             const result = await env.DB.batch([
                 env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                     postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
-                    constant_symbol, specific_symbol, due_date, environment, language)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)
-                    ON CONFLICT(request_id) DO NOTHING`)
+                    variable_symbol, constant_symbol, specific_symbol, due_date, environment, language, status)
+                    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, 'claimed_payment'
+                    WHERE NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                     .bind(requestId, tokenHash, payment.variant, details.name, details.email.toLowerCase(), details.phone,
                         details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
                         payment.price_cents, payment.shipping_cents, payment.iban, payment.recipient, payment.message_template,
-                        payment.constant_symbol, payment.specific_symbol, payment.due_date, env.ENVIRONMENT, body.language ?? 'cz'),
-                // The legacy insert trigger assigns an ID-based symbol. Replace it in the same transaction
-                // before either notifications or receipts can observe the committed order.
-                env.DB.prepare(`UPDATE shop_orders SET variable_symbol = ?
-                    WHERE request_id = ? AND receipt_hash = ? AND environment = ?`)
-                    .bind(payment.variable_symbol, requestId, tokenHash, env.ENVIRONMENT),
+                        payment.variable_symbol, payment.constant_symbol, payment.specific_symbol, payment.due_date,
+                        env.ENVIRONMENT, body.language ?? 'cz', requestId),
                 env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                     WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
             ]);
-            const order = result[2].results[0] as OrderPayment;
+            const order = result[1].results[0] as OrderPayment | undefined;
+            if (!order) return json({ error: 'Order reference already used' }, 409);
             if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
                 console.error(JSON.stringify({ event: 'order_notification_processor_failed' }));
             }));
@@ -99,18 +112,17 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         if (body.version !== settings.version) return json({ error: 'The price or payment settings changed. Review the updated total before ordering.', code: 'PRICE_CHANGED' }, 409);
         const verified = await verifyTurnstile(body['cf-turnstile-response'], request, env, 'camera_order');
         if (!verified.success) return json({ error: verified.message }, verified.status);
-        if (isPreview) return json(await createPaymentDraft(env, settings, requestId, tokenHash, customerHash, body.variant as string));
         const result = await env.DB.batch([
             env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
                 constant_symbol, specific_symbol, due_date, environment, language)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, price_cents, shipping_cents, iban, recipient,
-                    message_template, vs_prefix, constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?
+                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
-                ON CONFLICT(request_id) DO NOTHING`)
+                    AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
-                    env.ENVIRONMENT, body.language ?? 'cz', settings.version),
+                    env.ENVIRONMENT, body.language ?? 'cz', settings.version, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
         ]);

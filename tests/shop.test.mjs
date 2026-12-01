@@ -2,6 +2,7 @@ import { PASSWORD_HASH, seedAdminSession, DEV_SESSION_TOKEN } from './helpers/ad
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { createHash, createHmac } from 'node:crypto';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
 import { handleRequest } from '../src/server/request-handler.ts';
 import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
@@ -99,7 +100,8 @@ test('checkout commits a single camera, immutable bank details and one notificat
   const { order } = await first.json();
   assert.equal(order.total_cents, 156900); assert.equal(order.currency, 'CZK');
   assert.equal(order.status, 'awaiting_payment'); assert.equal(order.variant, 'black');
-  assert.equal(order.variable_symbol, '260000001'); assert.equal(order.iban, iban);
+  assert.equal(order.variable_symbol, '0000001'); assert.equal(order.iban, iban);
+  assert.equal(order.number, `DS-${order.variable_symbol}`);
   assert.match(order.spayd, /^SPD\*1\.0\*ACC:CZ5855000000001265098001\*AM:1569\.00\*CC:CZK\*/);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_order_notifications').get().n, 1);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_customer_notifications').get().n, 1);
@@ -112,6 +114,15 @@ test('checkout commits a single camera, immutable bank details and one notificat
   assert.equal(f.verifications(), 1);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
   assert.equal((await f.post({ ...body, receipt_token: 'b'.repeat(64) })).status, 409);
+});
+
+test('new payment references follow order IDs even across concurrent checkout retries', async t => {
+  const f = setup(t), body = f.body();
+  const [a, b] = await Promise.all([f.post(body), f.post(body)]);
+  assert.equal((await a.json()).order.variable_symbol, '0000001');
+  assert.equal((await b.json()).order.variable_symbol, '0000001');
+  const next = await f.post(f.body());
+  assert.equal((await next.json()).order.variable_symbol, '0000002');
 });
 
 test('receipt requires the secret, exposes payment data without customer PII, and rejects foreign hosts', async t => {
@@ -275,19 +286,25 @@ test('order status changes are admin-only and require the current state', async 
 test('admin order lists separate cancelled orders before pagination and retain environment isolation', async t => {
   const f = setup(t);
   for (let i = 0; i < 55; i++) assert.equal((await f.post(f.body())).status, 201);
-  f.sqlite.exec("UPDATE shop_orders SET status = 'cancelled' WHERE id <= 52");
+  f.sqlite.exec("UPDATE shop_orders SET status = 'cancelled' WHERE id <= 51");
+  f.sqlite.exec("UPDATE shop_orders SET status = 'claimed_payment' WHERE id = 52");
   f.sqlite.exec("UPDATE shop_orders SET status = 'shipped' WHERE id = 53");
   f.sqlite.exec("UPDATE shop_orders SET status = 'paid' WHERE id = 54");
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview' WHERE id = 55");
   const main = await (await f.admin('orders')).json();
-  assert.deepEqual(main.orders.map(order => order.id), [54, 53]);
+  assert.deepEqual(main.orders.map(order => order.id), [54, 53, 52]);
   assert.equal(main.next_before, null);
+  for (const [status, ids] of [['awaiting_payment', []], ['claimed_payment', [52]], ['paid', [54]], ['shipped', [53]]]) {
+    const filtered = await (await f.admin(`orders?status=${status}`)).json();
+    assert.deepEqual(filtered.orders.map(order => order.id), ids);
+  }
+  assert.equal((await f.admin('orders?status=unknown')).status, 400);
   const cancelled = await (await f.admin('orders?status=cancelled')).json();
   assert.equal(cancelled.orders.length, 50);
   assert.ok(cancelled.orders.every(order => order.status === 'cancelled'));
-  assert.equal(cancelled.next_before, 3);
+  assert.equal(cancelled.next_before, 2);
   const older = await (await f.admin(`orders?status=cancelled&before=${cancelled.next_before}`)).json();
-  assert.deepEqual(older.orders.map(order => order.id), [2, 1]);
+  assert.deepEqual(older.orders.map(order => order.id), [1]);
   assert.equal(older.next_before, null);
   const preview = await (await f.previewAdmin('orders?status=cancelled')).json();
   assert.deepEqual(preview.orders, []);
@@ -308,7 +325,7 @@ test('owner email goes to Jan with support CC; concurrent processors send each o
   assert.match(owner.text, /1569\.00 CZK/); assert.doesNotMatch(owner.html, /<script>/);
   const customer = emails.find(email => email.to === 'jan@example.com');
   assert.equal(customer.cc, undefined); assert.equal(customer.language, 'cs');
-  assert.match(customer.text, /Platební údaje:[\s\S]*260000001/);
+  assert.match(customer.text, /Platební údaje:[\s\S]*0000001/);
   assert.match(customer.text, /TESTOVACÍ OBJEDNÁVKA — Neposílej peníze/);
   assert.doesNotMatch(customer.html, /<script>/);
   assert.equal(f.sqlite.prepare('SELECT status FROM shop_order_notifications').get().status, 'sent');
@@ -445,25 +462,25 @@ test('all purchase entry points lead to /order without an email-first waitlist o
   assert.doesNotMatch(checkout, /add.to.cart|Shopify|Stripe/i);
 });
 
-function preparePayment(f, body) {
-  return handleRequest(new Request(`${local}/api/orders/preview`, { method: 'POST',
-    headers: { Origin: local, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), f.env);
+function signedLegacyPayment(f, body) {
+  const hash = value => createHash('sha256').update(value).digest('hex');
+  const { name, email, phone, street, city, postal_code, note, variant, language = 'cz' } = body;
+  const symbol = '2612345678';
+  const payment = { id: 0, variant, status: 'awaiting_payment', price_cents: 149000, shipping_cents: 7900,
+    iban, recipient: 'DigiShot', variable_symbol: symbol, constant_symbol: '', specific_symbol: '',
+    due_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10), environment: f.env.ENVIRONMENT,
+    message_template: `Díky VS ${symbol} / ${symbol}` };
+  const encoded = Buffer.from(JSON.stringify({
+    scope: 'digishot-payment-v1', environment: f.env.ENVIRONMENT, request_id: body.request_id,
+    receipt_hash: hash(body.receipt_token), customer_hash: hash(JSON.stringify({ name, email, phone, street, city, postal_code, note, variant, language })),
+    payment,
+  })).toString('base64');
+  return { order: paymentDetails(payment), payment_draft: `${encoded}.${createHmac('sha256', f.env.TURNSTILE_SECRET).update(encoded).digest('hex')}` };
 }
 
-test('payment preview writes no order or notifications; I paid commits the displayed payment and awaits admin verification', async t => {
+test('an already-issued payment draft keeps its reference and becomes a claimed order when submitted', async t => {
   const f = setup(t), body = f.body();
-  f.sqlite.prepare("UPDATE shop_settings SET message_template = 'Díky {order} / {vs}'").run();
-  const response = await preparePayment(f, body);
-  assert.equal(response.status, 200);
-  const preview = await response.json();
-  assert.equal(preview.order.status, 'awaiting_payment');
-  assert.match(preview.order.variable_symbol, /^26\d{8}$/);
-  assert.match(preview.order.spayd, /AM:1569\.00/);
-  assert.doesNotMatch(JSON.stringify(preview), /Jan Novák|jan@example|777 123|Dlouhá/);
-  for (const table of ['shop_orders', 'shop_order_notifications', 'shop_customer_notifications']) {
-    assert.equal(f.sqlite.prepare(`SELECT COUNT(*) n FROM ${table}`).get().n, 0);
-  }
-  assert.equal(f.verifications(), 1);
+  const preview = signedLegacyPayment(f, body);
   const payload = { ...body, payment_draft: preview.payment_draft, payment_confirmed: true,
     status: 'paid', price_cents: 1, 'cf-turnstile-response': 'expired-token' };
   // A verified draft retains its original terms even when the shop is paused or repriced.
@@ -471,11 +488,11 @@ test('payment preview writes no order or notifications; I paid commits the displ
   const saved = await f.post(payload);
   assert.equal(saved.status, 201);
   const { order } = await saved.json();
-  assert.equal(order.status, 'awaiting_payment');
+  assert.equal(order.status, 'claimed_payment');
   for (const key of ['spayd', 'message', 'variable_symbol', 'iban', 'due_date', 'total_cents', 'variant']) {
     assert.equal(order[key], preview.order[key], key);
   }
-  assert.equal(f.verifications(), 1, 'the signed preview replaces the spent single-use Turnstile token');
+  assert.equal(f.verifications(), 0, 'the signed preview replaces the spent single-use Turnstile token');
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_order_notifications').get().n, 1);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_customer_notifications').get().n, 1);
@@ -483,14 +500,14 @@ test('payment preview writes no order or notifications; I paid commits the displ
   assert.equal(retry.status, 200);
   assert.deepEqual((await retry.json()).order, order);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
-  const confirmed = await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' });
+  const confirmed = await f.admin('orders/1/status', 'POST', { previous: 'claimed_payment', status: 'paid' });
   assert.equal(confirmed.status, 200);
   assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'paid');
 });
 
 test('payment drafts reject missing confirmation, tampering, changed customers and use in another environment', async t => {
   const f = setup(t), body = f.body();
-  const preview = await (await preparePayment(f, body)).json();
+  const preview = signedLegacyPayment(f, body);
   const payload = { ...body, payment_draft: preview.payment_draft, payment_confirmed: true };
   assert.equal((await f.post({ ...payload, payment_confirmed: false })).status, 400);
   assert.equal((await f.post({ ...payload, email: 'someone@example.com' })).status, 409);
@@ -510,21 +527,34 @@ test('payment drafts reject missing confirmation, tampering, changed customers a
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
 });
 
-test('payment preview requires valid details, consent, current prices, same origin and Turnstile', async t => {
-  const f = setup(t);
-  assert.equal((await preparePayment(f, f.body({ accept_terms: false }))).status, 400);
-  assert.equal((await preparePayment(f, f.body({ version: 2 }))).status, 409);
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ success: false }));
-  assert.notEqual((await preparePayment(f, f.body())).status, 200);
-  const foreign = await handleRequest(new Request(`${local}/api/orders/preview`, { method: 'POST',
-    headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: JSON.stringify(f.body()) }), f.env);
-  assert.equal(foreign.status, 403);
-  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
+test('reporting payment requires receipt credentials and updates the existing order once', async t => {
+  const f = setup(t), body = f.body();
+  const { order } = await (await f.post(body)).json();
+  const claim = (headers = {}) => handleRequest(new Request(`${local}/api/orders/${body.request_id}/claim-payment`, {
+    method: 'POST', headers: { Origin: local, Authorization: `Bearer ${token}`, ...headers },
+  }), f.env);
+  assert.equal((await claim({ Authorization: `Bearer ${'b'.repeat(64)}` })).status, 404);
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  assert.equal((await claim()).status, 404);
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'local'");
+  assert.equal((await claim({ Origin: 'https://evil.example' })).status, 403);
+  assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'awaiting_payment');
+  for (const response of await Promise.all([claim(), claim()])) {
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).order, { ...order, status: 'claimed_payment' });
+  }
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_order_notifications').get().n, 1);
+  assert.deepEqual(f.sqlite.prepare('SELECT step, status FROM shop_customer_notifications ORDER BY id').all().map(row => [row.step, row.status]), [
+    ['awaiting_payment', 'skipped'], ['claimed_payment', 'pending'],
+  ]);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'claimed_payment', status: 'paid' })).status, 200);
+  assert.equal((await (await claim()).json()).order.status, 'paid');
 });
 
-test('I paid rolls back all order and notification records if the payment reference conflicts', async t => {
+test('submitting an old payment draft rolls back the order and notifications if its reference conflicts', async t => {
   const f = setup(t), body = f.body();
-  const preview = await (await preparePayment(f, body)).json();
+  const preview = signedLegacyPayment(f, body);
   await f.post(f.body());
   f.sqlite.prepare('UPDATE shop_orders SET variable_symbol = ?').run(preview.order.variable_symbol);
   const response = await f.post({ ...body, payment_draft: preview.payment_draft, payment_confirmed: true });

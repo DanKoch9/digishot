@@ -113,10 +113,11 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     fetch: async (url, options) => {
       requests.push({ url, options });
       if (url === '/api/shop/config') return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100 }) };
-      if (url === '/api/orders' && holdConfirmation) await new Promise(resolve => { releaseConfirmation = resolve; });
-      const ok = succeed && !(url === '/api/orders' && confirmFailures-- > 0);
-      return { ok, status: ok ? 201 : 503, json: async () => ok ? { order: paymentOrder || { number: '123', total_cents: 200 },
-        ...(url === '/api/orders/preview' ? { payment_draft: 'signed-payment-draft' } : {}) } : { error: 'Please try again' } };
+      const isClaim = url.endsWith('/claim-payment');
+      if (isClaim && holdConfirmation) await new Promise(resolve => { releaseConfirmation = resolve; });
+      const ok = succeed && !(isClaim && confirmFailures-- > 0);
+      const order = isClaim ? { ...paymentOrder, status: 'claimed_payment' } : paymentOrder || { number: '123', total_cents: 200 };
+      return { ok, status: ok ? 200 : 503, json: async () => ok ? { order } : { error: 'Please try again' } };
     },
   });
   vm.runInContext(orderSource, context);
@@ -132,7 +133,7 @@ test('checkout sends PII only in a same-origin POST body, rejects redirects and 
   await app.submit();
   assert.equal(app.requests.length, 2);
   const request = app.requests[1];
-  assert.equal(request.url, '/api/orders/preview');
+  assert.equal(request.url, '/api/orders');
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.redirect, 'error');
   assert.equal(request.options.referrerPolicy, 'no-referrer');
@@ -358,60 +359,58 @@ test('paid, shipped, cancelled and expired receipts clear the file and ignore a 
   }
 });
 
-test('I paid saves only after an explicit click and confirms inline while payment remains awaiting', async () => {
+test('checkout saves the order immediately and I paid reports payment without resending contact details', async () => {
   const app = await checkout({ paymentOrder, holdConfirmation: true });
   await app.submit();
-  assert.equal(app.requests.filter(request => request.url === '/api/orders').length, 0);
+  assert.equal(app.requests.filter(request => request.url === '/api/orders').length, 1);
   const button = app.element('confirm-payment');
   assert.equal(button.hidden, false);
   assert.equal(button.disabled, false);
   assert.equal(button.textContent, COPY.cz.iPaid);
-  assert.equal(app.element('refresh-order').hidden, true);
+  assert.equal(app.element('refresh-order').hidden, false);
   const saving = app.confirm();
   assert.equal(button.disabled, true);
   assert.equal(button.textContent, COPY.cz.reportingPayment);
   await app.confirm();
   assert.equal(app.requests.filter(request => request.url === '/api/orders').length, 1);
   const request = app.requests.at(-1);
-  const payload = JSON.parse(request.options.body);
-  assert.equal(payload.payment_confirmed, true);
-  assert.equal(payload.payment_draft, 'signed-payment-draft');
-  assert.equal(payload.email, contact.email);
+  const credentials = JSON.parse(app.requests[1].options.body);
+  assert.equal(request.url, `/api/orders/${credentials.request_id}/claim-payment`);
+  assert.equal(request.options.method, 'POST');
+  assert.equal(request.options.headers.Authorization, `Bearer ${credentials.receipt_token}`);
+  assert.equal(request.options.body, undefined);
   assert.equal(request.options.redirect, 'error');
   assert.equal(request.options.referrerPolicy, 'no-referrer');
   app.releaseConfirmation(); await saving;
-  assert.equal(button.textContent, COPY.cz.paymentReported);
+  assert.equal(button.hidden, true);
   assert.equal(app.element('payment-title').textContent, COPY.cz.paymentReportedTitle);
-  assert.equal(button.disabled, true);
-  assert.equal(app.element('payment-confirmation').textContent, COPY.cz.paymentReportedHint);
-  assert.equal(app.element('payment-status').textContent, COPY.cz.awaiting_payment);
+  assert.equal(app.element('payment-status').textContent, COPY.cz.claimed_payment);
   assert.equal(app.element('refresh-order').hidden, false);
   assert.equal(app.requests.length, 3, 'the current page handles confirmation without navigation or reloading');
   assert.doesNotMatch(JSON.stringify([...app.browser.sessionStorage.values]), /Private|private@|777123456/);
 });
 
-test('a failed I paid save stays unconfirmed and can be retried without creating another preview', async () => {
+test('a failed payment claim leaves the order awaiting payment and can be retried', async () => {
   const app = await checkout({ paymentOrder, confirmFailures: 1 }); await app.submit();
   await app.confirm();
   assert.equal(app.element('confirm-payment').disabled, false);
   assert.equal(app.element('confirm-payment').textContent, COPY.cz.iPaid);
-  assert.equal(app.element('payment-confirmation').textContent, '');
+  assert.equal(app.element('payment-status').textContent, COPY.cz.awaiting_payment);
   assert.equal(app.element('order-error').textContent, 'Please try again');
   await app.confirm();
-  assert.equal(app.element('confirm-payment').textContent, COPY.cz.paymentReported);
+  assert.equal(app.element('payment-status').textContent, COPY.cz.claimed_payment);
   assert.equal(app.element('order-error').hidden, true);
-  assert.equal(app.requests.filter(request => request.url === '/api/orders/preview').length, 1);
-  const writes = app.requests.filter(request => request.url === '/api/orders');
+  assert.equal(app.requests.filter(request => request.url === '/api/orders').length, 1);
+  const writes = app.requests.filter(request => request.url.endsWith('/claim-payment'));
   assert.equal(writes.length, 2);
-  assert.equal(writes[0].options.body, writes[1].options.body);
+  assert.equal(writes[0].url, writes[1].url);
 });
 
-test('leaving an unconfirmed payment clears customer data from the back/forward snapshot', async () => {
+test('leaving checkout keeps the saved payment view and clears customer data from the back/forward snapshot', async () => {
   const app = await checkout({ paymentOrder }); await app.submit();
   app.events.pagehide();
-  await app.confirm();
   assert.equal(app.requests.length, 2);
-  assert.equal(app.element('payment-view').hidden, true);
-  assert.equal(app.element('checkout-view').hidden, false);
+  assert.equal(app.element('payment-view').hidden, false);
+  assert.equal(app.element('checkout-view').hidden, true);
   assert.deepEqual(app.form.values, {});
 });

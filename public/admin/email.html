@@ -26,9 +26,15 @@
                 <button type="button" data-view="compose" aria-controls="compose-view">Compose new</button>
             </div>
         </details>
-        <button type="button" data-view="orders" aria-controls="orders-view"><span aria-hidden="true">▢</span> Orders</button>
-        <div class="studio-subnav">
-            <button type="button" data-view="cancelled-orders" aria-controls="orders-view">Cancelled</button>
+        <div>
+            <button type="button" data-view="orders" aria-controls="orders-view"><span aria-hidden="true">▢</span> Orders</button>
+            <div class="studio-subnav">
+                <button type="button" data-view="awaiting-payment-orders" aria-controls="orders-view">Awaiting payment</button>
+                <button type="button" data-view="claimed-payment-orders" aria-controls="orders-view">Claimed payment</button>
+                <button type="button" data-view="paid-orders" aria-controls="orders-view">Paid</button>
+                <button type="button" data-view="shipped-orders" aria-controls="orders-view">Shipped</button>
+                <button type="button" data-view="cancelled-orders" aria-controls="orders-view">Cancelled</button>
+            </div>
         </div>
     </nav>
     <div class="studio-sidebar-bottom">
@@ -102,7 +108,6 @@
                         <div class="studio-field"><label for="recipient">Recipient name</label><input id="recipient" name="recipient" maxlength="35"></div>
                         <div class="studio-field"><label for="message-template">Payment message</label><input id="message-template" name="message_template" maxlength="40" aria-describedby="message-help" required><p id="message-help" class="studio-field-help">Use {order} or {vs} for the order reference.</p></div>
                         <div class="studio-field"><label for="due-days">Payment due in days</label><input id="due-days" name="due_days" type="number" min="1" max="30" required></div>
-                        <div class="studio-field"><label for="vs-prefix">Variable symbol prefix (optional)</label><input id="vs-prefix" name="vs_prefix" pattern="([1-9][0-9]{0,2})?" maxlength="3" inputmode="numeric" aria-describedby="vs-help"><p id="vs-help" class="studio-field-help">1–3 digits, no leading zero. A unique 7-digit order number is appended.</p></div>
                         <div class="studio-field"><label for="constant-symbol">Constant symbol (optional)</label><input id="constant-symbol" name="constant_symbol" pattern="[0-9]{0,10}" maxlength="10" inputmode="numeric"></div>
                         <div class="studio-field"><label for="specific-symbol">Specific symbol (optional)</label><input id="specific-symbol" name="specific_symbol" pattern="[0-9]{0,10}" maxlength="10" inputmode="numeric"></div>
                     </div>
