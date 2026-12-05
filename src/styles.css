@@ -426,6 +426,8 @@ html.dark .ds-input::placeholder {
   .home-price { font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .home-hero-purchase p, .home-product-details > p { margin-top: 10px; font-size: .8125rem; }
   .home-hero-purchase p { color: #dedfda; }
+  .home-hero-purchase [data-stock-status], .home-product-details > [data-stock-status] { font-size: .6875rem; color: #556259; }
+  .home-hero-purchase [data-stock-status], .dark .home-product-details > [data-stock-status] { color: #a3ada7; }
   .home-hero-purchase p:empty { display: none; }
 
   .home-section { padding-block: clamp(44px, 6vw, 88px); scroll-margin-top: 66px; }

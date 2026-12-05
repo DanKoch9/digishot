@@ -89,6 +89,7 @@
 .email-admin .studio-campaign { border: 1px solid var(--studio-line); border-radius: 10px; background: #fff; padding: 24px 26px 18px; transition: border-color 180ms, box-shadow 180ms; }
 .email-admin .studio-campaign:hover { border-color: #c7d0c2; box-shadow: 0 3px 14px #24311d04; }
 .email-admin .studio-campaign-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; }
+#stock-items .studio-campaign-top { flex-direction: column; }
 .email-admin .studio-campaign h3 { font-size: 15px; letter-spacing: -.025em; font-weight: 600; overflow-wrap: anywhere; }
 .email-admin .studio-campaign-date { font-size: 9px; color: var(--studio-muted); margin-top: 5px; }
 .email-admin .studio-badge { font-size: 9px; font-weight: 600; border-radius: 5px; background: #f0f2ec; color: #66725e; padding: 4px 8px; white-space: nowrap; }
