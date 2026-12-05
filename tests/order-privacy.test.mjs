@@ -9,6 +9,7 @@ const origin = 'https://dev.admin.trydigishot.com';
 function setup(t) {
     const db = createDatabase();
     t.after(() => db.close());
+    db.sqlite.exec("UPDATE shop_stock SET quantity = 10 WHERE variant = 'black'");
     const env = { DB: db.DB, ENVIRONMENT: 'preview', EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH };
     const cookie = seedAdminSession(db, env, origin);
     function insert(environment, overrides = {}) {

@@ -1,5 +1,5 @@
 import { ADMIN_KEY_STORAGE, ADMIN_KEY_REVOCATION, wipeAdminKey, campaignStats } from './email-model.js';
-import { createOrders } from './shop.js';
+import { createOrders, createStock } from './shop.js';
 
 const byId = id => document.getElementById(id);
 const number = value => new Intl.NumberFormat().format(value);
@@ -22,7 +22,7 @@ let requestController;
 let sendingCampaign;
 let snapshot = '';
 let activeView = 'campaigns';
-let ordersRequested = false;
+let shopViewRequested = false;
 const orderViews = {
     orders: '',
     'awaiting-payment-orders': 'awaiting_payment',
@@ -31,7 +31,9 @@ const orderViews = {
     'shipped-orders': 'shipped',
     'cancelled-orders': 'cancelled',
 };
-const orders = createOrders({ api: (path, method = 'GET', body) => api(`/${path}`, body, method, '/api/admin/shop'), run, status, focusKey });
+const shopApi = (path, method = 'GET', body) => api(`/${path}`, body, method, '/api/admin/shop');
+const orders = createOrders({ api: shopApi, run, status, focusKey });
+const stock = createStock({ api: shopApi, run, status });
 
 function environment(value) {
     const production = value === 'production';
@@ -55,6 +57,7 @@ function updateControls() {
     byId('connection-state').textContent = connected ? 'Connected' : 'Offline';
     byId('connection-state').toggleAttribute('data-connected', connected);
     orders.updateControls({ connected, busy });
+    stock.updateControls({ connected, busy });
 }
 
 async function api(path = '', body, method = body === undefined ? 'GET' : 'POST', base = '/api/admin/emails') {
@@ -117,26 +120,30 @@ async function run(task) {
             busy = false;
             updateControls();
             scheduleRefresh();
-            if (ordersRequested) {
-                ordersRequested = false;
-                loadOrdersView();
+            if (shopViewRequested) {
+                shopViewRequested = false;
+                loadShopView();
             }
         }
     }
 }
 
-function loadOrdersView() {
-    if (!Object.hasOwn(orderViews, activeView) || !connected || orders.loaded) return;
-    if (busy) ordersRequested = true;
-    else run(orders.refresh);
+function loadShopView() {
+    if (!connected) return;
+    const task = activeView === 'stock' ? stock.refresh
+        : Object.hasOwn(orderViews, activeView) && !orders.loaded ? orders.refresh : null;
+    if (!task) return;
+    if (busy) shopViewRequested = true;
+    else run(task);
 }
 
 function showView(view, focus = true, navigate = true) {
     const isOrderView = Object.hasOwn(orderViews, view);
-    activeView = isOrderView || view === 'compose' ? view : 'campaigns';
+    activeView = isOrderView || view === 'compose' || view === 'stock' ? view : 'campaigns';
     const workspaceView = isOrderView ? 'orders' : activeView;
-    for (const name of ['campaigns', 'compose', 'orders']) byId(`${name}-view`).hidden = name !== workspaceView;
+    for (const name of ['campaigns', 'compose', 'orders', 'stock']) byId(`${name}-view`).hidden = name !== workspaceView;
     if (isOrderView) byId('view-label').textContent = orders.setView(orderViews[activeView]);
+    else if (activeView === 'stock') byId('view-label').textContent = 'Stock';
     else {
         byId('view-label').textContent = activeView === 'compose' ? 'Newsletter / Compose new' : 'Newsletter / Campaigns';
         byId('newsletter-menu').open = true;
@@ -147,7 +154,7 @@ function showView(view, focus = true, navigate = true) {
     });
     if (navigate && location.hash !== `#${activeView}`) history.pushState(null, '', `#${activeView}`);
     status('');
-    loadOrdersView();
+    loadShopView();
     if (focus) {
         const target = activeView === 'compose' ? byId('subject') : byId(`${workspaceView}-title`);
         if (activeView !== 'compose') target.tabIndex = -1;
@@ -310,8 +317,9 @@ function disconnect() {
     campaignList = [];
     sendingCampaign = undefined;
     snapshot = '';
-    ordersRequested = false;
+    shopViewRequested = false;
     orders.reset();
+    stock.reset();
     byId('token').value = '';
     byId('access-details').open = true;
     byId('send-dialog').close();
@@ -338,7 +346,7 @@ async function connect() {
     if (current !== generation) return;
     byId('access-details').open = false;
     status('Signed in. Your session lasts up to 8 hours.', 'success');
-    if (Object.hasOwn(orderViews, activeView)) await orders.refresh();
+    loadShopView();
 }
 
 async function restoreSession() {
@@ -350,7 +358,7 @@ async function restoreSession() {
     }
     await refresh();
     byId('access-details').open = false;
-    if (Object.hasOwn(orderViews, activeView)) await orders.refresh();
+    loadShopView();
 }
 
 byId('connect-form').addEventListener('submit', event => { event.preventDefault(); run(connect); });

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { campaignStats, ADMIN_KEY_STORAGE, ADMIN_KEY_REVOCATION } from '../public/admin/email-model.js';
+import { VARIANTS } from '../public/product.js';
 
 test('campaign metrics count processed outcomes and keep pending / opt-outs out of the success rate', () => {
     assert.deepEqual(campaignStats({ total: 10, sent: 3, failed: 1, uncertain: 2, deliverySkipped: 1 }), {
@@ -52,7 +53,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
     for (const match of readFileSync(new URL('../public/admin/email.html', import.meta.url), 'utf8').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
         document.getElementById(match[1]).hidden = /\shidden[\s>]/.test(match[0]);
     }
-    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'shipped-orders', 'cancelled-orders']) {
+    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'shipped-orders', 'cancelled-orders', 'stock']) {
         const node = new Element(`nav-${view}`); node.dataset.view = view; views.push(node); nodes.set(node.id, node);
     }
     const fields = ['enabled', 'price_cents', 'shipping_cents', 'iban', 'recipient', 'message_template', 'due_days', 'vs_prefix', 'constant_symbol', 'specific_symbol']
@@ -95,8 +96,9 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
     });
     const model = new vm.SourceTextModule(readFileSync(new URL('../public/admin/email-model.js', import.meta.url), 'utf8'), { context });
     const shop = new vm.SourceTextModule(readFileSync(new URL('../public/admin/shop.js', import.meta.url), 'utf8'), { context });
+    const product = new vm.SyntheticModule(['VARIANTS'], function () { this.setExport('VARIANTS', VARIANTS); }, { context });
     const app = new vm.SourceTextModule(readFileSync(new URL('../public/admin/email.js', import.meta.url), 'utf8'), { context });
-    await app.link(specifier => specifier === './shop.js' ? shop : model);
+    await app.link(specifier => ({ './shop.js': shop, './email-model.js': model, '../product.js': product }[specifier]));
     await app.evaluate();
     await flush();
     return { nodes, storage, persistentStorage, calls, events, location };
@@ -190,6 +192,36 @@ const json = data => new Response(JSON.stringify(data), { headers: { 'Content-Ty
 const shopReply = (path, options) => path.endsWith('/settings') ? json({ settings: options.method === 'PUT' ? { ...JSON.parse(options.body), version: 3 } : settings, environment: 'preview', sending_available: true })
     : path.includes('/orders') ? json({ orders: [order], next_before: null }) : reply();
 const textOf = node => [node.textContent || '', ...node.children.map(textOf)].join(' ');
+
+test('Stock tab shows each count, submits a restock and clears the view after sign-out', async () => {
+    const item = { variant: 'black', quantity: 3, version: 4 };
+    const app = await browser({ session: { authenticated: true }, fetcher: (path, options) => {
+        if (path.endsWith('/stock')) return json({ stock: [item] });
+        if (path.endsWith('/restock')) {
+            assert.equal(options.method, 'POST');
+            assert.deepEqual(JSON.parse(options.body), { variant: 'black', quantity: 5, version: 4 });
+            return json({ item: { ...item, quantity: 8, version: 5 } });
+        }
+        return reply();
+    } });
+    app.nodes.get('nav-stock').emit('click');
+    await flush();
+    assert.equal(app.location.hash, '#stock');
+    assert.equal(app.nodes.get('stock-view').hidden, false);
+    const list = app.nodes.get('stock-items');
+    assert.match(textOf(list), /DigiShot Noir 3 in stock/);
+    const [form] = list.children;
+    const input = form.children[1].children[0].children[0];
+    input.value = '5';
+    form.emit('submit');
+    await flush();
+    assert.match(textOf(list), /8 in stock/);
+    assert.equal(input.value, '');
+    app.nodes.get('wipe-key').emit('click');
+    await flush();
+    assert.equal(list.hidden, true);
+    assert.equal(list.children.length, 0);
+});
 
 test('dashboard switches between newsletter and orders with one connection and supports history', async () => {
     const app = await browser({ session: { authenticated: true }, fetcher: shopReply });

@@ -1,4 +1,4 @@
-import { VARIANTS } from '../product.js';
+import { stockLabel, VARIANTS } from '../product.js';
 import { getPreference, setPreference } from '../signup.js';
 import { initPreferences } from '../preferences.js';
 import { paymentQr } from './qr.js';
@@ -40,10 +40,15 @@ function error(message = '') {
   if (message) notice.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
 }
 function syncSubmit() {
-  byId('order-submit').disabled = busy || !config?.enabled;
+  const quantity = config?.stock?.[variant];
+  byId('order-submit').disabled = busy || !config?.enabled || quantity === 0;
   byId('order-submit').textContent = t(busy ? 'submitting' : 'submit');
   byId('order-submit').setAttribute('aria-busy', String(busy));
   byId('order-colours').querySelectorAll('button').forEach(button => { button.disabled = busy; });
+  const stock = byId('order-stock');
+  const text = quantity === 0 ? t('outOfStock') : stockLabel(quantity, lang);
+  stock.hidden = !text;
+  if (stock.textContent !== text) stock.textContent = text;
 }
 function syncPaymentConfirmation() {
   const button = byId('confirm-payment');
@@ -60,6 +65,7 @@ function selectVariant(value) {
   byId('order-camera').src = `/assets/cameras/480/${product.image}.webp`;
   byId('order-camera').alt = product.name;
   byId('order-colours').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.variant === value)));
+  syncSubmit();
 }
 for (const product of Object.values(VARIANTS)) {
   const button = document.createElement('button');
@@ -239,7 +245,7 @@ window.addEventListener('pagehide', () => { byId('order-form').reset(); });
 // Surface invalid fields beside Order instead of relying on mobile validation popups.
 byId('order-form').noValidate = true;
 byId('order-form').addEventListener('submit', async event => {
-  event.preventDefault(); if (busy || !config?.enabled) return;
+  event.preventDefault(); if (busy || !config?.enabled || config.stock?.[variant] === 0) return;
   if (!event.currentTarget.checkValidity()) {
     const invalid = event.currentTarget.querySelector('input:invalid, select:invalid, textarea:invalid');
     if (invalid?.name === 'accept_terms') {
@@ -264,6 +270,13 @@ byId('order-form').addEventListener('submit', async event => {
     if (data.code === 'PRICE_CHANGED') { await loadConfig(); throw new Error(t('priceChanged')); }
     if (data.code === 'SHOP_NOT_OPEN') {
       await loadConfig(); throw new Error(config.opens_at ? shopOpeningMessage(config.opens_at, lang) : t('unavailable'));
+    }
+    if (data.code === 'OUT_OF_STOCK') {
+      config.stock = { ...config.stock, [variant]: 0 };
+      syncSubmit();
+      byId('order-stock').scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      resetVerification();
+      return;
     }
     if (!response.ok) throw new Error(data.error || t('network'));
     showPayment(data.order);

@@ -19,6 +19,7 @@ function setup(t, databaseOptions) {
   const db = createDatabase(databaseOptions); t.after(() => db.close());
   db.sqlite.prepare(`UPDATE shop_settings SET enabled = 1, iban = ?, recipient = 'DigiShot',
     shipping_cents = 7900, vs_prefix = '26' WHERE id = 1`).run(iban);
+  db.sqlite.exec('UPDATE shop_stock SET quantity = 100');
   const env = { DB: db.DB, ENVIRONMENT: 'local', ALLOWED_ORIGINS: local, TURNSTILE_HOSTNAMES: 'localhost',
     TURNSTILE_SECRET: 'fixture-secret', TURNSTILE_SITEKEY: 'fixture-sitekey', EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH };
   const cookie = seedAdminSession(db, env, local);
@@ -256,6 +257,48 @@ test('the SQL trigger rolls back an order if notification persistence fails', as
     BEGIN SELECT RAISE(ABORT, 'fixture'); END;`);
   assert.equal((await f.post(f.body())).status, 503);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
+  assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 100);
+});
+
+test('restocking adds units once per version and public stock caps the exact count', async t => {
+  const f = setup(t);
+  f.sqlite.exec('UPDATE shop_stock SET quantity = 0');
+  const restock = (body, headers) => f.admin('stock/restock', 'POST', body, headers);
+  const update = { variant: 'black', quantity: 8, version: 0 };
+  assert.equal((await f.admin('stock', 'GET', null, { Cookie: '' })).status, 401);
+  assert.equal((await restock(update, { Cookie: '' })).status, 401);
+  assert.equal((await restock(update, { Origin: 'https://evil.example' })).status, 403);
+  for (const quantity of [0, -1, 1.5, '8', Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal((await restock({ ...update, quantity })).status, 400);
+  }
+  assert.equal((await restock({ ...update, variant: 'unknown' })).status, 400);
+  assert.deepEqual((await (await restock(update)).json()).item, { variant: 'black', quantity: 8, version: 1 });
+  assert.equal((await restock(update)).status, 409);
+  assert.equal((await f.post(f.body())).status, 201);
+  assert.deepEqual((await (await restock({ ...update, quantity: 3, version: 1 })).json()).item,
+    { variant: 'black', quantity: 10, version: 2 });
+  await restock({ variant: 'purple', quantity: 5, version: 0 });
+  const config = await handleRequest(new Request(`${local}/api/shop/config`), f.env).then(r => r.json());
+  assert.deepEqual(config.stock, { black: 6, blush: 0, brown: 0, purple: 5, white: 0 });
+  const { stock } = await f.admin('stock').then(r => r.json());
+  assert.equal(stock.find(item => item.variant === 'black').quantity, 10);
+});
+
+test('concurrent orders can buy the last unit only once and the winner can retry', async t => {
+  const f = setup(t);
+  f.sqlite.exec("UPDATE shop_stock SET quantity = 1 WHERE variant = 'black'");
+  const bodies = [f.body(), f.body()];
+  const results = await Promise.all(bodies.map(body => f.post(body)));
+  assert.deepEqual(results.map(response => response.status).sort(), [201, 409]);
+  const old = await results.find(response => response.status === 201).json();
+  assert.equal((await results.find(response => response.status === 409).json()).code, 'OUT_OF_STOCK');
+  const retry = await f.post(bodies[results.findIndex(response => response.status === 201)]);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), old);
+  assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 0);
+  assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'purple'").get().quantity, 100);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_order_notifications').get().n, 1);
 });
 
 test('admin enforces authentication, same-origin writes, valid bank details and optimistic settings updates', async t => {
@@ -485,6 +528,7 @@ test('an already-issued payment draft keeps its reference and becomes a claimed 
     status: 'paid', price_cents: 1, 'cf-turnstile-response': 'expired-token' };
   // A verified draft retains its original terms even when the shop is paused or repriced.
   f.sqlite.exec('UPDATE shop_settings SET price_cents = 200000, shipping_cents = 20000, enabled = 0, version = version + 1');
+  f.sqlite.exec("UPDATE shop_stock SET quantity = 0 WHERE variant = 'black'");
   const saved = await f.post(payload);
   assert.equal(saved.status, 201);
   const { order } = await saved.json();
@@ -500,6 +544,7 @@ test('an already-issued payment draft keeps its reference and becomes a claimed 
   assert.equal(retry.status, 200);
   assert.deepEqual((await retry.json()).order, order);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
+  assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, -1);
   const confirmed = await f.admin('orders/1/status', 'POST', { previous: 'claimed_payment', status: 'paid' });
   assert.equal(confirmed.status, 200);
   assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'paid');

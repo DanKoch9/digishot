@@ -1,5 +1,5 @@
 import { I18N } from './i18n.js';
-import { renderPricing, setShopPrice } from './product.js';
+import { renderPricing, setShopPrice, stockLabel } from './product.js';
 import { createShopCountdown, shopOpeningDelay, shopOpeningMessage } from './shop-opening.js';
 
 // The storefront now sells directly; historical waitlist records stay private.
@@ -39,6 +39,11 @@ export function createShop({ getLanguage, getVariant }) {
     const microcopy = document.getElementById('hero-microcopy');
     if (microcopy) microcopy.textContent = settings?.opens_at
       ? shopOpeningMessage(settings.opens_at, getLanguage()) : I18N[en ? 'en' : 'cz'].heroMicrocopy;
+    const stockText = stockLabel(settings?.stock?.[getVariant()], getLanguage());
+    document.querySelectorAll('[data-stock-status]').forEach(element => {
+      element.hidden = !stockText;
+      if (element.textContent !== stockText) element.textContent = stockText;
+    });
     countdown.render();
   }
   async function refresh() {
@@ -60,7 +65,7 @@ export function createShop({ getLanguage, getVariant }) {
     const euro = document.getElementById('currency-eur'); if (euro) euro.hidden = true;
     void refresh();
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && settings?.opens_at) void refresh();
+      if (!document.hidden) void refresh();
     });
   }
   return { init, render };

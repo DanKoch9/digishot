@@ -33,6 +33,18 @@ export const VARIANTS = {
   }
 };
 
+export function stockLabel(quantity, language) {
+  if (!Number.isInteger(quantity)) return '';
+  if (language === 'en') {
+    if (quantity > 5) return 'More than 5 in stock';
+    return quantity === 0 ? 'Out of stock' : `${quantity} in stock`;
+  }
+  if (quantity === 0) return 'Vyprodáno';
+  if (quantity > 5) return 'Více než 5 kusů skladem';
+  const unit = quantity === 1 ? 'kus' : quantity < 5 ? 'kusy' : 'kusů';
+  return `${quantity} ${unit} skladem`;
+}
+
 export function renderVariant(variantId) {
   if (!VARIANTS[variantId]) variantId = 'blush';
   const v = VARIANTS[variantId];

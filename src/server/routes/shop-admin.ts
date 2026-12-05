@@ -1,6 +1,6 @@
 import type { ServerEnv } from '../env.ts';
 import { requireAdminSession } from '../lib/admin-session.ts';
-import { getShopSettings, json, orderNumber, readJson, validateSettings, type ShopOrder } from '../lib/shop.ts';
+import { getShopSettings, getShopStock, json, orderNumber, readJson, validateSettings, VARIANTS, type ShopOrder, type ShopStock } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
@@ -22,6 +22,22 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
     try {
         if (path === '/api/admin/shop/process-emails' && request.method === 'POST') {
             return json({ success: true, emails: await processOrderNotifications(env) });
+        }
+        if (path === '/api/admin/shop/stock' && request.method === 'GET') {
+            return json({ stock: await getShopStock(env) });
+        }
+        if (path === '/api/admin/shop/stock/restock' && request.method === 'POST') {
+            const { variant, quantity, version } = await readJson(request);
+            if (typeof variant !== 'string' || !VARIANTS.includes(variant)
+                || typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity <= 0
+                || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) {
+                return json({ error: 'Select a product and enter a positive whole number.' }, 400);
+            }
+            // Only restocks advance the version, so an order can never invalidate a restock.
+            const item = await env.DB.prepare(`UPDATE shop_stock SET quantity = quantity + ?, version = version + 1
+                WHERE variant = ? AND version = ? AND quantity <= ? RETURNING variant, quantity, version`)
+                .bind(quantity, variant, version, Number.MAX_SAFE_INTEGER - quantity).first<ShopStock>();
+            return item ? json({ item }) : json({ error: 'Stock changed or the total is too large. Refresh before restocking.' }, 409);
         }
         if (path === '/api/admin/shop/settings' && request.method === 'GET') {
             return json({ settings: await getShopSettings(env), environment: env.ENVIRONMENT,

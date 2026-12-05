@@ -74,25 +74,39 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const reply = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const success = () => reply(200, { success: true, message: 'If your email is registered, you will receive waitlist updates.' });
 
-test('purchase links preserve colour, ignore historical waitlist state and use the server price', async t => {
+test('storefront keeps purchase links and stock labels in sync with the selected colour', async t => {
   const original = globalThis.document;
   const links = [new Element('header-order'), new Element('hero-order'), new Element('mobile-order')];
+  const stockLabels = [new Element('hero-stock'), new Element('variant-stock')];
   const elements = new Map(['footer-newsletter-title', 'footer-newsletter-desc', 'footer-subscribe-btn-text', 'hero-discount-price', 'variant-active-price'].map(id => [id, new Element(id)]));
   globalThis.document = {
-    querySelectorAll: selector => selector === '[data-order-link]' ? links : [],
+    querySelectorAll: selector => ({ '[data-order-link]': links, '[data-stock-status]': stockLabels }[selector] || []),
     getElementById: id => elements.get(id),
     addEventListener() {},
   };
   t.after(() => { if (original === undefined) delete globalThis.document; else globalThis.document = original; setShopPrice(149000); });
-  t.mock.method(globalThis, 'fetch', async url => { assert.equal(url, '/api/shop/config'); return reply(200, { price_cents: 159000 }); });
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/api/shop/config');
+    return reply(200, { price_cents: 159000, stock: { purple: 6, white: 5, brown: 0, blush: 1, black: 2 } });
+  });
   let colour = 'purple', language = 'cz';
   const shop = createShop({ getLanguage: () => language, getVariant: () => colour }); shop.init(); await flush();
   for (const link of links) assert.equal(link.getAttribute('href'), '/order?variant=purple');
   assert.match(elements.get('hero-discount-price').innerText.replace(/\s/g, ''), /1590/);
   assert.match(elements.get('footer-subscribe-btn-text').textContent, /Objednat/);
+  for (const [variant, label] of [['purple', 'Více než 5 kusů skladem'], ['white', '5 kusů skladem'],
+    ['brown', 'Vyprodáno'], ['blush', '1 kus skladem'], ['black', '2 kusy skladem']]) {
+    colour = variant;
+    shop.render();
+    for (const status of stockLabels) {
+      assert.equal(status.textContent, label);
+      assert.equal(status.hidden, false);
+    }
+  }
   language = 'en'; colour = 'white'; shop.render();
   for (const link of links) assert.equal(link.getAttribute('href'), '/order?variant=white');
   assert.equal(elements.get('footer-subscribe-btn-text').textContent, 'Order camera →');
+  assert.equal(stockLabels[0].textContent, '5 in stock');
 });
 
 test('signup validation rejects malformed domains consistently and currency stays independent of language', () => {

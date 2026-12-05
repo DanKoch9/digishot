@@ -6,6 +6,12 @@ export interface ShopSettings {
     vs_prefix: string; constant_symbol: string; specific_symbol: string;
 }
 
+export interface ShopStock {
+    variant: string;
+    quantity: number;
+    version: number;
+}
+
 export interface ShopOrder {
     id: number; request_id: string; receipt_hash: string; variant: string;
     name: string; email: string; phone: string; street: string; city: string;
@@ -132,4 +138,9 @@ export async function getShopSettings(env: ServerEnv): Promise<ShopSettings> {
     const settings = await env.DB.prepare('SELECT * FROM shop_settings WHERE id = 1').first<ShopSettings>();
     if (!settings) throw new Error('SHOP_NOT_CONFIGURED');
     return settings;
+}
+
+export async function getShopStock(env: ServerEnv): Promise<ShopStock[]> {
+    const stock = await env.DB.prepare('SELECT variant, quantity, version FROM shop_stock ORDER BY variant').all<ShopStock>();
+    return stock.results;
 }

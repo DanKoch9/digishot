@@ -6,6 +6,7 @@ import { webcrypto } from 'node:crypto';
 import { saveReceiptCredentials, restoreReceiptCredentials, forgetReceiptCredentials } from '../public/order/receipt-storage.js';
 import { receiptView } from '../public/order/receipt.js';
 import { COPY } from '../public/order/copy.js';
+import { stockLabel, VARIANTS } from '../public/product.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const orderSource = read('../public/order/order.js').replace(/^import .+;\n/gm, '')
@@ -75,7 +76,7 @@ class Element {
 const androidChrome = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
 const iphoneSafari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
-async function checkout({ succeed = true, existing, paymentOrder, navigator = {}, autoVerify = true, missing = [], credentialError = false, confirmFailures = 0, holdConfirmation = false } = {}) {
+async function checkout({ succeed = true, existing, paymentOrder, navigator = {}, autoVerify = true, missing = [], credentialError = false, confirmFailures = 0, holdConfirmation = false, stock, soldOut = false } = {}) {
   navigator.userAgent ??= androidChrome;
   const elements = new Map();
   const element = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
@@ -101,7 +102,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
   const context = vm.createContext({
     document, window, navigator, File, atob, location: { search: '?variant=blush' }, URLSearchParams, Intl,
     crypto: credentialError ? { randomUUID() { throw new Error('Credentials unavailable'); } } : webcrypto,
-    VARIANTS: { blush: { id: 'blush', name: 'Blush', image: 'pink', colorDot: '#fff' } }, COPY,
+    VARIANTS, COPY, stockLabel,
     getPreference: () => null, setPreference() {}, initPreferences() {},
     createShopCountdown: () => ({ render() {}, update() {} }), shopOpeningDelay: () => null, shopOpeningMessage: () => '',
     receiptView: paymentOrder ? receiptView : () => ({ payable: false, details: [], status: 'paid', title: 'Paid' }),
@@ -112,7 +113,8 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     clearTimeout: id => timers.delete(id), setTimeout: callback => { const id = ++timerId; timers.set(id, callback); return id; },
     fetch: async (url, options) => {
       requests.push({ url, options });
-      if (url === '/api/shop/config') return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100 }) };
+      if (url === '/api/shop/config') return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock }) };
+      if (url === '/api/orders' && soldOut) return { ok: false, status: 409, json: async () => ({ code: 'OUT_OF_STOCK' }) };
       const isClaim = url.endsWith('/claim-payment');
       if (isClaim && holdConfirmation) await new Promise(resolve => { releaseConfirmation = resolve; });
       const ok = succeed && !(isClaim && confirmFailures-- > 0);
@@ -127,6 +129,19 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     verification: () => verificationOptions, expireTimer: () => { for (const callback of [...timers.values()]) callback(); },
     submit: () => form.events.submit({ preventDefault() {}, currentTarget: form }) };
 }
+
+test('checkout handles a stale stock count and lets the customer select another colour', async () => {
+  const app = await checkout({ stock: { blush: 1, black: 5 }, soldOut: true });
+  assert.equal(app.element('order-submit').disabled, false);
+  await app.submit();
+  assert.equal(app.element('order-submit').disabled, true);
+  assert.equal(app.element('order-stock').textContent, COPY.cz.outOfStock);
+  await app.submit();
+  assert.equal(app.requests.filter(({ url }) => url === '/api/orders').length, 1);
+  app.element('order-colours').children.find(button => button.dataset.variant === 'black').events.click();
+  assert.equal(app.element('order-submit').disabled, false);
+  assert.equal(app.element('order-stock').textContent, '5 kusů skladem');
+});
 
 test('checkout sends PII only in a same-origin POST body, rejects redirects and clears confirmed contact fields', async () => {
   const app = await checkout();

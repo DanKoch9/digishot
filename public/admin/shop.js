@@ -1,18 +1,21 @@
+import { VARIANTS } from '../product.js';
+
+const byId = id => document.getElementById(id);
+
+function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
 // Orders share the dashboard's connection, request cancellation and action lock.
 export function createOrders({ api, run, status, focusKey }) {
-    const byId = id => document.getElementById(id);
     const money = cents => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
     const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled' };
     const emailStatus = value => value === 'sent' ? 'accepted by email provider' : value;
     let settings, nextBefore, count = 0, loaded = false;
     let orderStatus = '', viewRevision = 0;
-
-    function element(tag, className, text) {
-        const node = document.createElement(tag);
-        if (className) node.className = className;
-        if (text !== undefined) node.textContent = text;
-        return node;
-    }
 
     function populate(value) {
         settings = value;
@@ -218,4 +221,73 @@ export function createOrders({ api, run, status, focusKey }) {
     }));
 
     return { refresh, updateControls, reset, setView, get loaded() { return loaded; } };
+}
+
+export function createStock({ api, run, status }) {
+    const list = byId('stock-items');
+    const rows = new Map();
+
+    function renderItem({ variant, quantity, version }) {
+        let row = rows.get(variant);
+        if (!row) {
+            const name = VARIANTS[variant].name;
+            const form = element('form', 'studio-campaign studio-campaign-top flex-wrap');
+            form.setAttribute('aria-label', `Restock ${name}`);
+            const details = element('div');
+            const count = element('p', 'studio-campaign-date');
+            details.append(element('h2', 'text-sm font-semibold', name), count);
+            const controls = element('div', 'studio-order-actions items-center max-w-full');
+            const label = element('label', 'studio-label', 'Units to add');
+            const input = element('input');
+            input.type = 'number';
+            input.min = '1';
+            input.step = '1';
+            input.required = input.disabled = true;
+            const button = element('button', 'studio-button studio-primary', 'Restocked');
+            button.type = 'submit';
+            button.disabled = true;
+            label.append(input);
+            controls.append(label, button);
+            form.append(details, controls);
+            list.append(form);
+            row = { count, input, button, version };
+            rows.set(variant, row);
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                const body = { variant, quantity: Number(input.value), version: row.version };
+                run(async () => {
+                    const { item } = await api('stock/restock', 'POST', body);
+                    renderItem(item);
+                    input.value = '';
+                    status(`${name} stock updated.`, 'success');
+                });
+            });
+        }
+        row.count.textContent = `${quantity} in stock`;
+        row.version = version;
+    }
+
+    async function refresh() {
+        const { stock } = await api('stock');
+        stock.forEach(renderItem);
+    }
+
+    function updateControls({ connected, busy }) {
+        byId('stock-refresh').disabled = !connected || busy;
+        byId('stock-offline').hidden = connected;
+        list.hidden = !connected;
+        list.setAttribute('aria-busy', String(connected && busy));
+        for (const { input, button } of rows.values()) input.disabled = button.disabled = !connected || busy;
+    }
+
+    function reset() {
+        rows.clear();
+        list.replaceChildren();
+    }
+
+    byId('stock-refresh').addEventListener('click', () => run(async () => {
+        await refresh();
+        status('Stock updated.', 'success');
+    }));
+    return { refresh, updateControls, reset };
 }

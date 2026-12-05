@@ -1,6 +1,6 @@
 import type { ServerEnv } from '../env.ts';
 import { checkNativeRateLimit, checkDailyRateLimit, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
-import { cleanString, getShopSettings, hashToken, json, ORDER_PAYMENT_COLUMNS, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type OrderPayment } from '../lib/shop.ts';
+import { cleanString, getShopSettings, getShopStock, hashToken, json, ORDER_PAYMENT_COLUMNS, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type OrderPayment } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 import { verifyPaymentDraft } from '../lib/order-draft.ts';
 
@@ -64,9 +64,13 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         }
         const settings = await getShopSettings(env);
         const availability = shopAvailability(settings.enabled, env.SHOP_OPENS_AT);
-        if (!isPost) return json({ version: settings.version, ...availability,
-            price_cents: settings.price_cents, shipping_cents: settings.shipping_cents, currency: 'CZK',
-            country: 'CZ', sitekey: env.TURNSTILE_SITEKEY || '', test: env.ENVIRONMENT !== 'production' });
+        if (!isPost) {
+            const stock = await getShopStock(env);
+            return json({ version: settings.version, ...availability,
+                price_cents: settings.price_cents, shipping_cents: settings.shipping_cents, currency: 'CZK',
+                country: 'CZ', sitekey: env.TURNSTILE_SITEKEY || '', test: env.ENVIRONMENT !== 'production',
+                stock: Object.fromEntries(stock.map(({ variant, quantity }) => [variant, Math.min(6, Math.max(0, quantity))])) });
+        }
 
         const body = await readJson(request);
         const requestId = typeof body.request_id === 'string' ? body.request_id : '';
@@ -136,6 +140,9 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
     } catch (error) {
         if (error instanceof SyntaxError || (error instanceof Error && error.message === 'INVALID_BODY')) {
             return json({ error: 'Invalid or oversized request' }, 400);
+        }
+        if (error instanceof Error && error.message.includes('SHOP_OUT_OF_STOCK')) {
+            return json({ error: 'This colour is out of stock. Choose another colour.', code: 'OUT_OF_STOCK' }, 409);
         }
         console.error(JSON.stringify({ event: 'order_request_failed' }));
         return json({ error: 'Orders are temporarily unavailable. Please try again.' }, 503);

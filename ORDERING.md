@@ -19,10 +19,14 @@ There is no cart, shop platform, external QR service or bank reconciliation API.
 
 ## Enable checkout
 
-Apply migrations through `0006_shop_customer_emails.sql` to the target D1 before deploying the code. The separate dev
+Apply migrations through `0009_shop_stock.sql` to the target D1 before deploying the code. The separate dev
 target is `wrangler.dev-migrations.toml`; production remains a separate operation.
 New installations start disabled, at 1,490 CZK plus a configurable shipping fee
 (initially zero), with no receiving bank account.
+
+Stock starts at zero for every color. Open **Stock** and use **Restocked** to add
+the available units for each color. New orders deduct one unit at checkout.
+Use **Restocked** to return a canceled order's unit to stock.
 
 In Shop admin, enter a valid Czech IBAN and recipient, review camera/shipping
 prices, and enable **Accept orders**. Payment message supports `{order}` and

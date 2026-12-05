@@ -36,6 +36,7 @@
                 <button type="button" data-view="cancelled-orders" aria-controls="orders-view">Cancelled</button>
             </div>
         </div>
+        <button type="button" data-view="stock" aria-controls="stock-view"><span aria-hidden="true">▦</span> Stock</button>
     </nav>
     <div class="studio-sidebar-bottom">
         <div class="studio-environment"><span class="studio-dot" aria-hidden="true"></span><span id="environment">Checking environment…</span></div>
@@ -118,6 +119,14 @@
             <p id="sending-status" class="studio-list-note" hidden></p>
             <div id="orders" class="studio-campaigns" aria-busy="false"><div class="studio-empty"><span class="studio-empty-icon" aria-hidden="true">▢</span><h3>Your orders, at a glance</h3><p>Sign in with your password to manage orders and payment settings.</p><button id="orders-focus-key" class="studio-button studio-secondary" type="button">Connect to your workspace</button></div></div>
             <button id="older" class="studio-button studio-secondary studio-load-older" type="button" hidden disabled>Load older orders</button>
+        </section>
+        <section id="stock-view" aria-labelledby="stock-title" hidden>
+            <div class="studio-page-heading">
+                <h1 id="stock-title">Stock</h1>
+                <button id="stock-refresh" class="studio-button studio-secondary" type="button" disabled><span class="studio-refresh-icon" aria-hidden="true">↻</span> Refresh</button>
+            </div>
+            <p id="stock-offline" class="studio-muted">Sign in to manage stock.</p>
+            <div id="stock-items" class="studio-campaigns" aria-busy="false" hidden></div>
         </section>
     </div>
 </main>

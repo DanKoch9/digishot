@@ -66,26 +66,33 @@ const fixture = `
         let response;
         if (mode === 'order') {
             await env.DB.prepare("UPDATE shop_settings SET enabled = 1, iban = 'CZ5855000000001265098001', recipient = 'DigiShot' WHERE id = 1").run();
-            response = await worker.fetch(new Request('https://trydigishot.com/api/orders', {
+            const adminHeaders = { Origin: 'https://admin.trydigishot.com', Cookie: '__Host-digishot-admin=${SESSION_TOKEN}', 'Content-Type': 'application/json' };
+            const restock = await worker.fetch(new Request('https://admin.trydigishot.com/api/admin/shop/stock/restock', {
+                method: 'POST', headers: adminHeaders, body: JSON.stringify({ variant: 'black', quantity: 1, version: 0 }),
+            }), env, ctx);
+            const checkout = () => worker.fetch(new Request('https://trydigishot.com/api/orders', {
                 method: 'POST', headers: { Origin: 'https://trydigishot.com', 'Content-Type': 'application/json', 'cf-connecting-ip': 'order' },
                 body: JSON.stringify({ request_id: crypto.randomUUID(), receipt_token: 'a'.repeat(64),
                     name: 'Test Buyer', email: 'buyer@example.com', phone: '+420777123456', street: 'Dlouhá 12',
                     city: 'Praha', postal_code: '11000', country: 'CZ', variant: 'black', note: '',
                     version: 1, accept_terms: true, 'cf-turnstile-response': 'order-token' }),
             }), env, ctx);
+            response = await checkout();
+            const soldOut = await checkout();
             await Promise.all(tasks);
             const notification = await env.DB.prepare('SELECT status, provider_message_id FROM shop_order_notifications').first();
             const statusUpdates = [];
             for (const [previous, status] of [['awaiting_payment', 'paid'], ['paid', 'shipped']]) {
                 const updated = await worker.fetch(new Request('https://admin.trydigishot.com/api/admin/shop/orders/1/status', {
-                    method: 'POST', headers: { Origin: 'https://admin.trydigishot.com', Cookie: '__Host-digishot-admin=${SESSION_TOKEN}', 'Content-Type': 'application/json' },
+                    method: 'POST', headers: adminHeaders,
                     body: JSON.stringify({ previous, status }),
                 }), env, ctx);
                 statusUpdates.push(updated.status);
                 await Promise.all(tasks);
             }
             const customerEmails = (await env.DB.prepare('SELECT step, status FROM shop_customer_notifications ORDER BY id').all()).results;
-            return Response.json({ calls, status: response.status, order: (await response.json()).order, notification, customerEmails, statusUpdates });
+            return Response.json({ calls, status: response.status, order: (await response.json()).order, notification, customerEmails, statusUpdates,
+                restockStatus: restock.status, soldOutStatus: soldOut.status, soldOutCode: (await soldOut.json()).code });
         } else if (mode === 'campaign') {
             const id = crypto.randomUUID();
             await env.DB.prepare("INSERT INTO email_campaigns(id, subject, html, text, status, eligible) VALUES (?, 'Test', '<p>Test</p>', 'Test', 'ready', 1)")
@@ -162,7 +169,10 @@ test('actual entrypoint sends native MIME confirmations and order notifications 
     assert.deepEqual(campaign.delivery, { status: 'sent', provider_message_id: 'native-accepted-campaign' });
 
     const order = await result('order');
+    assert.equal(order.restockStatus, 200);
     assert.equal(order.status, 201);
+    assert.equal(order.soldOutStatus, 409);
+    assert.equal(order.soldOutCode, 'OUT_OF_STOCK');
     assert.equal(order.calls, 4);
     assert.equal(order.order.total_cents, 149000);
     assert.equal(order.order.status, 'awaiting_payment');
