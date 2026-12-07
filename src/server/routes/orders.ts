@@ -1,9 +1,9 @@
 import type { ServerEnv } from '../env.ts';
-import { checkNativeRateLimit, checkDailyRateLimit, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
+import { checkNativeRateLimit, checkDailyRateLimit, DailyLimitExceededError, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
 import { cleanString, getShopSettings, getShopStock, hashToken, json, ORDER_PAYMENT_COLUMNS, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type OrderPayment } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 import { verifyPaymentDraft } from '../lib/order-draft.ts';
-import { createCheckoutSession, stripeCheckoutConfigured, stripeTestOrigin } from './stripe.ts';
+import { createCheckoutSession, stripeCheckoutConfigured, STRIPE_HOLD_SECONDS } from './stripe.ts';
 
 function customer(body: Record<string, unknown>) {
     const fields = {
@@ -33,14 +33,13 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
     }
     if (isPost && !hasApprovedOrigin(request, env)) return json({ error: 'Origin is not allowed' }, 403);
     try {
-        const method = isPost ? 'POST' : 'GET';
-        if (!await checkNativeRateLimit(isPost ? env.WAITLIST_POST_LIMITER : env.WAITLIST_GET_LIMITER,
-            `${isPost ? 'post' : 'get'}:orders:${getClientIp(request, env)}`, env)) {
+        const bucket = checkout ? 'checkout' : receipt ? 'receipt' : isPost ? 'order' : 'config';
+        if (!await checkNativeRateLimit(isPost ? env.SHOP_POST_LIMITER : env.SHOP_GET_LIMITER,
+            `${isPost ? 'post' : 'get'}:shop:${bucket}:${getClientIp(request, env)}`, env)) {
             const response = json({ error: 'Too many requests. Please try again shortly.' }, 429);
             response.headers.set('Retry-After', '60');
             return response;
         }
-        await checkDailyRateLimit(method, env);
         if (checkout) return await createCheckoutSession(request, env);
         if (receipt) {
             const token = request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1] || '';
@@ -68,13 +67,13 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             return order ? json({ order: paymentDetails(order) }) : json({ error: 'Order not found' }, 404);
         }
         const settings = await getShopSettings(env);
-        const stripeOrder = stripeTestOrigin(new URL(request.url), env) && env.STRIPE_CAMERA_PRICE_ID !== undefined;
-        const configured = !stripeOrder || stripeCheckoutConfigured(env);
-        const availability = shopAvailability(configured ? settings.enabled : 0, env.SHOP_OPENS_AT);
+        const stripeOrder = env.STRIPE_CHECKOUT_ENABLED === 'true';
+        const stripeConfigured = stripeCheckoutConfigured(env);
+        const availability = shopAvailability(!stripeOrder || stripeConfigured ? settings.enabled : 0, env.SHOP_OPENS_AT);
         if (!isPost) {
             const stock = await getShopStock(env);
             return json({ version: settings.version, ...availability,
-                ...(stripeOrder && configured && { stripe_publishable_key: env.VITE_STRIPE_PUBLISHABLE_KEY }),
+                ...(stripeConfigured && { stripe_publishable_key: env.VITE_STRIPE_PUBLISHABLE_KEY, stripe_checkout_enabled: stripeOrder }),
                 price_cents: settings.price_cents, shipping_cents: settings.shipping_cents, currency: 'CZK',
                 country: 'CZ', sitekey: env.TURNSTILE_SITEKEY || '', test: env.ENVIRONMENT !== 'production',
                 stock: Object.fromEntries(stock.map(({ variant, quantity }) => [variant, Math.min(6, Math.max(0, quantity))])) });
@@ -124,17 +123,19 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         if (body.version !== settings.version) return json({ error: 'The price or payment settings changed. Review the updated total before ordering.', code: 'PRICE_CHANGED' }, 409);
         const verified = await verifyTurnstile(body['cf-turnstile-response'], request, env, 'camera_order');
         if (!verified.success) return json({ error: verified.message }, verified.status);
+        await checkDailyRateLimit('POST', env);
         const result = await env.DB.batch([
             env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
-                constant_symbol, specific_symbol, due_date, environment, language, payment_method)
+                constant_symbol, specific_symbol, due_date, environment, language, payment_method, stripe_expires_at)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, price_cents, shipping_cents, iban, recipient,
-                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?
+                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
                     AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
-                    env.ENVIRONMENT, body.language ?? 'cz', stripeOrder ? 'stripe' : 'bank_transfer', settings.version, requestId),
+                    env.ENVIRONMENT, body.language ?? 'cz', stripeOrder ? 'stripe' : 'bank_transfer',
+                    stripeOrder ? STRIPE_HOLD_SECONDS : null, settings.version, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
         ]);
@@ -146,6 +147,11 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         }));
         return json({ order: paymentDetails(order) }, 201);
     } catch (error) {
+        if (error instanceof DailyLimitExceededError) {
+            const response = json({ error: 'Daily order limit reached. Please try again later.' }, 429);
+            response.headers.set('Retry-After', String(error.retryAfter));
+            return response;
+        }
         if (error instanceof SyntaxError || (error instanceof Error && error.message === 'INVALID_BODY')) {
             return json({ error: 'Invalid or oversized request' }, 400);
         }

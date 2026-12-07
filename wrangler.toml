@@ -32,7 +32,7 @@ name = "ADMIN_AUTHENTICATOR"
 class_name = "AdminAuthenticator"
 
 [[durable_objects.bindings]]
-name = "WAITLIST_RATE_LIMITER"
+name = "SHOP_RATE_LIMITER"
 class_name = "WaitlistRateLimiter"
 
 # -----------------------------------------------------------------------------
@@ -46,13 +46,11 @@ migrations_dir = "migrations"
 
 [vars]
 ENVIRONMENT = "production"
-DEFAULT_DISCOUNT_CODE = "DROP20"
+STRIPE_CHECKOUT_ENABLED = "false"
 ALLOWED_ORIGINS = "https://trydigishot.com,https://www.trydigishot.com"
 TURNSTILE_HOSTNAMES = "trydigishot.com,www.trydigishot.com"
 # Set to the managed widget's PUBLIC key before deploying. TURNSTILE_SECRET is a secret.
 TURNSTILE_SITEKEY = "0x4AAAAAAFW_3XQvVBM5dyW1"
-# Send confirmations for production signups and pending outbox jobs.
-CONFIRMATION_SENDING_ENABLED = "true"
 ORDER_SENDING_ENABLED = "true"
 # 20 November 2026, 18:00 Europe/Prague (CET). Preview and local stay independent.
 SHOP_OPENS_AT = "2026-11-20T18:00:00+01:00"
@@ -65,12 +63,12 @@ allowed_sender_addresses = ["jan.michalek@trydigishot.com"]
 crons = ["* * * * *"]
 
 [[ratelimits]]
-name = "WAITLIST_POST_LIMITER"
+name = "SHOP_POST_LIMITER"
 namespace_id = "1001"
 simple = { limit = 5, period = 60 }
 
 [[ratelimits]]
-name = "WAITLIST_GET_LIMITER"
+name = "SHOP_GET_LIMITER"
 namespace_id = "1002"
 simple = { limit = 30, period = 60 }
 
@@ -84,19 +82,17 @@ name = "ADMIN_AUTHENTICATOR"
 class_name = "AdminAuthenticator"
 
 [[previews.durable_objects.bindings]]
-name = "WAITLIST_RATE_LIMITER"
+name = "SHOP_RATE_LIMITER"
 class_name = "WaitlistRateLimiter"
 
 [previews.vars]
 ENVIRONMENT = "preview"
-STRIPE_CAMERA_PRICE_ID = "price_1UjKtkEWvog2mvAOpD7UQchg"
+STRIPE_CHECKOUT_ENABLED = "true"
 VITE_STRIPE_PUBLISHABLE_KEY = "pk_test_51UisGfEWvog2mvAO4ckgiZGRao8xn9mv3JkRhsRHQYlhtD8QCHRrJrd5QfmoIpNfX34YavPzFlzV3kU4Z94W1a7m004jHaGjiD"
-DEFAULT_DISCOUNT_CODE = "DROP20TEST"
 ALLOWED_ORIGINS = "https://dev.trydigishot.com"
 TURNSTILE_HOSTNAMES = "dev.trydigishot.com"
 # Public key of the separate managed widget for dev.trydigishot.com.
 TURNSTILE_SITEKEY = "0x4AAAAAAFW_8SBe4Cc47KRk"
-CONFIRMATION_SENDING_ENABLED = "true"
 ORDER_SENDING_ENABLED = "true"
 
 [[previews.send_email]]
@@ -110,12 +106,12 @@ database_id = "4f2f8a9b-d8ef-4dc6-9a54-1ca182e0dc2a"
 migrations_dir = "migrations"
 
 [[previews.ratelimits]]
-name = "WAITLIST_POST_LIMITER"
+name = "SHOP_POST_LIMITER"
 namespace_id = "2001"
 simple = { limit = 5, period = 60 }
 
 [[previews.ratelimits]]
-name = "WAITLIST_GET_LIMITER"
+name = "SHOP_GET_LIMITER"
 namespace_id = "2002"
 simple = { limit = 30, period = 60 }
 
@@ -129,19 +125,17 @@ name = "ADMIN_AUTHENTICATOR"
 class_name = "AdminAuthenticator"
 
 [[env.local.durable_objects.bindings]]
-name = "WAITLIST_RATE_LIMITER"
+name = "SHOP_RATE_LIMITER"
 class_name = "WaitlistRateLimiter"
 
 [env.local.vars]
 ENVIRONMENT = "local"
-STRIPE_CAMERA_PRICE_ID = "price_..."
+STRIPE_CHECKOUT_ENABLED = "true"
 VITE_STRIPE_PUBLISHABLE_KEY = ""
-DEFAULT_DISCOUNT_CODE = "DROP20TEST"
 ALLOWED_ORIGINS = "http://localhost:8787,http://127.0.0.1:8787"
 TURNSTILE_HOSTNAMES = "localhost,127.0.0.1"
 TURNSTILE_SITEKEY = "1x00000000000000000000AA"
 TURNSTILE_SECRET = "1x0000000000000000000000000000000AA" # Public dummy value, not a production secret.
-CONFIRMATION_SENDING_ENABLED = "false"
 ORDER_SENDING_ENABLED = "false"
 
 [env.local.triggers]

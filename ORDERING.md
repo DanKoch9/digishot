@@ -91,7 +91,7 @@ Customers receive a separate confirmation at awaiting payment, paid and shipped,
 in the language selected at checkout. The first email includes frozen bank details,
 amount, reference and due date. All three include the camera, total and shipping
 address. Customer messages have no CC and use UTF-8 text/HTML MIME alternatives.
-Legacy waitlist emails retain their existing raw MIME adapter.
+Single-recipient order emails use the raw MIME adapter.
 
 Each customer step has one durable job, committed atomically with the order or
 status change. Duplicate requests do not duplicate emails. If an older update is
@@ -99,7 +99,7 @@ still pending when the order advances, it is skipped so a paid customer never
 receives a stale payment request. Migration 0006 queues only the current status
 for existing active orders; it does not replay historical steps or owner emails.
 
-`ORDER_SENDING_ENABLED=true` enables sending independently of waitlist emails.
+`ORDER_SENDING_ENABLED=true` enables transactional order emails.
 Both production and preview have a binding restricted to the verified sender
 `jan.michalek@trydigishot.com`, allowing customer recipients. Preview subjects
 start with `[TEST]` and customer messages explicitly say not to pay. Local sending is disabled. **Do not pay test
@@ -120,8 +120,7 @@ processors use atomic leases. Abandoned leases become uncertain after ten minute
 
 `npm run build`, `npm run typecheck`, and `npm test` cover the frontend, API,
 SQLite transactions, QR payloads, email behavior and real Workers runtime. Public
-checkout uses the `camera_order` Turnstile action; historical waitlist validation
-retains its original action. The local configuration uses Cloudflare's published
+checkout uses the `camera_order` Turnstile action. The local configuration uses Cloudflare's published
 always-pass widget and never relaxes remote validation.
 
 For a fresh local database, use the same `--persist-to /tmp/digishot-shop-local-state`
@@ -133,5 +132,4 @@ QR encoding is self-hosted in `public/lib/qrcodegen.js`, from
 [Project Nayuki](https://www.nayuki.io/page/qr-code-generator-library), with its
 MIT license retained. `public/order/qr.js` adds rendering and PNG downloads;
 SPAYD generation follows the [QR Platba specification](https://qr-platba.cz/pro-vyvojare/specifikace-formatu/).
-Historical waitlist records and email tools remain intact; the storefront does
-not import or display the previous signup/modal flow.
+Public waitlist signup is closed. Newsletter campaigns remain available to existing subscribers.

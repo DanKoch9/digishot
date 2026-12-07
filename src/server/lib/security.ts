@@ -2,7 +2,7 @@ import type { ServerEnv } from '../env.ts';
 
 export type SecurityEnv = Partial<Pick<ServerEnv,
     'ENVIRONMENT' | 'ALLOWED_ORIGINS' | 'TURNSTILE_HOSTNAMES' | 'TURNSTILE_SECRET'
-    | 'TURNSTILE_SITEKEY' | 'WAITLIST_RATE_LIMITER'
+    | 'TURNSTILE_SITEKEY' | 'SHOP_RATE_LIMITER'
 >>;
 
 const PRODUCTION_ORIGINS = ['https://trydigishot.com', 'https://www.trydigishot.com'];
@@ -64,14 +64,8 @@ export class DailyLimitExceededError extends Error {
     }
 }
 
-export const DAILY_LIMIT_ERROR = {
-    success: false,
-    code: 'DAILY_LIMIT_EXCEEDED',
-    error: 'Daily request limit reached. Please try again after midnight UTC.',
-} as const;
-
 export async function checkDailyRateLimit(method: 'GET' | 'POST', env: SecurityEnv): Promise<void> {
-    if (!env.WAITLIST_RATE_LIMITER) {
+    if (!env.SHOP_RATE_LIMITER) {
         if (env.ENVIRONMENT === 'local') return;
         throw new SecurityUnavailableError('DAILY_LIMIT_UNAVAILABLE');
     }
@@ -79,7 +73,7 @@ export async function checkDailyRateLimit(method: 'GET' | 'POST', env: SecurityE
     try {
         // Stable names ensure all IPs, PoPs, hostnames and Worker instances in
         // this environment share one budget per method, including at midnight.
-        result = await env.WAITLIST_RATE_LIMITER.getByName(`daily:v1:${method}`).limitDaily(method);
+        result = await env.SHOP_RATE_LIMITER.getByName(`shop-daily:v1:${method}`).limitDaily(method);
         if (typeof result?.success !== 'boolean' || !Number.isSafeInteger(result.retryAfter)
             || result.retryAfter < 1 || result.retryAfter > 86400) {
             throw new Error('Invalid daily budget result');
@@ -92,9 +86,9 @@ export async function checkDailyRateLimit(method: 'GET' | 'POST', env: SecurityE
 
 export async function checkNativeRateLimit(binding: RateLimit | undefined, key: string, env: SecurityEnv): Promise<boolean> {
     // Native counters are permissive; a Durable Object enforces the shared budget.
-    if (env.WAITLIST_RATE_LIMITER) {
+    if (env.SHOP_RATE_LIMITER) {
         try {
-            const result = await env.WAITLIST_RATE_LIMITER.getByName(key).limit(key.startsWith('post:') ? 5 : 30);
+            const result = await env.SHOP_RATE_LIMITER.getByName(key).limit(key.startsWith('post:') ? 5 : 30);
             if (typeof result?.success !== 'boolean') throw new SecurityUnavailableError('RATE_LIMIT_UNAVAILABLE');
             if (!result.success) return false;
         } catch {
@@ -137,7 +131,7 @@ function verificationUnavailable(
     return { success: false, code: 'TURNSTILE_UNAVAILABLE', status: 503, message: 'Server teď nemůže zkontrolovat ověření. Zkus to znovu za chvíli. The server cannot check verification right now. Please try again shortly.' };
 }
 
-export async function verifyTurnstile(token: unknown, request: Request, env: SecurityEnv, expectedAction = 'waitlist_signup'): Promise<TurnstileResult> {
+export async function verifyTurnstile(token: unknown, request: Request, env: SecurityEnv, expectedAction: string): Promise<TurnstileResult> {
     if (typeof token !== 'string' || !token.trim() || token.length > 2048) {
         return { success: false, code: 'TURNSTILE_REQUIRED', status: 400, message: 'Dokonči prosím ověření. Please complete the verification.' };
     }

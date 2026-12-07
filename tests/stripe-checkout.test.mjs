@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import { handleRequest } from '../src/server/request-handler.ts';
+import { reconcileStripeOrders } from '../src/server/routes/stripe.ts';
+import { PASSWORD_HASH, seedAdminSession } from './helpers/admin-session.mjs';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
 
 const local = 'http://localhost:8787';
@@ -15,14 +17,17 @@ function setup(t, origin = local) {
     const env = {
         DB: db.DB, ENVIRONMENT: origin === local ? 'local' : 'production', ALLOWED_ORIGINS: origin,
         TURNSTILE_SECRET: 'turnstile-fixture', TURNSTILE_HOSTNAMES: new URL(origin).hostname,
-        WAITLIST_POST_LIMITER: limiter, WAITLIST_GET_LIMITER: limiter, WAITLIST_RATE_LIMITER: { getByName: () => limiter },
+        SHOP_POST_LIMITER: limiter, SHOP_GET_LIMITER: limiter, SHOP_RATE_LIMITER: { getByName: () => limiter },
         STRIPE_SECRET_KEY: 'sk_test_fixture', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_test_fixture',
-        STRIPE_CAMERA_PRICE_ID: 'price_fixture', STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+        STRIPE_CHECKOUT_ENABLED: origin === local ? 'true' : 'false', EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH, STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
     };
     const order = { request_id: crypto.randomUUID(), receipt_token: 'a'.repeat(64), name: 'Jan Novák',
         email: 'camera@example.test', phone: '+420777123456', street: 'Dlouhá 12', city: 'Praha', postal_code: '11000',
         country: 'CZ', variant: 'black', version: 1, accept_terms: true, 'cf-turnstile-response': 'fixture' };
-    const sessions = new Map(), idempotency = new Map(), creates = [];
+    const cookie = origin === local ? seedAdminSession(db, env, local) : '';
+    const sessions = new Map(), idempotency = new Map(), creates = [], refunds = new Map();
+    const gateway = { amountOffset: 0 };
+
     t.mock.method(globalThis, 'fetch', async (input, options) => {
         const url = new URL(input);
         if (url.hostname === 'challenges.cloudflare.com') {
@@ -36,12 +41,27 @@ function setup(t, origin = local) {
             if (!id) {
                 id = `cs_test_${sessions.size + 1}`;
                 idempotency.set(key, id);
-                sessions.set(id, { id, client_secret: `${id}_secret`, livemode: false, mode: 'payment',
-                    client_reference_id: fields.client_reference_id, currency: 'czk', amount_total: 156900,
+                sessions.set(id, { id, client_secret: `${id}_secret`, livemode: env.ENVIRONMENT === 'production', mode: 'payment',
+                    client_reference_id: fields.client_reference_id, currency: 'czk', payment_intent: 'pi_' + id,
+                    amount_total: Number(fields['line_items[0][price_data][unit_amount]'])
+                        + Number(fields['line_items[1][price_data][unit_amount]'] || 0) + gateway.amountOffset,
                     status: 'open', payment_status: 'unpaid' });
             }
             await new Promise(resolve => setImmediate(resolve));
             return Response.json(sessions.get(id));
+        }
+        if (url.pathname === '/v1/refunds') {
+            if (options.method === 'GET') return Response.json({ data: [...refunds.values()], has_more: false });
+            const fields = new URLSearchParams(options.body);
+            const key = new Headers(options.headers).get('idempotency-key');
+            if (!refunds.has(key)) refunds.set(key, { id: 're_test', status: 'succeeded', amount: 156900,
+                metadata: { digishot_attempt: fields.get('metadata[digishot_attempt]') } });
+            return Response.json(refunds.get(key));
+        }
+        if (url.pathname.endsWith('/expire') && options.method === 'POST') {
+            const id = url.pathname.split('/').at(-2);
+            const session = sessions.get(id);
+            if (session?.status === 'open') return Response.json(Object.assign(session, { status: 'expired' }));
         }
         const id = url.pathname.split('/').pop();
         if (url.hostname === 'api.stripe.com' && options.method === 'GET' && sessions.has(id)) return Response.json(sessions.get(id));
@@ -54,7 +74,7 @@ function setup(t, origin = local) {
     function checkout(token = order.receipt_token, id = order.request_id) {
         return post(sessionPath, { order_id: id }, { Authorization: `Bearer ${token}` });
     }
-    return { env, order, sessions, creates, sqlite: db.sqlite, post, checkout };
+    return { env, order, sessions, creates, gateway, refunds, cookie, sqlite: db.sqlite, post, checkout };
 }
 
 test('duplicate submissions reserve one camera and concurrent checkout retries reuse its Session', async t => {
@@ -80,34 +100,35 @@ test('duplicate submissions reserve one camera and concurrent checkout retries r
     assert.equal(new Set(f.creates.map(call => call.key)).size, 1);
     assert.equal(f.sessions.size, 1);
     const fields = f.creates[0].fields;
-    assert.deepEqual(fields, { mode: 'payment', ui_mode: 'form', submit_type: 'auto', integration_identifier: 'custom_embedded_web_0001',
-        billing_address_collection: 'auto', 'phone_number_collection[enabled]': 'false', 'automatic_tax[enabled]': 'false',
-        'adaptive_pricing[enabled]': 'false', 'allowed_payment_method_types[0]': 'card',
-        'line_items[0][price]': 'price_fixture', 'line_items[0][quantity]': '1',
-        'line_items[1][quantity]': '1', 'line_items[1][price_data][currency]': 'czk',
-        'line_items[1][price_data][product_data][name]': 'Shipping', 'line_items[1][price_data][unit_amount]': '7900',
-        client_reference_id: f.order.request_id, return_url: local + '/return?session_id={CHECKOUT_SESSION_ID}' });
+    assert.equal(fields['line_items[0][price_data][unit_amount]'], '149000');
+    assert.equal(fields['line_items[1][price_data][unit_amount]'], '7900');
+    assert.equal(fields['line_items[0][price_data][currency]'], 'czk');
+    assert.equal(fields.return_url, local + '/return');
     const calls = f.creates.length;
     assert.deepEqual(await (await f.checkout()).json(), { client_secret: 'cs_test_1_secret' });
     assert.equal(f.creates.length, calls);
-    f.sessions.get('cs_test_1').status = 'expired';
-    const renewed = await Promise.all([f.checkout(), f.checkout()]);
-    for (const response of renewed) assert.deepEqual(await response.json(), { client_secret: 'cs_test_2_secret' });
-    assert.equal(f.sessions.size, 2);
-    assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 1);
-    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM shop_orders').get().n, 1);
-    assert.equal(f.sqlite.prepare('SELECT stripe_session_id FROM shop_orders').get().stripe_session_id, 'cs_test_2');
+    f.sqlite.exec('UPDATE shop_orders SET stripe_expires_at = unixepoch() - 1');
+    const expired = await f.checkout();
+    assert.equal((await expired.json()).code, 'PAYMENT_EXPIRED');
+    assert.equal(f.sessions.size, 1);
+    assert.equal(f.sessions.get('cs_test_1').status, 'open');
+    await Promise.all([reconcileStripeOrders(f.env), reconcileStripeOrders(f.env)]);
+    assert.equal(f.sessions.get('cs_test_1').status, 'expired');
+    assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 2);
+    assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'cancelled');
+
 });
 
 test('checkout withholds the secret for inconsistent totals and completed Sessions', async t => {
     const f = setup(t);
     assert.ok((await f.post('/api/orders', f.order)).ok);
-    f.sqlite.exec('UPDATE shop_orders SET price_cents = price_cents + 1');
+    f.gateway.amountOffset = 1;
     const mismatch = await f.checkout();
     assert.equal(mismatch.status, 409);
     assert.equal((await mismatch.json()).client_secret, undefined);
     assert.equal(f.sqlite.prepare('SELECT stripe_session_id FROM shop_orders').get().stripe_session_id, null);
-    f.sqlite.exec('UPDATE shop_orders SET price_cents = price_cents - 1');
+    f.gateway.amountOffset = 0;
+    f.sessions.get('cs_test_1').amount_total = 156900;
     assert.ok((await f.checkout()).ok);
     Object.assign(f.sessions.get('cs_test_1'), { status: 'complete', payment_status: 'paid' });
     const completed = await f.checkout();
@@ -164,12 +185,12 @@ test('production with test credentials still issues bank receipts and never cont
 
 test('enabling dev Stripe preserves existing QR orders and incomplete configuration leaves stock available', async t => {
     const f = setup(t);
-    delete f.env.STRIPE_CAMERA_PRICE_ID;
+    f.env.STRIPE_CHECKOUT_ENABLED = 'false';
     const response = await f.post('/api/orders', f.order);
     assert.ok(response.ok);
     const original = (await response.json()).order;
     assert.match(original.spayd, /^SPD\*1\.0/);
-    f.env.STRIPE_CAMERA_PRICE_ID = 'price_fixture';
+    f.env.STRIPE_CHECKOUT_ENABLED = 'true';
     const receipt = await handleRequest(new Request(`${local}/api/orders/${f.order.request_id}`,
         { headers: { Authorization: `Bearer ${f.order.receipt_token}` } }), f.env);
     assert.deepEqual((await receipt.json()).order, original);
@@ -181,4 +202,65 @@ test('enabling dev Stripe preserves existing QR orders and incomplete configurat
     assert.equal((await f.post('/api/orders', { ...f.order, request_id: crypto.randomUUID() })).status, 503);
     assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 1);
     assert.equal(f.creates.length, 0);
+});
+
+test('reconciliation releases reservations without sessions and records paid sessions after checkout is disabled', async t => {
+    const f = setup(t);
+    assert.equal((await f.post('/api/orders', f.order)).status, 201);
+    assert.ok((await f.checkout()).ok);
+    Object.assign(f.sessions.get('cs_test_1'), { status: 'complete', payment_status: 'paid' });
+    const abandoned = { ...f.order, request_id: crypto.randomUUID() };
+    assert.equal((await f.post('/api/orders', abandoned)).status, 201);
+    f.env.STRIPE_CHECKOUT_ENABLED = 'false';
+    f.sqlite.exec('UPDATE shop_orders SET stripe_expires_at = unixepoch() - 1');
+    await reconcileStripeOrders(f.env);
+    const rows = f.sqlite.prepare('SELECT status, stripe_payment_intent_id FROM shop_orders ORDER BY id').all();
+    assert.equal(rows[0].status, 'paid');
+    assert.equal(rows[0].stripe_payment_intent_id, 'pi_cs_test_1');
+    assert.equal(rows[1].status, 'cancelled');
+    assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 1);
+});
+
+test('authenticated full refunds are idempotent and prevent shipping', async t => {
+    const f = setup(t);
+    assert.equal((await f.post('/api/orders', f.order)).status, 201);
+    assert.ok((await f.checkout()).ok);
+    Object.assign(f.sessions.get('cs_test_1'), { status: 'complete', payment_status: 'paid' });
+    f.sqlite.exec('UPDATE shop_orders SET stripe_expires_at = unixepoch() - 1');
+    await reconcileStripeOrders(f.env);
+    const path = '/api/admin/shop/orders/1/refund';
+    assert.equal((await f.post(path, { confirm: 'REFUND' })).status, 401);
+    assert.equal((await f.post(path, {}, { Cookie: f.cookie })).status, 400);
+    const responses = await Promise.all([
+        f.post(path, { confirm: 'REFUND' }, { Cookie: f.cookie }),
+        f.post(path, { confirm: 'REFUND' }, { Cookie: f.cookie }),
+    ]);
+    assert.ok(responses.some(response => response.ok));
+    assert.equal(f.refunds.size, 1);
+    assert.equal(f.sqlite.prepare('SELECT stripe_refunded_cents FROM shop_orders').get().stripe_refunded_cents, 156900);
+    assert.equal((await f.post('/api/admin/shop/orders/1/status', { status: 'shipped', previous: 'paid' },
+        { Cookie: f.cookie })).status, 409);
+});
+
+test('production live mode requires an explicit switch and accepts a paid webhook after rollback', async t => {
+    const origin = 'https://trydigishot.com';
+    const f = setup(t, origin);
+    Object.assign(f.env, { STRIPE_SECRET_KEY: 'rk_live_fixture', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_live_fixture' });
+    const bank = await f.post('/api/orders', { ...f.order, request_id: crypto.randomUUID() });
+    assert.equal((await bank.json()).order.payment_method, 'bank_transfer');
+
+    f.env.STRIPE_CHECKOUT_ENABLED = 'true';
+    const card = await f.post('/api/orders', { ...f.order, price_cents: 1, shipping_cents: 0 });
+    assert.equal((await card.json()).order.total_cents, 156900);
+    assert.ok((await f.checkout()).ok);
+    f.env.STRIPE_CHECKOUT_ENABLED = 'false';
+    delete f.env.VITE_STRIPE_PUBLISHABLE_KEY;
+    const session = { ...f.sessions.get('cs_test_1'), status: 'complete', payment_status: 'paid' };
+    const body = JSON.stringify({ livemode: true, type: 'checkout.session.completed', data: { object: session } });
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = createHmac('sha256', f.env.STRIPE_WEBHOOK_SECRET).update(`${timestamp}.${body}`).digest('hex');
+    const event = await handleRequest(new Request(origin + '/api/stripe/webhook', { method: 'POST', body,
+        headers: { 'Stripe-Signature': `t=${timestamp},v1=${signature}` } }), f.env);
+    assert.ok(event.ok);
+    assert.equal(f.sqlite.prepare("SELECT status FROM shop_orders WHERE payment_method = 'stripe'").get().status, 'paid');
 });

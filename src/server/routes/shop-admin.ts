@@ -2,10 +2,12 @@ import type { ServerEnv } from '../env.ts';
 import { requireAdminSession } from '../lib/admin-session.ts';
 import { getShopSettings, getShopStock, json, orderNumber, readJson, validateSettings, VARIANTS, type ShopOrder, type ShopStock } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
+import { refundStripeOrder } from './stripe.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
     | 'postal_code' | 'note' | 'price_cents' | 'shipping_cents' | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'>
-    & { has_stripe_session: number; notification_status: string; notification_error: string | null };
+    & { has_stripe_session: number; stripe_refunded_cents: number; stripe_refund_status: string | null; stripe_disputed: number;
+        notification_status: string; notification_error: string | null };
 
 const transitions: Record<string, string[]> = {
     awaiting_payment: ['paid', 'cancelled'],
@@ -63,6 +65,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             const orders = await env.DB.prepare(`SELECT o.id, o.variant, o.status, o.name, o.email, o.phone,
                 o.street, o.city, o.postal_code, o.note, o.price_cents, o.shipping_cents,
                 o.variable_symbol, o.due_date, o.created_at, o.payment_method, o.stripe_session_id IS NOT NULL AS has_stripe_session,
+                o.stripe_refunded_cents, o.stripe_refund_status, o.stripe_disputed,
                 n.status AS notification_status, n.error_code AS notification_error
                 FROM shop_orders o JOIN shop_order_notifications n ON n.order_id = o.id
                 WHERE o.environment = ? AND o.id < ? AND o.status ${status === null ? '!=' : '='} ?
@@ -76,19 +79,25 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 customer_emails: notifications.results.filter(job => job.order_id === order.id),
             })), next_before: orders.results.length === 50 ? orders.results.at(-1)!.id : null });
         }
-        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email)$/);
+        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email|refund)$/);
         if (match && request.method === 'POST') {
             const body = await readJson(request);
             const id = Number(match[1]);
+            if (match[2] === 'refund') {
+                if (body.confirm !== 'REFUND') return json({ error: 'Confirm the full Stripe refund.' }, 400);
+                return await refundStripeOrder(env, id);
+            }
             if (match[2] === 'status') {
                 if (typeof body.previous !== 'string' || typeof body.status !== 'string'
                     || !Object.hasOwn(transitions, body.previous)
                     || !transitions[body.previous].includes(body.status)) return json({ error: 'Invalid status transition' }, 400);
                 const result = await env.DB.prepare(`UPDATE shop_orders SET status = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE id = ? AND status = ? AND environment = ?
-                    AND (payment_method = 'bank_transfer' OR status = 'paid'
-                        OR (? = 'cancelled' AND stripe_session_id IS NULL)) RETURNING id`)
-                    .bind(body.status, id, body.previous, env.ENVIRONMENT, body.status).first();
+                    AND (payment_method = 'bank_transfer'
+                        OR (status = 'paid' AND ? = 'shipped' AND stripe_refund_requested_at IS NULL
+                            AND stripe_refunded_cents = 0 AND stripe_disputed = 0)
+                        OR (status = 'awaiting_payment' AND ? = 'cancelled' AND stripe_session_id IS NULL)) RETURNING id`)
+                    .bind(body.status, id, body.previous, env.ENVIRONMENT, body.status, body.status).first();
                 if (!result) return json({ error: 'Order changed. Refresh before updating.' }, 409);
                 if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
                     console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));

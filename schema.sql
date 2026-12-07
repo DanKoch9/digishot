@@ -238,7 +238,14 @@ CREATE TABLE IF NOT EXISTS shop_orders (
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     language TEXT NOT NULL DEFAULT 'cz' CHECK (language IN ('cz', 'en')),
     payment_method TEXT NOT NULL DEFAULT 'bank_transfer' CHECK (payment_method IN ('bank_transfer', 'stripe')),
-    stripe_session_id TEXT
+    stripe_session_id TEXT,
+    stripe_expires_at INTEGER,
+    stripe_payment_intent_id TEXT,
+    stripe_refunded_cents INTEGER NOT NULL DEFAULT 0,
+    stripe_disputed INTEGER NOT NULL DEFAULT 0,
+    stripe_refund_requested_at INTEGER,
+    stripe_refund_status TEXT CHECK (stripe_refund_status IN ('pending', 'succeeded', 'failed')),
+    stripe_reconcile_after INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_orders_stripe_session ON shop_orders(stripe_session_id)
@@ -323,4 +330,19 @@ BEGIN
         SELECT 1 FROM shop_stock WHERE variant = NEW.variant AND quantity > 0
     );
     UPDATE shop_stock SET quantity = quantity - 1 WHERE variant = NEW.variant;
+END;
+
+CREATE INDEX idx_shop_orders_stripe_refund_pending ON shop_orders(environment, stripe_reconcile_after, id)
+    WHERE stripe_refund_status = 'pending';
+
+CREATE UNIQUE INDEX idx_shop_orders_stripe_payment_intent ON shop_orders(stripe_payment_intent_id)
+    WHERE stripe_payment_intent_id IS NOT NULL;
+
+CREATE INDEX idx_shop_orders_stripe_expiry ON shop_orders(environment, stripe_expires_at, id)
+    WHERE payment_method = 'stripe' AND status = 'awaiting_payment';
+
+CREATE TRIGGER trg_shop_release_stripe_stock AFTER UPDATE OF status ON shop_orders
+WHEN OLD.payment_method = 'stripe' AND OLD.status = 'awaiting_payment' AND NEW.status = 'cancelled'
+BEGIN
+    UPDATE shop_stock SET quantity = quantity + 1 WHERE variant = OLD.variant;
 END;

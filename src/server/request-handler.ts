@@ -1,14 +1,10 @@
-import { handleWaitlistRequest } from './routes/waitlist.ts';
-import { handleCampaignRequest } from './routes/campaigns.ts';
-import {
-    checkDailyRateLimit, checkNativeRateLimit, corsHeaders, getClientIp, hasApprovedRequestHost, isProduction,
-    DAILY_LIMIT_ERROR, DailyLimitExceededError,
-} from './lib/security.ts';
+import { corsHeaders, hasApprovedRequestHost } from './lib/security.ts';
 import type { ServerEnv } from './env.ts';
 import { ADMIN_ORIGIN, DEV_ADMIN_ORIGIN, hasAdminRequestHost } from './lib/admin.ts';
 import { handleCampaignUnsubscribe } from './lib/campaign-delivery.ts';
+import { handleCampaignRequest } from './routes/campaigns.ts';
 import { handleOrderRequest } from './routes/orders.ts';
-import { handleStripeWebhook, stripeCheckoutConfigured, stripeTestOrigin } from './routes/stripe.ts';
+import { handleStripeWebhook, stripeCheckoutConfigured } from './routes/stripe.ts';
 import { handleAdminAuth } from './routes/admin-auth.ts';
 import { handleShopAdmin } from './routes/shop-admin.ts';
 
@@ -38,10 +34,10 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     requestHeaders.delete('If-Modified-Since');
     const url = new URL(request.url);
     const returning = url.pathname === '/return' || url.pathname === '/return/';
-    const dev = stripeTestOrigin(url, env);
-    if (returning && !dev) return new Response('Not Found', { status: 404 });
+    const stripeAvailable = hasApprovedRequestHost(request, env) && stripeCheckoutConfigured(env);
+    if (returning && !stripeAvailable) return new Response('Not Found', { status: 404 });
     const checkout = returning || url.pathname === '/order' || url.pathname.startsWith('/order/');
-    const stripe = checkout && !returning && dev && stripeCheckoutConfigured(env);
+    const stripe = checkout && !returning && stripeAvailable;
     const assetRequest = returning ? new Request(new URL('/order/', url), request) : request;
     const response = await env.ASSETS.fetch(new Request(assetRequest, { headers: requestHeaders }));
     const headers = new Headers(response.headers);
@@ -120,8 +116,6 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
         if (emailPage) assetUrl.pathname = '/admin/email';
         const asset = await env.ASSETS.fetch(new Request(assetUrl, request));
         const headers = new Headers(asset.headers);
-        // Replace the public-page policy: its frame-src would block srcdoc previews.
-        // Static _headers rules combine duplicate CSPs instead of overriding them.
         headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
         headers.set('Cache-Control', 'no-store');
         headers.set('X-Robots-Tag', 'noindex, nofollow');
@@ -135,44 +129,12 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
         return new Response('Not Found', { status: 404 });
     }
 
-    if (path === '/api/waitlist') {
-        return handleWaitlistRequest(request, env, ctx);
-    }
-
-    // Only the public widget key is exposed. Secrets never leave the Worker.
-    if (path === '/api/waitlist/config' && method === 'GET') {
-        if (!hasApprovedRequestHost(request, env)) {
-            return jsonResponse({ success: false, error: 'Host is not allowed' }, 403, env, request);
-        }
-        try {
-            const allowed = await checkNativeRateLimit(env.WAITLIST_GET_LIMITER,
-                `get:${getClientIp(request, env)}`, env);
-            if (!allowed) {
-                const response = jsonResponse({ success: false, error: "418 I'm a teapot" }, 429, env, request);
-                response.headers.set('Retry-After', '60');
-                return response;
-            }
-            await checkDailyRateLimit('GET', env);
-        } catch (error) {
-            if (error instanceof DailyLimitExceededError) {
-                const response = jsonResponse(DAILY_LIMIT_ERROR, 503, env, request);
-                response.headers.set('Retry-After', String(error.retryAfter));
-                return response;
-            }
-            return jsonResponse({ success: false, error: 'Verification is temporarily unavailable' }, 503, env, request);
-        }
-        if (!env.TURNSTILE_SITEKEY || (isProduction(env) && /^[123]x0+(?:AA|AB|BB|FF)$/.test(env.TURNSTILE_SITEKEY))) {
-            return jsonResponse({ success: false, error: 'Verification is temporarily unavailable' }, 503, env, request);
-        }
-        return jsonResponse({ sitekey: env.TURNSTILE_SITEKEY }, 200, env, request);
-    }
-
     // Health endpoints retain their existing method handling.
     if (path === '/health' || path === '/api/health') {
         return jsonResponse(
             {
                 status: 'ok',
-                service: 'digishot-waitlist-api',
+                service: 'digishot-api',
                 timestamp: new Date().toISOString(),
             },
             200,

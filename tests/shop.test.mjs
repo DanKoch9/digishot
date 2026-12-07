@@ -213,17 +213,16 @@ test('public checkout and receipt rate limits fail closed before accessing custo
   const shared = (limit, limitDaily = async () => ({ success: true, retryAfter: 60 })) => ({ getByName: () => ({ limit, limitDaily }) });
   const cases = [
     { status: 503 },
-    { status: 503, WAITLIST_RATE_LIMITER: shared(async () => { throw new Error('unavailable'); }) },
-    { status: 429, WAITLIST_RATE_LIMITER: shared(async () => ({ success: false })) },
-    { status: 429, WAITLIST_RATE_LIMITER: shared(async () => ({ success: true })), native: { limit: async () => ({ success: false }) } },
-    { status: 503, WAITLIST_RATE_LIMITER: shared(async () => ({ success: true }), async () => { throw new Error('unavailable'); }) },
+    { status: 503, SHOP_RATE_LIMITER: shared(async () => { throw new Error('unavailable'); }) },
+    { status: 429, SHOP_RATE_LIMITER: shared(async () => ({ success: false })) },
+    { status: 429, SHOP_RATE_LIMITER: shared(async () => ({ success: true })), native: { limit: async () => ({ success: false }) } },
   ];
   t.mock.method(console, 'error', () => {});
   queries.length = 0;
   for (const scenario of cases) {
     const env = { ...f.env, ENVIRONMENT: 'production', ALLOWED_ORIGINS: 'https://trydigishot.com',
-      WAITLIST_RATE_LIMITER: scenario.WAITLIST_RATE_LIMITER,
-      WAITLIST_POST_LIMITER: scenario.native ?? goodNative, WAITLIST_GET_LIMITER: scenario.native ?? goodNative };
+      SHOP_RATE_LIMITER: scenario.SHOP_RATE_LIMITER,
+      SHOP_POST_LIMITER: scenario.native ?? goodNative, SHOP_GET_LIMITER: scenario.native ?? goodNative };
     for (const [path, method] of [['/api/orders', 'POST'], ['/api/shop/config', 'GET'], [`/api/orders/${crypto.randomUUID()}`, 'GET']]) {
       const response = await handleRequest(new Request(`https://trydigishot.com${path}`, { method,
         headers: { Origin: 'https://trydigishot.com', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -502,7 +501,7 @@ test('all purchase entry points lead to /order without an email-first waitlist o
   assert.match(html, /href="\/order"/);
   const checkout = readFileSync(new URL('../public/order/index.html', import.meta.url), 'utf8');
   for (const name of ['name', 'email', 'phone', 'street', 'city', 'postal_code', 'country', 'accept_terms']) assert.ok(checkout.includes(`name="${name}"`));
-  assert.doesNotMatch(checkout, /add.to.cart|Shopify|Stripe/i);
+  assert.doesNotMatch(checkout, /add.to.cart|Shopify/i);
 });
 
 function signedLegacyPayment(f, body) {

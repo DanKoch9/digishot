@@ -66,7 +66,7 @@ test('health paths normalize trailing slashes and retain supported methods and r
             assert.equal(response.status, 200);
             const body = await response.json();
             assert.equal(body.status, 'ok');
-            assert.equal(body.service, 'digishot-waitlist-api');
+            assert.equal(body.service, 'digishot-api');
             assert.ok(Number.isFinite(Date.parse(body.timestamp)));
             assert.equal(response.headers.get('Cache-Control'), 'no-store');
             assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
@@ -74,26 +74,13 @@ test('health paths normalize trailing slashes and retain supported methods and r
     }
 });
 
-test('config exposes only its public sitekey, normalizes slashes and preserves unsupported-method 404s', async () => {
-    for (const path of ['/api/waitlist/config', '/api/waitlist/config///']) {
-        const response = await handleRequest(new Request(`http://localhost:8787${path}`), { ...env, TURNSTILE_SECRET: 'private-fixture-secret' });
-        assert.deepEqual(await response.json(), { sitekey: 'public-fixture-sitekey' });
-        assert.equal(response.headers.get('Cache-Control'), 'no-store');
-        for (const method of ['HEAD', 'POST', 'OPTIONS', 'PUT', 'DELETE']) {
-            assert.equal((await handleRequest(new Request(`http://localhost:8787${path}`, { method }), env)).status, 404);
+test('retired waitlist routes return 404', async () => {
+    for (const path of ['/api/waitlist', '/api/waitlist/config///']) {
+        for (const method of ['GET', 'POST', 'OPTIONS']) {
+            const response = await handleRequest(new Request(`http://localhost:8787${path}`, { method }), env);
+            assert.equal(response.status, 404);
+            assert.equal(response.headers.get('Cache-Control'), 'no-store');
         }
-    }
-});
-
-test('waitlist unsupported methods remain 405 with CORS and no-store headers', async () => {
-    for (const method of ['HEAD', 'PUT', 'DELETE', 'PATCH']) {
-        const response = await handleRequest(new Request('http://localhost:8787/api/waitlist///', {
-            method, headers: { Origin: 'http://localhost:8787' },
-        }), env);
-        assert.equal(response.status, 405);
-        assert.deepEqual(await response.json(), { success: false, error: `Method ${method} Not Allowed` });
-        assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8787');
-        assert.equal(response.headers.get('Cache-Control'), 'no-store');
     }
 });
 
@@ -186,7 +173,7 @@ test('checkout redirects and errors also prevent caching and referrer disclosure
 
 test('only the configured dev checkout allows Stripe, and return strips the Session query from the asset request', async () => {
     let assetUrl;
-    const configured = { ...env, ENVIRONMENT: 'preview', STRIPE_CAMERA_PRICE_ID: 'price_camera',
+    const configured = { ...env, ENVIRONMENT: 'preview', ALLOWED_ORIGINS: 'https://dev.trydigishot.com', STRIPE_CHECKOUT_ENABLED: 'true',
         STRIPE_SECRET_KEY: 'sk_test_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_test_public', STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
         ASSETS: { async fetch(request) {
             assetUrl = request.url;

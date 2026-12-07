@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { corsHeaders, hasApprovedOrigin, verifyTurnstile } from '../src/server/lib/security.ts';
-import { handleWaitlistPost } from '../src/server/routes/waitlist.ts';
+import { corsHeaders, hasApprovedOrigin, verifyTurnstile as verifyAction } from '../src/server/lib/security.ts';
+import { handleOrderRequest } from '../src/server/routes/orders.ts';
 
 // Standalone: node --test tests/security-turnstile-audit.test.mjs
 // Every provider request is mocked. These tests check the application's trust
@@ -16,9 +16,10 @@ const ENV = {
     TURNSTILE_SECRET: SECRET,
     TURNSTILE_HOSTNAMES: 'trydigishot.com,www.trydigishot.com',
 };
-const VALID = { success: true, action: 'waitlist_signup', hostname: 'trydigishot.com' };
+const verifyTurnstile = (token, request, env) => verifyAction(token, request, env, 'camera_order');
+const VALID = { success: true, action: 'camera_order', hostname: 'trydigishot.com' };
 
-function request({ url = 'https://trydigishot.com/api/waitlist', origin = 'https://trydigishot.com' } = {}) {
+function request({ url = 'https://trydigishot.com/api/orders', origin = 'https://trydigishot.com' } = {}) {
     const headers = new Headers({ 'Content-Type': 'application/json', 'cf-connecting-ip': '192.0.2.45' });
     if (origin !== undefined && origin !== null) headers.set('Origin', origin);
     return new Request(url, {
@@ -183,7 +184,7 @@ test('audit: both dummy provider formats require the exact local pair and loopba
         { success: true, hostname: 'example.com', metadata: { result_with_testing_key: true } },
     ]) {
         for (const hostname of ['localhost', '127.0.0.1']) {
-            const localRequest = request({ url: `http://${hostname}:8787/api/waitlist`, origin: `http://${hostname}:8787` });
+            const localRequest = request({ url: `http://${hostname}:8787/api/orders`, origin: `http://${hostname}:8787` });
             assert.deepEqual(await verifyTurnstile(DUMMY_TOKEN, localRequest, local), { success: true });
             for (const overrides of [
                 { token: TOKEN },
@@ -200,7 +201,7 @@ test('audit: both dummy provider formats require the exact local pair and loopba
     }
     for (const metadata of [undefined, null, {}, { result_with_testing_key: false }, { result_with_testing_key: 'true' }]) {
         answer = { success: true, hostname: 'example.com', metadata };
-        assert.equal((await verifyTurnstile(DUMMY_TOKEN, request({ url: 'http://localhost:8787/api/waitlist' }), local)).success, false);
+        assert.equal((await verifyTurnstile(DUMMY_TOKEN, request({ url: 'http://localhost:8787/api/orders' }), local)).success, false);
     }
 });
 
@@ -220,8 +221,8 @@ test('audit: denied origins cannot call verification, rate limits, or D1', async
     const env = {
         ...ENV,
         DB: { prepare: untouched, batch: untouched },
-        WAITLIST_RATE_LIMITER: { getByName: untouched },
-        WAITLIST_POST_LIMITER: { limit: untouched },
+        SHOP_RATE_LIMITER: { getByName: untouched },
+        SHOP_POST_LIMITER: { limit: untouched },
     };
     const origins = [
         null, 'null', 'https://evil.example', 'https://trydigishot.com.evil.example',
@@ -232,7 +233,7 @@ test('audit: denied origins cannot call verification, rate limits, or D1', async
         const req = request({ origin });
         assert.equal(hasApprovedOrigin(req, env), false);
         assert.equal(corsHeaders(req, env)['Access-Control-Allow-Origin'], undefined);
-        const response = await handleWaitlistPost(req, env);
+        const response = await handleOrderRequest(req, env);
         assert.equal(response.status, 403);
     }
     assert.equal(calls.length, 0);

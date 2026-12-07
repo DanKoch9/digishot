@@ -67,7 +67,14 @@ export function createOrders({ api, run, status, focusKey }) {
         const payment = element('div');
         const stripe = order.payment_method === 'stripe';
         payment.append(element('span', 'studio-label', 'Total'), element('strong', '', money(order.payment.total_cents)));
-        if (stripe) payment.append(element('p', '', 'Stripe test payment'));
+        if (stripe) {
+            payment.append(element('p', '', 'Stripe payment'));
+            if (order.stripe_refunded_cents) payment.append(element('p', '', `Refunded: ${money(order.stripe_refunded_cents)}`));
+            if (['pending', 'failed'].includes(order.stripe_refund_status)) {
+                payment.append(element('p', '', order.stripe_refund_status === 'pending' ? 'Refund pending' : 'Refund failed'));
+            }
+            if (order.stripe_disputed) payment.append(element('p', '', 'Payment disputed. Review in Stripe.'));
+        }
         else payment.append(element('p', '', `Variable symbol: ${order.variable_symbol}`), element('p', '', `Pay by ${order.due_date}`));
         details.append(customer, payment);
         const notifications = element('details', 'studio-order-emails');
@@ -79,12 +86,30 @@ export function createOrders({ api, run, status, focusKey }) {
         const actions = element('div', 'studio-order-actions');
         const transitions = { awaiting_payment: ['paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
         for (const value of transitions[order.status] || []) {
-            if (stripe && (value === 'paid' || (order.status === 'awaiting_payment' && order.has_stripe_session))) continue;
+            if (stripe && (value === 'paid' || (order.status === 'awaiting_payment' && order.has_stripe_session)
+                || order.status === 'paid' && (value === 'cancelled' || order.stripe_refund_status
+                    || order.stripe_refunded_cents || order.stripe_disputed))) continue;
             actions.append(action(`Mark ${labels[value].toLowerCase()}`, async () => {
                 await api(`orders/${order.id}/status`, 'POST', { status: value, previous: order.status });
                 await loadOrders();
                 status('Order updated.', 'success');
             }, `${order.payment.number}: mark ${labels[value].toLowerCase()}?${value === 'paid' ? ' Verify the transfer in your bank first.' : ''}`));
+        }
+        if (stripe && ['paid', 'shipped'].includes(order.status) && order.has_stripe_session && !order.stripe_disputed
+            && order.stripe_refund_status !== 'succeeded') {
+            const label = order.stripe_refund_status === 'pending' ? 'Check or retry refund' : 'Refund remaining payment';
+            const refund = element('button', 'studio-button studio-secondary', label);
+            refund.type = 'button';
+            refund.dataset.orderAction = '';
+            refund.addEventListener('click', () => run(async () => {
+                if (!confirm('Refund the remaining Stripe payment to the buyer’s original payment method?')) return;
+                const result = await api(`orders/${order.id}/refund`, 'POST', { confirm: 'REFUND' });
+                await refresh();
+                status(result.status === 'succeeded' ? 'Stripe refund confirmed.'
+                    : result.status === 'failed' ? 'Stripe refund failed.' : 'Stripe refund pending.',
+                result.status === 'failed' ? 'error' : 'success');
+            }));
+            actions.append(refund);
         }
         if (['failed', 'uncertain'].includes(order.notification_status)) actions.append(retryButton(order));
         for (const job of order.customer_emails || []) {

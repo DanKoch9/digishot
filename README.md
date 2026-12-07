@@ -2,8 +2,7 @@
 
 The storefront now takes camera orders directly at `/order`, using Czech QR
 bank payments and `/email#orders` for settings and fulfilment in the shared dashboard. See [ORDERING.md](ORDERING.md)
-for setup, notifications and dev/production isolation. Older waitlist sections
-below describe the retained historical backend.
+for setup, notifications and dev/production isolation.
 
 Rebuilt modern version of DigiShot, engineered from scratch to replace the bloated, unoptimized single-bundle codebase with full EU consumer regulatory compliance and zero dark patterns.
 
@@ -16,7 +15,6 @@ Rebuilt modern version of DigiShot, engineered from scratch to replace the bloat
 | **Render-Blocking Preloads** | 8 heavy PNG preloads in `<head>` | **0** blocking image preloads | Free network bandwidth |
 | **Camera Renders** | Missing raster PNGs | **5 crisp retina SVG models** with focal markings & optics | Instant load, 0 network fetch |
 | **Audio Synthesizer** | N/A | **Procedural Web Audio API** synth (shutter, whine, plug-in) | 0 KB audio files |
-| **Form Endpoint** | Exposed Formspree (`mqpaljal`) | **Cloudflare D1 edge database** (`/api/waitlist`) | First-party, private, scalable |
 | **Analytics** | Google Analytics (`G-Q3JYTK9CNQ`) | **GA4 (`G-MD685Y3XDW`)** | Automatic page views on production |
 | **Consumer Transparency** | Fake `Math.random()` tickets & offset | **100% Dark Pattern Free** (UCPD 2005/29/EC & DSA Art. 25) | Honest acknowledgement & real counts |
 | **Lighthouse Performance** | ~42 / 100 | **100 / 100** | Sub-100ms LCP & FCP |
@@ -30,10 +28,10 @@ digishot/
 ├── public/                       # Files served by Cloudflare
 │   ├── index.html                # Full homepage: /
 │   ├── landing/
-│   │   ├── index.html            # Short signup page: /landing/
+│   │   ├── index.html            # Short storefront page: /landing/
 │   │   └── landing.js
 │   ├── order/
-│   │   ├── index.html            # Waitlist signup form: /order/ (no payment)
+│   │   ├── index.html            # Checkout page: /order/
 │   │   └── order.js
 │   ├── privacy.html              # Privacy policy: /privacy
 │   ├── privacy.js
@@ -49,15 +47,13 @@ digishot/
 │   ├── images.js                 # Generated image manifest and image helper
 │   ├── dialogs.js                # Shared focus management and scroll lock
 │   ├── effects.js                # Audio, flash and confetti
-│   ├── waitlist.js               # Homepage signup navigation and legacy modal
-│   └── waitlist/                 # Verification, saved acknowledgements and counts
 ├── src/
 │   ├── assets/                   # Original PNG artwork; never served directly
 │   │   ├── cameras/
 │   │   └── logos/
 │   ├── fonts.css                 # Local font declarations
 │   ├── styles.css                # Tailwind source
-│   └── server/                   # API routes, security, D1 and confirmation emails
+│   └── server/                   # API routes, security, D1 and order emails
 ├── scripts/                      # Image generation and inline critical CSS build
 ├── migrations/                   # Versioned D1 upgrades; keep historical migrations
 ├── schema.sql                    # Complete schema for a fresh database
@@ -67,9 +63,7 @@ digishot/
 └── wrangler.dev-migrations.toml   # Remote dev D1 migration target
 ```
 
-Each page has one HTML source. Homepage signup buttons and forms send visitors to
-`/order`; `/landing` provides a shorter email-first entry into the same flow.
-Only submitting `/order` registers the signup through `/api/waitlist`.
+Storefront purchase links open `/order/`. The shorter storefront is at `/landing/`.
 Cloudflare's default [HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/)
 redirects `/landing` and `/order` to their directory URLs, preserving query parameters.
 No duplicate top-level `landing.html` or `order.html` files are needed.
@@ -98,55 +92,19 @@ browser fallbacks and the lightbox; they are intentional, not duplicate sources.
 
 ---
 
-## ⚡ Cloudflare D1 Backend Integration
-- The exposed third-party Formspree endpoint (`formspree.io/f/mqpaljal`) has been replaced with first-party edge storage.
-- Waitlist leads route directly to Cloudflare D1 SQLite via `/api/waitlist`.
-- Includes input validation, honest sequential order, graceful duplicate handling, and transparent 20% discount code attribution (`DROP20`).
-- Valid new and repeat signups receive the same HTTP 200 acknowledgement, without
-  registration status, VIP numbers, variants, discount codes or timestamps. The
-  browser stores only a request acknowledgement for new submissions; it does not
-  treat that response as proof of email ownership.
-- `GET /api/waitlist` returns aggregate `stats.totalSignups` and
-  `stats.remainingSignups` for the live drop countdown. Counts refresh after a
-  successful submission without adding record details to the POST response.
-  Public totals can indirectly reveal email membership by comparing counts before
-  and after a submission; this tradeoff is accepted to retain the live statistic.
-- Waitlist confirmations, local verification, production migration, Turnstile, delivery gates, and private reconciliation are documented in [WAITLIST_CONFIRMATIONS.md](WAITLIST_CONFIRMATIONS.md).
+## Cloudflare Worker and D1
 
-`worker.ts` exports native `fetch` and `scheduled` handlers and the existing
-`WaitlistRateLimiter` Durable Object. Ordinary functions in `src/server/` handle
-routing and services; the backend uses no routing framework or Pages contexts.
-The runtime boundary adapts structured confirmation messages to native
-`EmailMessage` objects, and both handlers retain `ctx.waitUntil()` background work.
+The Worker handles checkout, shop admin, order emails, and Stripe
+reconciliation. D1 stores orders and stock. Separate per-IP limits protect
+order submission, session creation, shop configuration, and receipt reads.
+The daily order budget applies to new orders and resets at midnight UTC.
 
-Cloudflare serves scripts, styles and binary assets directly with asset-first
-routing. `/api`, `/api/*`, health endpoints and the known HTML page URLs run the
-Worker first. Documents are fetched through the `ASSETS` binding, receive a fresh
-128-bit CSP nonce for Cloudflare's JavaScript Detections bootstrap, and use
-`Cache-Control: no-store` without validators. Their content is unchanged. Other
-assets retain ETags and their existing cache rules. Unknown API paths return JSON
-404s; other missing paths return plain-text 404s. SPA fallback is disabled.
-Static policy/cache rules live in `public/_headers`; backend responses attach
-their own security, CORS and `Cache-Control: no-store` headers. Remote waitlist
-API URLs must match `ALLOWED_ORIGINS`, so alternate Worker hosts cannot bypass
-the custom domain's bot protection. Health endpoints remain available there.
+Cloudflare serves scripts, styles and binary assets directly. The Worker adds
+fresh CSP nonces and no-store headers to known HTML pages. Unknown API routes
+return JSON 404s.
 
-Waitlist requests have shared daily admission caps of **1,000 POSTs** and
-**10,000 GETs** per environment, resetting at **00:00 UTC**. Stats and public
-widget-config GETs share the GET cap across all client IPs and hostnames. After
-the existing per-IP minute checks, atomic Durable Object counters reserve each
-admitted request before parsing POST bodies, calling Siteverify, or accessing D1.
-Admitted malformed/duplicate submissions also consume the daily POST allowance.
-Exhaustion returns HTTP **503**, code `DAILY_LIMIT_EXCEEDED`, and `Retry-After`
-until midnight. Missing or broken remote counters fail closed with 503. Health,
-preflight, unsupported methods and static assets do not consume these budgets.
-Local development without a Durable Object binding skips the global check.
-The existing per-IP minute limits retain their 429 responses.
-
-Cloudflare's Free-plan Bot Fight Mode is enabled separately at the zone level;
-it covers the custom domains and is not configured by `wrangler.toml`.
-See [security hardening operations](security-audit/hardening/README.md) for the
-verified setting, plan limitations, tests and rollback instructions.
+Public waitlist signup and signup confirmations are closed. The newsletter
+uses the existing subscriber records and opt-outs. See [Email campaigns](EMAIL_CAMPAIGNS.md).
 
 ## Development and verification
 
@@ -168,17 +126,15 @@ start localhost servers. Tests use isolated temporary databases and assets.
 `test:unit`, `test:runtime` and `test:schema` can also run independently.
 
 `npm run dev` (also `npm run preview`) uses `--env local`, simulated D1, public
-dummy Turnstile keys, no email binding and no cron. The backend bootstraps an empty
-database; existing databases must apply their versioned migrations.
+dummy Turnstile keys, no email binding and no cron. Apply local D1 migrations before testing checkout.
 
 The `dev` branch uses Workers Previews configured in `[previews]`, with
 `dev.trydigishot.com` and the separate `digishot-dev` database, widget and Durable
 Object namespace. A manual deployment uses `npx wrangler preview --name dev`;
 `npm run preview` only starts local development. Before production rollout,
-smoke-test the dev Preview's static files, health endpoints, waitlist stats/config,
-browser navigation to API URLs, and rejection of an invalid signup. Check the
-managed Turnstile signup flow in a browser. This refactor needs no schema
-migration or resource replacement and keeps the existing compatibility settings.
+smoke-test the dev Preview’s checkout, Turnstile, payment, and webhook paths.
+Apply new D1 migrations to the intended environment before rolling out Worker
+code that uses them.
 
 ---
 

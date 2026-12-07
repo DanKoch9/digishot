@@ -1,4 +1,4 @@
-import type { ConfirmationEmailMessage } from './lib/confirmation-template.ts';
+import type { OrderEmailMessage } from './lib/order-email-message.ts';
 
 declare global {
     namespace Cloudflare {
@@ -13,10 +13,10 @@ declare global {
     }
 }
 
-export interface ConfirmationEmailBinding {
-    send(message: ConfirmationEmailMessage): Promise<{ messageId: string }>;
+export interface OrderEmailBinding {
+    send(message: OrderEmailMessage): Promise<{ messageId: string }>;
 }
 
 // All platform bindings come from Wrangler. Only the internal email adapter
 // differs from the native runtime environment.
-export type ServerEnv = Omit<Cloudflare.Env, 'EMAIL'> & { EMAIL?: ConfirmationEmailBinding };
+export type ServerEnv = Omit<Cloudflare.Env, 'EMAIL'> & { EMAIL?: OrderEmailBinding };

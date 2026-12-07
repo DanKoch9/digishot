@@ -301,6 +301,7 @@ class ConfirmationSchemaTests(unittest.TestCase):
         migrated.executescript((ROOT / "migrations/0008_shop_claimed_payment.sql").read_text())
         migrated.executescript((ROOT / "migrations/0009_shop_stock.sql").read_text())
         migrated.executescript((ROOT / "migrations/0010_shop_stripe.sql").read_text())
+        migrated.executescript((ROOT / "migrations/0011_stripe_order_lifecycle.sql").read_text())
         for other in (bootstrap, migrated):
             for table in ("waitlist_signups", "waitlist_stats", "waitlist_confirmation_outbox", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications", "shop_stock"):
                 self.assertEqual([tuple(r) for r in self.db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])

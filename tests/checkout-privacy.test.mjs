@@ -107,7 +107,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     reset() { if (autoVerify) verificationOptions.callback('verification-token'); },
   } };
   const context = vm.createContext({
-    document, window, navigator, File, atob, location, URLSearchParams, Intl, AbortController,
+    document, window, navigator, File, atob, location, URLSearchParams, Intl, AbortController, AbortSignal,
     crypto: credentialError ? { randomUUID() { throw new Error('Credentials unavailable'); } } : webcrypto,
     VARIANTS, COPY, stockLabel,
     getPreference: key => key === 'digishot_lang' ? lang : null, setPreference() {}, initPreferences() {},
@@ -122,14 +122,14 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
       requests.push({ url, options });
       if (url === '/api/shop/config') {
         await onConfig?.();
-        return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey }) };
+        return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey, stripe_checkout_enabled: Boolean(stripeKey) }) };
       }
       if (url === '/api/create-checkout-session') return sessionResponse || { ok: true, json: async () => ({ client_secret: 'cs_test_mock_secret' }) };
       if (url === '/api/orders' && soldOut) return { ok: false, status: 409, json: async () => ({ code: 'OUT_OF_STOCK' }) };
       const isClaim = url.endsWith('/claim-payment');
       if (isClaim && holdConfirmation) await new Promise(resolve => { releaseConfirmation = resolve; });
       const ok = succeed && !(isClaim && confirmFailures-- > 0);
-      const order = isClaim ? { ...paymentOrder, status: 'claimed_payment' } : paymentOrder || { number: '123', total_cents: 200 };
+      const order = isClaim ? { ...paymentOrder, status: 'claimed_payment' } : paymentOrder ? { ...paymentOrder } : { number: '123', total_cents: 200 };
       return { ok, status: ok ? 200 : 503, json: async () => ok ? { order } : { error: 'Please try again' } };
     },
   });

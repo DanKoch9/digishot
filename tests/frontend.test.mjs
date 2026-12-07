@@ -6,7 +6,7 @@ import { generateCriticalCss } from '../scripts/critical-css.mjs';
 import { IMAGE_ASSETS as manifest, setResponsiveImage } from '../public/images.js';
 import { VARIANTS } from '../public/product.js';
 import { I18N } from '../public/i18n.js';
-import { isValidEmail, showEmailError, priceText } from '../public/signup.js';
+import { priceText } from '../public/preferences.js';
 import { createShop } from '../public/shop.js';
 import { setShopPrice } from '../public/product.js';
 
@@ -109,11 +109,7 @@ test('storefront keeps purchase links and stock labels in sync with the selected
   assert.equal(stockLabels[0].textContent, '5 in stock');
 });
 
-test('signup validation rejects malformed domains consistently and currency stays independent of language', () => {
-  for (const value of ['', 'not-an-email', 'person@.com', 'person@host', 'person@host..com', `${'a'.repeat(250)}@example.com`]) {
-    assert.equal(isValidEmail(value), false, value);
-  }
-  assert.equal(isValidEmail(' tester+drop@example.com '), true);
+test('currency stays independent of language', () => {
   assert.equal(priceText(I18N.cz.orderDiscountBadge, 'EUR'), 'Sleva 20 % (60 €)');
   assert.equal(priceText(I18N.en.orderDiscountBadge, 'CZK'), '20% OFF (1 490 Kč)');
 });

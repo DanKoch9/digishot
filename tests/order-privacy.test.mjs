@@ -51,7 +51,7 @@ test('shop admin lists only its environment and explicitly limits returned order
     assert.deepEqual(Object.keys(data.orders[0]).sort(), [
         'id', 'variant', 'status', 'name', 'email', 'phone', 'street', 'city', 'postal_code', 'note',
         'price_cents', 'shipping_cents', 'variable_symbol', 'due_date', 'created_at',
-        'notification_status', 'notification_error', 'payment', 'customer_emails', 'payment_method', 'has_stripe_session',
+        'notification_status', 'notification_error', 'payment', 'customer_emails', 'payment_method', 'has_stripe_session', 'stripe_refunded_cents', 'stripe_refund_status', 'stripe_disputed',
     ].sort());
     assert.doesNotMatch(JSON.stringify(data), /production customer|production@example|private-future-data/);
 });
@@ -78,7 +78,7 @@ test('Stripe test orders use gateway confirmation and omit bank details from the
         assert.match(message.text, /Stripe/);
         assert.doesNotMatch(message.text, /IBAN|Variable symbol|Platební údaje|cs_test_existing/);
     }
-    assert.match(messages.at(-1).text, /Stripe potvrdil testovací platbu/);
+    assert.match(messages.at(-1).text, /Stripe potvrdil platbu/);
 });
 
 test('shop admin cannot mutate or retry another environment even with its valid admin key', async t => {
@@ -172,10 +172,9 @@ test('notification markup is escaped, recipients stay fixed, and provider errors
 test('admin APIs reject legacy bearer credentials and never fall back to production configuration', async t => {
     const f = setup(t);
     f.env.EMAIL_ADMIN_TOKEN = PASSWORD_HASH;
-    const endpoints = ['/api/admin/shop/orders', '/api/admin/emails'];
-    const { handleCampaignRequest } = await import('../src/server/routes/campaigns.ts');
+    const endpoints = ['/api/admin/shop/orders'];
     for (const path of endpoints) {
-        const handler = path.endsWith('emails') ? handleCampaignRequest : handleShopAdmin;
+        const handler = handleShopAdmin;
         const request = (host, token) => new Request(host + path, {
             headers: { Authorization: 'Bearer ' + token },
         });

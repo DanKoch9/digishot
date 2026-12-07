@@ -1,5 +1,4 @@
-import { initPreferences } from '../preferences.js';
-import { getPreference } from '../signup.js';
+import { getPreference, initPreferences } from '../preferences.js';
 import { renderPricing, setShopPrice } from '../product.js';
 const copy = {
   cz: { 'landing-title': 'Cvak. Blesk. Hotovo.', 'landing-subtitle': 'Foťák bez displeje. Fotky jako z roku 2005. Tvůj příští příběh začíná tady.',

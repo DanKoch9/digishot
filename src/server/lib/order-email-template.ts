@@ -1,7 +1,7 @@
 import { ORDER_NOTIFICATION_TO, orderNumber, paymentDetails, type ShopOrder } from './shop.ts';
-import type { ConfirmationEmailMessage } from './confirmation-template.ts';
+import type { OrderEmailMessage } from './order-email-message.ts';
 
-export function customerOrderMessage(order: ShopOrder, step: string): ConfirmationEmailMessage {
+export function customerOrderMessage(order: ShopOrder, step: string): OrderEmailMessage {
     const en = order.language === 'en';
     const paymentReported = step === 'claimed_payment';
     const pay = paymentDetails(order);
@@ -18,19 +18,19 @@ export function customerOrderMessage(order: ShopOrder, step: string): Confirmati
         : { awaiting_payment: 'Objednávka přijata — čekáme na platbu', claimed_payment: 'Platba čeká na potvrzení',
             paid: 'Platba přijata', shipped: 'Foťák je na cestě' };
     const updates: Record<string, string> = en
-        ? { awaiting_payment: stripe ? 'Complete your Stripe test payment in the tab where you placed your order.'
+        ? { awaiting_payment: stripe ? 'Complete your Stripe payment in the tab where you placed your order.'
                 : 'Thank you for your order. Please pay by bank transfer using the details below.',
             claimed_payment: 'Thanks for letting us know you’ve sent the payment. We’ll email you once we’ve confirmed it.',
-            paid: stripe ? 'Stripe has confirmed your test payment.'
+            paid: stripe ? 'Stripe has confirmed your payment.'
                 : 'We have received your payment. We are preparing your camera for shipping. You do not need to pay again.',
-            shipped: stripe ? 'Your Stripe test order was marked as shipped.'
+            shipped: stripe ? 'Your DigiShot has been shipped.'
                 : 'Your DigiShot has been shipped to the address below. Thank you for your order.' }
-        : { awaiting_payment: stripe ? 'Testovací platbu přes Stripe dokonči na kartě, kde jsi vytvořil/a objednávku.'
+        : { awaiting_payment: stripe ? 'Platbu přes Stripe dokonči na kartě, kde jsi vytvořil/a objednávku.'
                 : 'Děkujeme za objednávku. Zaplať prosím převodem podle údajů níže.',
             claimed_payment: 'Díky, že jsi nám dal/a vědět o odeslání platby. Jakmile platbu ověříme, pošleme ti e-mail.',
-            paid: stripe ? 'Stripe potvrdil testovací platbu.'
+            paid: stripe ? 'Stripe potvrdil platbu.'
                 : 'Platbu jsme přijali. Připravujeme tvůj foťák k odeslání. Znovu už nic neplať.',
-            shipped: stripe ? 'Testovací objednávku přes Stripe jsme označili jako odeslanou.'
+            shipped: stripe ? 'Tvůj DigiShot jsme odeslali.'
                 : 'Tvůj DigiShot jsme odeslali na adresu níže. Děkujeme za objednávku.' };
     const test = order.environment !== 'production' ? '[TEST] ' : '';
     const lines = [

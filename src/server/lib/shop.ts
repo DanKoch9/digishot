@@ -21,14 +21,15 @@ export interface ShopOrder {
     specific_symbol: string; due_date: string; status: string; environment: string;
     created_at: string; language: 'cz' | 'en';
     payment_method: 'bank_transfer' | 'stripe'; stripe_session_id: string | null;
+    stripe_expires_at: number | null; stripe_refunded_cents: number;
 }
 
 // Public receipt queries never need customer details or the stored credential.
 export const ORDER_PAYMENT_COLUMNS = 'id, variant, status, price_cents, shipping_cents, iban, recipient, '
-    + 'variable_symbol, constant_symbol, specific_symbol, due_date, message_template, environment, payment_method';
+    + 'variable_symbol, constant_symbol, specific_symbol, due_date, message_template, environment, payment_method, stripe_expires_at, stripe_refunded_cents';
 export type OrderPayment = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'price_cents' | 'shipping_cents' | 'iban'
     | 'recipient' | 'variable_symbol' | 'constant_symbol' | 'specific_symbol' | 'due_date' | 'message_template'
-    | 'environment' | 'payment_method'>;
+    | 'environment' | 'payment_method' | 'stripe_expires_at' | 'stripe_refunded_cents'>;
 
 export const ORDER_NOTIFICATION_TO = 'jan.michalek@trydigishot.com';
 export const ORDER_NOTIFICATION_CC = ['support@trydigishot.com'];
@@ -128,7 +129,10 @@ export function paymentDetails(order: OrderPayment) {
     const receipt = { number, variant: order.variant, status: order.status, price_cents: order.price_cents,
         shipping_cents: order.shipping_cents, total_cents: total, currency: 'CZK', payment_method: order.payment_method,
         test: order.environment !== 'production' };
-    if (order.payment_method === 'stripe') return receipt;
+    if (order.payment_method === 'stripe') return { ...receipt,
+        status: order.stripe_refunded_cents >= total ? 'refunded' : order.status,
+        expires_at: order.stripe_expires_at,
+    };
     const message = order.message_template.replaceAll('{order}', number).replaceAll('{vs}', order.variable_symbol).slice(0, 60);
     // ASCII transliteration keeps Czech bank interoperability and compact codes.
     const encode = (text: string) => encodeURIComponent(text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase())

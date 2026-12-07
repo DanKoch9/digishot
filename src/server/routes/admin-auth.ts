@@ -53,9 +53,9 @@ export async function handleAdminAuth(request: Request, env: ServerEnv): Promise
         if (!parseAdminPasswordHash(configured)) return adminJson({ error: 'Admin password is not configured' }, 503);
         // Shared, persistent budgets apply before body parsing or costly verification.
         // Five attempts/minute globally also bounds aggregate CPU across many client IPs.
-        if (!env.WAITLIST_RATE_LIMITER) throw new Error('Limiter unavailable');
+        if (!env.SHOP_RATE_LIMITER) throw new Error('Limiter unavailable');
         for (const key of ['all', `ip:${request.headers.get('CF-Connecting-IP') || 'unknown'}`]) {
-            const result = await env.WAITLIST_RATE_LIMITER.getByName(`admin-login:v1:${env.ENVIRONMENT}:${key}`).limit(5);
+            const result = await env.SHOP_RATE_LIMITER.getByName(`admin-login:v1:${env.ENVIRONMENT}:${key}`).limit(5);
             if (typeof result?.success !== 'boolean') throw new Error('Limiter unavailable');
             if (!result.success) {
                 const response = adminJson({ error: 'Too many sign-in attempts. Try again in a minute.' }, 429);

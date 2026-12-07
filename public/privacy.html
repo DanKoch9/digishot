@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Jak DigiShot zpracovává údaje z waitlistu, cookies a údaje o návštěvě webu. Privacy information in Czech and English.">
+  <meta name="description" content="Jak DigiShot zpracovává údaje při objednávkách, cookies a údaje o návštěvě webu. Privacy information in Czech and English.">
   <meta name="robots" content="noindex">
   <title>Zásady ochrany osobních údajů | DigiShot</title>
   <link rel="icon" type="image/png" href="/favicon.png">
@@ -97,38 +97,37 @@ video{max-width:100%;height:auto}[hidden]:where(:not([hidden="until-found"])){di
         <h2 id="data-cz">2. Jaké údaje zpracováváme</h2>
         <p>Při objednávce ukládáme jméno, e-mail, telefon, doručovací adresu, vybranou barvu, poznámku, cenu a platební referenci. Používáme je pro vyřízení objednávky a doručení. Objednávka se uloží v Cloudflare D1 a její oznámení přijde na jan.michalek@trydigishot.com a v kopii na support@trydigishot.com. Potvrzení a aktualizace objednávky posíláme také na tebou zadaný e-mail. Objednávkou se nepřihlašuješ k marketingovým e-mailům. Přístupový klíč k platebním údajům objednávky ukládáme v sessionStorage aktuálního panelu prohlížeče; jméno, kontakt ani adresu tam neukládáme. Objednávková stránka nenačítá Google Analytics.</p>
         <ul>
-          <li><strong>Registrace:</strong> jméno a e-mail z formuláře, vybraná barva fotoaparátu, čas registrace, zdroj přihlášení a země odvozená z IP adresy. Ukládáme také interní identifikátor registrace, VIP číslo, slevový kód a stav potvrzení.</li>
+          <li><strong>Dřívější registrace:</strong> jméno a e-mail z formuláře, vybraná barva fotoaparátu, čas registrace, zdroj přihlášení a země odvozená z IP adresy. Záznamy obsahují také interní identifikátor registrace, VIP číslo, slevový kód a stav potvrzení.</li>
           <li><strong>Doručování:</strong> stav a počet pokusů o odeslání potvrzovacího e-mailu, související časy, identifikátor zprávy a technické kódy chyb.</li>
           <li><strong>Návštěva a zabezpečení:</strong> IP adresa a technické údaje o požadavku, prohlížeči a zařízení, které zpracovává hosting a ochrana proti zneužití. Úplnou IP adresu neukládáme do záznamu registrace; používá se při ověření a omezení počtu požadavků.</li>
           <li><strong>Kontakt:</strong> e-mailová adresa a obsah zprávy, pokud nám napíšeš.</li>
         </ul>
-        <p>Dřívější waitlist byl oddělený od objednávek. Objednávky vyžadují telefon pro doručení. Starší záznamy mohou obsahovat telefonní číslo uvedené v dřívější verzi formuláře. Veřejně zobrazujeme pouze souhrnný počet registrací.</p>
+        <p>Waitlist je uzavřený. Odběratelům s dříve uděleným souhlasem můžeme dál posílat novinky DigiShot. Starší záznamy mohou obsahovat telefonní číslo uvedené v dřívější verzi formuláře. U objednávek potřebujeme telefon pro doručení.</p>
       </section>
 
       <section aria-labelledby="purposes-cz">
         <h2 id="purposes-cz">3. Proč údaje potřebujeme</h2>
-        <p><strong>Waitlist a e-maily:</strong> pro správu přihlášení, potvrzení registrace a zasílání požadovaných informací o waitlistu, přednostním přístupu, slevě a dropu DigiShot. Základem je tvůj souhlas podle čl. 6 odst. 1 písm. a) GDPR, který vyjadřuješ odesláním formuláře s uvedeným upozorněním. Souhlas můžeš kdykoli odvolat e-mailem; tím není dotčena zákonnost předchozího zpracování.</p>
         <p><strong>Provoz a ochrana webu:</strong> naším oprávněným zájmem podle čl. 6 odst. 1 písm. f) GDPR je bezpečný web, blokování botů, omezení spamu a spolehlivé doručování. Vyřízení práv podle GDPR vychází z naší právní povinnosti podle čl. 6 odst. 1 písm. c).</p>
-        <p>Registrace je dobrovolná a prohlížení webu ji nevyžaduje. Formulář žádá jméno a platný e-mail; bez e-mailu nemůžeme přihlášení a zasílání novinek zajistit. Případný budoucí nákup se řídí samostatnými informacemi pro zákazníky.</p>
       </section>
 
       <section aria-labelledby="providers-cz">
         <h2 id="providers-cz">4. Kdo se na zpracování podílí</h2>
-        <p><strong>Cloudflare</strong> zajišťuje hosting, databázi registrací, omezení požadavků, Turnstile a odesílání potvrzovacích e-mailů. Turnstile se načítá při otevření registračního formuláře a zpracovává například IP adresu a signály prohlížeče k rozpoznání botů. Při ověření mu předáváme ověřovací token a dostupnou IP adresu. Cloudflare také používá tyto signály pro zlepšování své ochrany. Více v <a href="https://www.cloudflare.com/turnstile-privacy-policy/" rel="noreferrer">zásadách Turnstile</a> a <a href="https://www.cloudflare.com/privacypolicy/" rel="noreferrer">zásadách Cloudflare</a>.</p>
+        <p><strong>Cloudflare</strong> zajišťuje hosting, databázi objednávek, omezení požadavků, Turnstile a odesílání potvrzovacích e-mailů. Turnstile se načítá při otevření objednávkového formuláře a zpracovává například IP adresu a signály prohlížeče k rozpoznání botů. Při ověření mu předáváme ověřovací token a dostupnou IP adresu. Cloudflare také používá tyto signály pro zlepšování své ochrany. Více v <a href="https://www.cloudflare.com/turnstile-privacy-policy/" rel="noreferrer">zásadách Turnstile</a> a <a href="https://www.cloudflare.com/privacypolicy/" rel="noreferrer">zásadách Cloudflare</a>.</p>
+        <p>Při platbě kartou zpracovává <strong>Stripe</strong> platební údaje a informace o zařízení a interakci s formulářem. Více uvádějí <a href="https://stripe.com/privacy" rel="noreferrer">zásady ochrany soukromí Stripe</a>.</p>
         <p><strong>Google</strong> poskytuje analytiku popsanou níže. Na doručení zpráv se podílí také poskytovatel tvé e-mailové schránky. Tito poskytovatelé mohou údaje zpracovávat i mimo Evropský hospodářský prostor, včetně USA. Informace o smluvních zárukách předání najdeš v <a href="https://www.cloudflare.com/cloudflare-customer-scc/" rel="noreferrer">smluvních doložkách Cloudflare</a> a <a href="https://policies.google.com/privacy/frameworks?hl=cs" rel="noreferrer">informacích Googlu o předávání údajů</a>; o upřesnění použitých záruk nás můžeš požádat e-mailem.</p>
       </section>
 
       <section aria-labelledby="storage-cz">
         <h2 id="storage-cz">5. Úložiště v prohlížeči a analytika</h2>
-        <p>V místním úložišti prohlížeče ukládáme jazyk, měnu a vzhled webu, informaci o odeslání registrace a poslední známý počet registrací. U dřívějších návštěvníků může zůstat uložený také starší VIP pass s údaji o registraci. Nové registrace ukládají pouze informaci o přijetí požadavku, nikoli jméno či e-mail. Tyto položky nemají automatickou dobu expirace a můžeš je smazat v nastavení prohlížeče; tím se nevymaže registrace v naší databázi. Fonty načítáme z vlastního webu.</p>
+        <p>V místním úložišti prohlížeče ukládáme jazyk, měnu a vzhled webu. V prohlížeči mohou zůstat položky z dřívějšího waitlistu. Můžeš je smazat v nastavení prohlížeče. Fonty načítáme z vlastního webu.</p>
         <p>Hlavní stránka na produkčních doménách používá <strong>Google Analytics 4</strong> pro měření návštěvnosti a používání webu. Google může zpracovávat identifikátory cookies, informace o návštěvě, zařízení a prohlížeči; při připojení k jeho službám obdrží také síťové údaje včetně IP adresy. Kód webu do analytiky výslovně nepřidává jméno, e-mail ani VIP údaje, nahrazuje adresu stránky obecnou adresou bez parametrů a potlačuje předání odkazující adresy. Reklamní personalizace a Google Signals jsou v kódu vypnuté.</p>
         <p>Analytické cookies <code>_ga</code> a <code>_ga_*</code> rozlišují návštěvy a relace. Web nastavuje jejich platnost na <strong>180 dní</strong> bez prodlužování při další návštěvě; prohlížeč ji může zkrátit. Uchování analytických záznamů u Googlu se řídí samostatným nastavením služby, nikoli touto dobou platnosti cookies. Podrobnosti uvádí <a href="https://policies.google.com/technologies/partner-sites?hl=cs" rel="noreferrer">Google</a>.</p>
-        <p><strong>Současné chování webu:</strong> analytika se na hlavní stránce spouští automaticky, bez samostatné volby souhlasu s cookies. Souhlas s e-maily z waitlistu není souhlasem s analytikou. Cookies lze spravovat v prohlížeči; samotné blokování cookies nemusí zabránit všem analytickým přenosům. Tato stránka zásad analytický kód nenačítá.</p>
+        <p><strong>Současné chování webu:</strong> analytika se na hlavní stránce spouští automaticky, bez samostatné volby souhlasu s cookies. Cookies lze spravovat v prohlížeči; samotné blokování cookies nemusí zabránit všem analytickým přenosům. Tato stránka zásad analytický kód nenačítá.</p>
       </section>
 
       <section aria-labelledby="retention-cz">
         <h2 id="retention-cz">6. Jak dlouho údaje uchováváme</h2>
-        <p>Údaje waitlistu používáme po dobu přihlášení k požadovaným novinkám. Registrace a související záznamy o doručování nemají nastavené automatické vypršení; odhlášení a žádosti o výmaz vyřizujeme e-mailem. Po odvolání souhlasu přestaneme zasílat novinky a vyřídíme výmaz údajů, které již nepotřebujeme, s výjimkou nezbytných údajů uchovávaných kvůli právním povinnostem nebo ochraně práv.</p>
+        <p>Dřívější registrace a související záznamy o doručování nemají automatické vypršení. Žádosti o výmaz vyřizujeme e-mailem.</p>
         <p>Čítače omezující požadavky pracují s minutovým oknem a po jeho skončení se mažou. Tato doba se nevztahuje na samostatné provozní záznamy poskytovatelů. U údajů v prohlížeči a analytických cookies platí doby popsané výše.</p>
       </section>
 
@@ -155,45 +154,45 @@ video{max-width:100%;height:auto}[hidden]:where(:not([hidden="until-found"])){di
         <h2 id="data-en">2. Information we process</h2>
         <p>When you order, we store your name, email, phone, shipping address, camera colour, delivery note, prices and payment reference to handle and ship the order. Orders are stored in Cloudflare D1 and a notification is emailed to jan.michalek@trydigishot.com with support@trydigishot.com in CC. Confirmations and order updates are also sent to the email address you provide. Ordering does not subscribe you to marketing emails. A secret for accessing order payment details is kept in sessionStorage for the current browser tab; your name, contact details and address are not stored there. The checkout page does not load Google Analytics.</p>
         <ul>
-          <li><strong>Registration:</strong> the name and email entered in the form, selected camera colour, signup time, signup source and country derived from your IP address. We also store an internal signup ID, VIP number, discount code and confirmation status.</li>
+          <li><strong>Previous waitlist registrations:</strong> the name and email entered in the form, selected camera colour, signup time, signup source and country derived from your IP address. Records also contain an internal signup ID, VIP number, discount code and confirmation status.</li>
           <li><strong>Delivery:</strong> confirmation email status and sending attempts, related timestamps, message identifier and technical error codes.</li>
           <li><strong>Visits and security:</strong> your IP address and technical request, browser and device information processed by our hosting and abuse protection services. We do not store the full IP address in your signup record; it is used for verification and request limits.</li>
           <li><strong>Contact:</strong> your email address and message contents when you write to us.</li>
         </ul>
-        <p>New signups do not request or store a phone number. Older records may contain a phone number provided through an earlier version of the form. Only an aggregate signup count is displayed publicly.</p>
+        <p>The waitlist is closed. We may continue sending DigiShot updates to existing subscribers who consented. Older signup records may contain a phone number provided through an earlier version of the form. We ask for a phone number at checkout for delivery.</p>
       </section>
 
       <section aria-labelledby="purposes-en">
         <h2 id="purposes-en">3. Why we use your information</h2>
-        <p><strong>The waitlist and emails:</strong> to manage your signup, confirm registration and send the information you requested about the DigiShot waitlist, early access, discount and drop. This relies on your consent under GDPR Article 6(1)(a), given by submitting the form alongside its notice. You can withdraw consent by email at any time, without affecting the lawfulness of earlier processing.</p>
         <p><strong>Operation and security:</strong> our legitimate interests under GDPR Article 6(1)(f) are keeping the site secure, blocking bots, limiting spam and reliably delivering messages. Handling GDPR rights requests is based on our legal obligations under Article 6(1)(c).</p>
         <p>Signing up is optional; browsing the site does not require it. The form asks for your name and a valid email address; without an email, we cannot manage your subscription or send updates. Any future purchase will be covered by separate customer information.</p>
       </section>
 
       <section aria-labelledby="providers-en">
         <h2 id="providers-en">4. Service providers and transfers</h2>
-        <p><strong>Cloudflare</strong> provides hosting, the signup database, request limits, Turnstile and confirmation email delivery. Turnstile loads when the signup window opens and processes signals such as your IP address and browser information to detect bots. We send it the verification token and your IP address when available. Cloudflare also uses these signals to improve its protection. See the <a href="https://www.cloudflare.com/turnstile-privacy-policy/" rel="noreferrer">Turnstile notice</a> and <a href="https://www.cloudflare.com/privacypolicy/" rel="noreferrer">Cloudflare Privacy Policy</a>.</p>
+        <p><strong>Cloudflare</strong> provides hosting, the order database, request limits, Turnstile and confirmation email delivery. Turnstile loads during checkout and processes signals such as your IP address and browser information to detect bots. We send it the verification token and your IP address when available. Cloudflare also uses these signals to improve its protection. See the <a href="https://www.cloudflare.com/turnstile-privacy-policy/" rel="noreferrer">Turnstile notice</a> and <a href="https://www.cloudflare.com/privacypolicy/" rel="noreferrer">Cloudflare Privacy Policy</a>.</p>
+        <p>For card payments, <strong>Stripe</strong> processes payment details and information about your device and interaction with the payment form. See <a href="https://stripe.com/privacy" rel="noreferrer">Stripe’s privacy policy</a>.</p>
         <p><strong>Google</strong> provides the analytics described below. Your email provider also handles messages sent to your inbox. These providers may process information outside the European Economic Area, including in the United States. Information about contractual transfer safeguards is available in <a href="https://www.cloudflare.com/cloudflare-customer-scc/" rel="noreferrer">Cloudflare’s contractual clauses</a> and <a href="https://policies.google.com/privacy/frameworks?hl=en" rel="noreferrer">Google’s transfer information</a>; you can email us for details of the safeguards that apply.</p>
       </section>
 
       <section aria-labelledby="storage-en">
         <h2 id="storage-en">5. Browser storage and analytics</h2>
-        <p>We use your browser’s local storage to remember language, currency and theme, whether a signup request was acknowledged, and the last known signup count. Returning visitors may also have an older VIP pass containing registration information. New signups save only an acknowledgement, not your name or email. These items have no automatic expiry and can be cleared through your browser settings; clearing them does not delete your database registration. Fonts are served from our own site.</p>
+        <p>Browser storage remembers your language, currency and theme. Your browser may still contain entries from the previous waitlist. You can clear them in your browser settings. Fonts are served from our own site.</p>
         <p>The main page on our production domains uses <strong>Google Analytics 4</strong> to measure visits and site use. Google may process cookie identifiers, visit information and browser and device details; connecting to its services also exposes network information, including your IP address. Our site code does not explicitly add your name, email or VIP details to analytics, replaces the page address with a generic address without parameters, and suppresses the referring address. Advertising personalisation and Google Signals are disabled in the code.</p>
         <p>Analytics cookies <code>_ga</code> and <code>_ga_*</code> distinguish visitors and sessions. The site sets their expiry to <strong>180 days</strong>, without extending it on subsequent visits; browsers may shorten this. Google’s retention of analytics records is governed by separate service settings, rather than this cookie expiry. See <a href="https://policies.google.com/technologies/partner-sites?hl=en" rel="noreferrer">Google’s explanation</a>.</p>
-        <p><strong>Current site behaviour:</strong> analytics starts automatically on the main page, without a separate cookie consent choice. Consent to waitlist emails is not consent to analytics. You can manage cookies in your browser; blocking cookies alone may not prevent all analytics transmissions. This policy page does not load analytics code.</p>
+        <p><strong>Current site behaviour:</strong> analytics starts automatically on the main page, without a separate cookie consent choice. You can manage cookies in your browser; blocking cookies alone may not prevent all analytics transmissions. This policy page does not load analytics code.</p>
       </section>
 
       <section aria-labelledby="retention-en">
         <h2 id="retention-en">6. How long we keep information</h2>
-        <p>We use waitlist information while you remain subscribed to the requested updates. Signup and related email delivery records have no automatic expiry; we handle unsubscribe and deletion requests by email. After you withdraw consent, we stop sending updates and handle deletion of information we no longer need, except for necessary records retained to meet legal obligations or protect legal rights.</p>
+        <p>Previous signup and email delivery records have no automatic expiry. We handle requests to delete these records by email.</p>
         <p>Request limit counters use a one-minute window and are deleted after it expires. This does not describe providers’ separate operational logs. Browser storage and analytics cookie lifetimes are explained above.</p>
       </section>
 
       <section aria-labelledby="rights-en">
         <h2 id="rights-en">7. Your rights and unsubscribing</h2>
         <p>Subject to the GDPR’s conditions, you can request access and a copy of your information, correction, erasure, restriction and portability. You can object to processing based on legitimate interests and object to direct marketing at any time. You may withdraw your consent to emails at any time.</p>
-        <p>To unsubscribe or exercise your rights, email <a href="mailto:jan.michalek@trydigishot.com">jan.michalek@trydigishot.com</a>, preferably from your signup address. The site has no self-service unsubscribe facility; requests are handled manually. We may need proportionate information to verify your identity. We normally respond within one month; if the GDPR permits an extension, we will explain why and what happens next.</p>
+        <p>To unsubscribe or exercise your rights, email <a href="mailto:jan.michalek@trydigishot.com">jan.michalek@trydigishot.com</a>, preferably from your signup address. Existing unsubscribe links also continue to work. We may need proportionate information to verify your identity. We normally respond within one month; if the GDPR permits an extension, we will explain why and what happens next.</p>
         <p>You can complain to the <a href="https://uoou.gov.cz/" rel="noreferrer">Czech Office for Personal Data Protection</a> or another competent EU supervisory authority. We do not make solely automated decisions with legal or similarly significant effects; automated security checks may reject suspicious requests.</p>
       </section>
     </article>

@@ -1,6 +1,5 @@
 import { stockLabel, VARIANTS } from '../product.js';
-import { getPreference, setPreference } from '../signup.js';
-import { initPreferences } from '../preferences.js';
+import { getPreference, initPreferences, setPreference } from '../preferences.js';
 import { paymentQr } from './qr.js';
 import { COPY } from './copy.js';
 import { receiptView } from './receipt.js';
@@ -81,8 +80,8 @@ function translate() {
   document.title = `DigiShot | ${lang === 'en' ? 'Order' : 'Objednávka'}`;
   document.querySelectorAll('[data-text]').forEach(el => {
     let key = el.dataset.text;
-    if (config?.stripe_publishable_key && key === 'paymentNote') key = 'stripeNote';
-    if (config?.stripe_publishable_key && key === 'intro') key = 'stripeIntro';
+    if (config?.stripe_checkout_enabled && key === 'paymentNote') key = 'stripeNote';
+    if (config?.stripe_checkout_enabled && key === 'intro') key = 'stripeIntro';
     el.textContent = t(key);
   });
   if (config) {
@@ -105,15 +104,16 @@ function showPayment(value, focus = true) {
   order = value; byId('checkout-view').hidden = true; byId('payment-view').hidden = false;
   const stripe = value.payment_method === 'stripe';
   const stripeUnpaid = stripe && value.status === 'awaiting_payment';
-  const cardPayment = stripeUnpaid && !isReturn;
+  const stripeExpired = stripeUnpaid && value.expires_at && value.expires_at <= Date.now() / 1000;
+  const cardPayment = stripeUnpaid && !isReturn && !stripeExpired;
   byId('test-banner').hidden = !value.test;
   byId('test-banner').textContent = t(stripe ? 'stripeTest' : 'test');
   byId('payment-number').textContent = `DIGISHOT / ${value.number}`;
   const view = receiptView(value, lang);
   byId('payment-number').hidden = cardPayment;
   byId('payment-status').hidden = cardPayment;
-  byId('payment-status').textContent = stripeUnpaid && isReturn ? t('stripePending') : view.status;
-  byId('resume-payment').hidden = !(stripeUnpaid && isReturn);
+  byId('payment-status').textContent = stripeExpired ? t('stripeExpired') : stripeUnpaid && isReturn ? t('stripePending') : view.status;
+  byId('resume-payment').hidden = !(stripeUnpaid && isReturn && !stripeExpired);
   byId('card-payment').hidden = !cardPayment;
   if (cardPayment) {
     const product = VARIANTS[value.variant];
@@ -204,7 +204,7 @@ async function fetchConfig(signal) {
 async function loadConfig() {
   const wasEnabled = config?.enabled;
   config = await fetchConfig(); countdown.update(config); byId('test-banner').hidden = !config.test;
-  if (config.enabled && config.stripe_publishable_key?.startsWith('pk_test_')) void loadStripe().catch(() => {});
+  if (config.enabled && config.stripe_checkout_enabled) void loadStripe().catch(() => {});
   byId('order-fields').disabled = !config.enabled;
   error(config.enabled ? '' : config.opens_at ? shopOpeningMessage(config.opens_at, lang) : t('unavailable'));
   translate(); clearTimeout(configTimer);
@@ -267,7 +267,7 @@ function loadStripe() {
   if (window.Stripe) return Promise.resolve(window.Stripe);
   return stripeScript ||= new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'https://js.stripe.com/dahlia/stripe.js'; script.async = true;
+    script.src = 'https://js.stripe.com/endive/stripe.js'; script.async = true;
     script.referrerPolicy = 'no-referrer';
     const timer = setTimeout(fail, stripeLoadTimeout);
     function fail() {
@@ -299,7 +299,7 @@ async function fetchStripeSession(signal) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${credentials.receipt_token}` },
     body: JSON.stringify({ order_id: credentials.request_id }), cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal });
   const data = await response.json();
-  if (response.status === 409 && data.code === 'PAYMENT_PENDING') {
+  if (response.status === 409 && ['PAYMENT_PENDING', 'PAYMENT_EXPIRED'].includes(data.code)) {
     if (!byId('card-payment').hidden) location.assign('/return');
     return null;
   }
@@ -324,7 +324,7 @@ async function mountStripeForm() {
     ])]);
     if (payment.hidden || !clientSecret) return;
     signal.throwIfAborted();
-    if (!shop.stripe_publishable_key?.startsWith('pk_test_')) throw new Error();
+    if (!/^pk_(test|live)_/.test(shop.stripe_publishable_key ?? '')) throw new Error();
     const dark = document.documentElement.classList.contains('dark');
     const stripe = Stripe(shop.stripe_publishable_key, { locale: lang === 'cz' ? 'cs' : 'en' });
     const checkout = stripe.initCheckoutFormSdk({
@@ -376,9 +376,13 @@ byId('retry-payment-form').addEventListener('click', () => {
 });
 async function refreshOrder(focus = true) {
   const previous = order;
-  const response = await fetch(`/api/orders/${credentials.request_id}`, { headers: { Authorization: `Bearer ${credentials.receipt_token}` }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
+  const response = await fetch(`/api/orders/${credentials.request_id}`, { headers: { Authorization: `Bearer ${credentials.receipt_token}` }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000) });
   if (response.status === 404) return false;
-  if (!response.ok) throw new Error(t('network'));
+  if (!response.ok) {
+    const failure = new Error(t('network'));
+    failure.retryAfter = Number(response.headers?.get('Retry-After')) * 1000;
+    throw failure;
+  }
   const data = await response.json();
   if (order === previous) {
     showPayment(data.order, focus);
@@ -386,13 +390,20 @@ async function refreshOrder(focus = true) {
   }
   return true;
 }
-async function pollReturn() {
+async function pollReturn(attempt = 0) {
+  let delay = Math.min(5000 * 2 ** attempt, 30000);
   try {
     if (!credentials || !await refreshOrder(!order)) { error(t('missingReceipt')); return; }
     error();
     if (order.payment_method !== 'stripe' || order.status !== 'awaiting_payment') return;
-  } catch { error(t('network')); }
-  setTimeout(pollReturn, 5000);
+  } catch (failure) {
+    error(t('network'));
+    delay = Math.max(delay, failure.retryAfter || 0);
+  }
+  if (attempt < 5 && delay <= 60000) setTimeout(() => {
+    if (!order || order.status === 'awaiting_payment') return pollReturn(attempt + 1);
+  }, delay);
+  else error(t('stripeRefresh'));
 }
 byId('refresh-order').addEventListener('click', async () => { if (confirmingPayment) return; error(); try { if (!await refreshOrder()) error(t('network')); } catch (e) { error(e.message); } });
 byId('new-order').addEventListener('click', () => { forgetReceiptCredentials(); location.href = `/order?variant=${variant}`; });
@@ -417,7 +428,7 @@ byId('order-form').addEventListener('submit', async event => {
   error(); busy = true; syncSubmit();
   try {
     credentials ||= newCredentials();
-    if (!saveReceiptCredentials(credentials) && config.stripe_publishable_key) throw new Error(t('receiptStorageFailed'));
+    if (!saveReceiptCredentials(credentials) && config.stripe_checkout_enabled) throw new Error(t('receiptStorageFailed'));
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     const payload = { ...fields, ...credentials, variant, language: lang, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token };
     const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',

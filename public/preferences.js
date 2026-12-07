@@ -1,4 +1,20 @@
-import { getPreference, setPreference } from './signup.js';
+export function getPreference(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+export function setPreference(key, value) {
+  try { localStorage.setItem(key, value); } catch {}
+}
+
+export function priceText(text, currency) {
+  // Copy stays translated by language; amounts follow the currency preference.
+  return text
+    .replace(/1 490 Kč \/ 60 €|€60 \/ 1,490 CZK|1 490 Kč \(60 €\)|€60 \(1,490 CZK\)/g, '{price}')
+    .replace(/1 890 Kč|1,890 CZK|€75|75 €/g, '{regular}')
+    .replace(/1 490 Kč|1,490 CZK|€60|60 €/g, '{price}')
+    .replaceAll('{price}', currency === 'EUR' ? '60 €' : '1 490 Kč')
+    .replaceAll('{regular}', currency === 'EUR' ? '75 €' : '1 890 Kč');
+}
 
 function themeIcon(dark) {
   const namespace = 'http://www.w3.org/2000/svg';

@@ -1,4 +1,4 @@
-export function createDialogManager({ onEscape } = {}) {
+export function createDialogManager() {
   let activeDialog = null;
   let dialogOpener = null;
   let inertBackground = [];
@@ -50,7 +50,7 @@ export function createDialogManager({ onEscape } = {}) {
     if (restoreFocus) {
       const target = opener && opener.isConnected && opener.getClientRects().length > 0
         ? opener
-        : document.querySelector('.open-waitlist-modal-btn');
+        : document.querySelector('[data-order-link]');
       if (target) target.focus({ preventScroll: true });
     }
   }
@@ -81,7 +81,6 @@ export function createDialogManager({ onEscape } = {}) {
         e.preventDefault();
         const dialog = activeDialog;
         hideDialog(dialog);
-        if (onEscape) onEscape(dialog);
       }
     }
   });

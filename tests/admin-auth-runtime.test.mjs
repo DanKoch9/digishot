@@ -40,7 +40,7 @@ test('PBKDF2 login and persisted login caps run inside the real Durable Object r
             d1Databases: ['DB'],
             durableObjects: {
                 ADMIN_AUTHENTICATOR: { className: 'TestAuthenticator', useSQLite: true },
-                WAITLIST_RATE_LIMITER: { className: 'WaitlistRateLimiter', useSQLite: true },
+                SHOP_RATE_LIMITER: { className: 'WaitlistRateLimiter', useSQLite: true },
             },
         }] }));
     }
@@ -58,7 +58,7 @@ test('PBKDF2 login and persisted login caps run inside the real Durable Object r
     assert.equal(signedIn.status, 200, await signedIn.clone().text());
     const cookie = signedIn.headers.get('Set-Cookie').split(';')[0];
     const headers = { Cookie: cookie };
-    assert.equal((await mf.dispatchFetch(origin + '/api/admin/emails', { headers })).status, 200);
+    assert.equal((await mf.dispatchFetch(origin + '/api/admin/shop/orders', { headers })).status, 200);
     assert.equal((await mf.dispatchFetch(origin + '/api/admin/shop/orders', { headers })).status, 200);
     const logout = await mf.dispatchFetch(origin + '/api/admin/auth/logout', { method: 'POST', headers: { ...headers, Origin: origin } });
     assert.equal(logout.status, 200);
