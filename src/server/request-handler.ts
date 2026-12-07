@@ -51,7 +51,7 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
         headers.set('Referrer-Policy', 'no-referrer');
         headers.set('X-Content-Type-Options', 'nosniff');
         headers.set('X-Frame-Options', 'DENY');
-        headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()');
+        headers.set('Permissions-Policy', `camera=(), microphone=(), geolocation=(), browsing-topics=()${stripe ? '' : ', payment=()'}`);
     }
     if (response.status !== 200 || !response.headers.get('Content-Type')?.startsWith('text/html')) {
         return checkout ? new Response(response.body, { status: response.status, headers }) : response;
