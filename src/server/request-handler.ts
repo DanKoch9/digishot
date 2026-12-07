@@ -44,7 +44,7 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     if (returning && !stripeAvailable) return new Response('Not Found', { status: 404 });
     const checkout = returning || url.pathname === '/order' || url.pathname.startsWith('/order/');
     const stripe = checkout && !returning && stripeAvailable;
-    const stripeWallets = stripe && env.ENVIRONMENT === 'preview';
+    const stripeWallets = stripe && (env.ENVIRONMENT === 'preview' || env.ENVIRONMENT === 'production');
     const assetRequest = returning ? new Request(new URL('/order/', url), request) : request;
     const response = await env.ASSETS.fetch(new Request(assetRequest, { headers: requestHeaders }));
     const headers = new Headers(response.headers);
@@ -160,7 +160,8 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
     }
 
     if (url.pathname === '/.well-known/apple-developer-merchantid-domain-association') {
-        if (env.ENVIRONMENT !== 'preview' || !hasApprovedRequestHost(request, env) || !['GET', 'HEAD'].includes(method) || !env.ASSETS) {
+        if ((env.ENVIRONMENT !== 'preview' && env.ENVIRONMENT !== 'production')
+            || !hasApprovedRequestHost(request, env) || !['GET', 'HEAD'].includes(method) || !env.ASSETS) {
             return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
         }
         return env.ASSETS.fetch(request);

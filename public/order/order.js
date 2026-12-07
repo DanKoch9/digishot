@@ -334,7 +334,10 @@ async function mountStripeForm() {
         colorText: dark ? '#f8fafc' : '#0f172a', spacingUnit: '5px', borderRadius: '10px', fontSizeBase: '16px',
       } },
     });
-    const form = checkout.createForm({ layout: 'expanded' });
+    const form = checkout.createForm({
+      layout: 'expanded',
+      expressCheckout: { paymentMethods: { applePay: 'always', googlePay: 'always' } },
+    });
     stripeForm = form;
     const actionsReady = checkout.loadActions().then(result => {
       if (result.type === 'error') throw new Error();

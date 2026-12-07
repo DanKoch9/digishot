@@ -278,7 +278,12 @@ test('a saved Stripe receipt resumes the expanded form and confirms once without
       return { initCheckoutFormSdk({ clientSecret, appearance }) {
         assert.equal(clientSecret, 'cs_test_mock_secret'); assert.equal(appearance.theme, 'night');
         return {
-          createForm({ layout }) { assert.equal(layout, 'expanded'); return form; },
+          createForm({ layout, expressCheckout }) {
+            assert.equal(layout, 'expanded');
+            assert.equal(expressCheckout.paymentMethods.applePay, 'always');
+            assert.equal(expressCheckout.paymentMethods.googlePay, 'always');
+            return form;
+          },
           async loadActions() { return { type: 'success', actions: { async confirm({ formConfirmEvent }) {
             confirms++; confirmEvent = formConfirmEvent;
             return { type: 'error', error: { message: 'Declined.' } };

@@ -171,7 +171,7 @@ test('checkout redirects and errors also prevent caching and referrer disclosure
     }
 });
 
-test('only the configured dev checkout allows Stripe wallets, and return strips the Session query from the asset request', async () => {
+test('configured preview and production checkouts allow Stripe wallets and keep return pages private', async () => {
     let assetUrl;
     const configured = { ...env, ENVIRONMENT: 'preview', ALLOWED_ORIGINS: 'https://dev.trydigishot.com', STRIPE_CHECKOUT_ENABLED: 'true',
         STRIPE_SECRET_KEY: 'sk_test_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_test_public', STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
@@ -210,10 +210,15 @@ test('only the configured dev checkout allows Stripe wallets, and return strips 
         STRIPE_SECRET_KEY: 'sk_live_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_live_public',
     };
     const prodPage = await handleRequest(new Request('https://trydigishot.com/order/'), prodStripe);
-    assert.equal(prodPage.headers.get('Referrer-Policy'), 'no-referrer');
-    assert.match(await prodPage.text(), /<meta name="referrer" content="no-referrer">/);
-    assert.doesNotMatch(prodPage.headers.get('Content-Security-Policy'), /pay\.google\.com|applepay\.cdn-apple\.com|m\.stripe\.network/);
-    assert.equal((await handleRequest(new Request('https://trydigishot.com/.well-known/apple-developer-merchantid-domain-association'), prodStripe)).status, 404);
+    assert.equal(prodPage.headers.get('Referrer-Policy'), 'strict-origin');
+    assert.match(await prodPage.text(), /<meta name="referrer" content="strict-origin">/);
+    assert.equal(prodPage.headers.get('Content-Security-Policy')?.replace(/'nonce-[^']+'/g, ''),
+        page.headers.get('Content-Security-Policy')?.replace(/'nonce-[^']+'/g, ''));
+    const associationPath = '/.well-known/apple-developer-merchantid-domain-association';
+    const prodAssociation = await handleRequest(new Request('https://trydigishot.com' + associationPath), prodStripe);
+    assert.equal(prodAssociation.status, 200);
+    assert.equal(await prodAssociation.text(), 'apple-domain-association');
+    assert.equal((await handleRequest(new Request('https://other.example' + associationPath), prodStripe)).status, 404);
     for (const [url, settings] of [
         [dev + '/order/', { ...configured, STRIPE_SECRET_KEY: 'sk_live_invalid' }],
         ['https://trydigishot.com/order/', { ...configured, ENVIRONMENT: 'production' }],
