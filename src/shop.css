@@ -17,6 +17,11 @@
 .shop-intro { color: var(--shop-muted); font-size: .95rem; max-width: 40ch; line-height: 1.7; margin: 0 0 36px; }
 .checkout-layout, .payment-layout { display: grid; grid-template-columns: 1.12fr 1fr; gap: clamp(40px, 7vw, 100px); align-items: start; }
 .payment-layout.payment-complete { grid-template-columns: minmax(0, 720px); }
+.payment-layout.card-payment { grid-template-columns: minmax(0, 560px); }
+.card-payment-summary { display: flex; align-items: center; gap: 12px; margin: 20px 0; padding: 8px 12px; border-radius: 10px; background: var(--shop-panel); }
+.card-payment-summary img { flex: none; object-fit: contain; }
+.card-payment-summary strong { margin-inline-start: auto; white-space: nowrap; }
+.card-payment-form { min-height: 240px; }
 .shop-page fieldset { border: 0; min-width: 0; }
 .shop-page fieldset:disabled { opacity: .55; }
 .shop-page legend { margin-bottom: 20px; }

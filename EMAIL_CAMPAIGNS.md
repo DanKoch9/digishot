@@ -6,6 +6,8 @@ All email uses the existing Cloudflare `EMAIL` binding, with sender and reply-to
 
 Cloudflare currently documents Email Sending as **transactional email only**, including when sending to multiple recipients. See the [Cloudflare FAQ](https://developers.cloudflare.com/email-service/reference/faq/). The provider change does not expand what Cloudflare permits sending.
 
+The public waitlist is closed. Campaign drafts still use the existing subscriber records and opt-outs.
+
 ## Access and setup
 
 Both admin hostnames remain behind the existing owner-only Cloudflare Access policies. After Access login, enter the environment's dashboard password. Production's `EMAIL_ADMIN_TOKEN` and preview/local's `EMAIL_ADMIN_TOKEN_DEV` now hold **PBKDF2-HMAC-SHA-256 password hashes**, never raw passwords or reusable API keys. There is no fallback between environments.

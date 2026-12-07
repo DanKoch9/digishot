@@ -1,4 +1,4 @@
-import type { ConfirmationEmailMessage } from './confirmation-template.ts';
+import type { OrderEmailMessage } from './order-email-message.ts';
 
 const encoder = new TextEncoder();
 
@@ -31,13 +31,13 @@ function encodedHeader(value: string): string {
 function mailbox(value: string): string {
     // Raw address headers must never introduce extra recipients or headers.
     if (value.length > 254 || !/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+$/.test(value)) {
-        throw Object.assign(new Error('Invalid confirmation mailbox'), { code: 'E_VALIDATION_ERROR' });
+        throw Object.assign(new Error('Invalid order mailbox'), { code: 'E_VALIDATION_ERROR' });
     }
     return value;
 }
 
 /** Serialize both alternatives as UTF-8 bytes with the same MIME transfer encoding. */
-export function buildConfirmationMime(message: ConfirmationEmailMessage): string {
+export function buildOrderMime(message: OrderEmailMessage): string {
     const boundary = `digishot-${crypto.randomUUID()}`;
     const part = (type: string, body: string): string => [
         `--${boundary}`,

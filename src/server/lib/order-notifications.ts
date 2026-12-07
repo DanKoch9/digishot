@@ -16,7 +16,8 @@ function message(order: ShopOrder) {
         `${test}New DigiShot order ${orderNumber(order)}`, `Status: ${order.status.replaceAll('_', ' ')}`,
         `Camera: ${order.variant} (1 piece)`, `Camera: ${(order.price_cents / 100).toFixed(2)} CZK`,
         `Shipping: ${(order.shipping_cents / 100).toFixed(2)} CZK`, `Total: ${(pay.total_cents / 100).toFixed(2)} CZK`,
-        `Variable symbol: ${order.variable_symbol}`, `IBAN: ${order.iban}`, `Due: ${order.due_date}`, '',
+        ...(order.payment_method === 'stripe' ? ['Stripe payment']
+            : [`Variable symbol: ${order.variable_symbol}`, `IBAN: ${order.iban}`, `Due: ${order.due_date}`]), '',
         order.name, order.email, order.phone, order.street, `${order.postal_code} ${order.city}`, 'Czech Republic',
         '', `Note: ${order.note || '—'}`, `Created: ${order.created_at} UTC`,
     ].join('\n');

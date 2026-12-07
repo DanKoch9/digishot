@@ -14,7 +14,7 @@ function fixture(t) {
     t.after(db.close);
     const counters = new Map();
     const env = { DB: db.DB, ENVIRONMENT: 'production', EMAIL_ADMIN_TOKEN: PASSWORD_HASH,
-        EMAIL_ADMIN_TOKEN_DEV: DEV_HASH, WAITLIST_RATE_LIMITER: { getByName(key) {
+        EMAIL_ADMIN_TOKEN_DEV: DEV_HASH, SHOP_RATE_LIMITER: { getByName(key) {
             return { limit: async () => {
                 counters.set(key, (counters.get(key) || 0) + 1);
                 return { success: counters.get(key) <= 5 };
@@ -59,16 +59,16 @@ test('password login issues an HttpOnly host cookie; sessions authorize both API
     assert.equal(row.token_hash, digest(raw));
     assert.equal(row.credential_hash, digest(PASSWORD_HASH));
     assert.doesNotMatch(JSON.stringify(row), new RegExp(raw));
-    for (const path of ['/api/admin/auth/session', '/api/admin/emails', '/api/admin/shop/orders']) {
+    for (const path of ['/api/admin/auth/session', '/api/admin/shop/orders']) {
         assert.equal((await f.request(path, { headers })).status, 200, path);
     }
     for (const token of [PASSWORD, PASSWORD_HASH, raw]) {
-        assert.equal((await f.request('/api/admin/emails', { headers: { Authorization: 'Bearer ' + token } })).status, 401);
+        assert.equal((await f.request('/api/admin/shop/orders', { headers: { Authorization: 'Bearer ' + token } })).status, 401);
     }
     const logout = await f.request('/api/admin/auth/logout', { method: 'POST', headers });
     assert.equal(logout.status, 200);
     assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0; Secure$/);
-    assert.equal((await f.request('/api/admin/emails', { headers })).status, 401);
+    assert.equal((await f.request('/api/admin/shop/orders', { headers })).status, 401);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM admin_sessions').get().n, 0);
 });
 
@@ -101,9 +101,9 @@ test('production and development use different passwords and reject cross-enviro
     const prodCookie = production.headers.get('Set-Cookie').split(';')[0];
     const devCookie = development.headers.get('Set-Cookie').split(';')[0];
     assert.notEqual(prodCookie, devCookie);
-    assert.equal((await f.request('/api/admin/emails', { origin: dev, environment: preview, headers: { Cookie: prodCookie } })).status, 401);
+    assert.equal((await f.request('/api/admin/shop/orders', { origin: dev, environment: preview, headers: { Cookie: prodCookie } })).status, 401);
     assert.equal((await f.request('/api/admin/shop/orders', { headers: { Cookie: devCookie } })).status, 401);
-    assert.equal((await f.request('/api/admin/emails', { origin: dev, environment: preview, headers: { Cookie: devCookie } })).status, 200);
+    assert.equal((await f.request('/api/admin/shop/orders', { origin: dev, environment: preview, headers: { Cookie: devCookie } })).status, 200);
     delete preview.EMAIL_ADMIN_TOKEN_DEV;
     assert.equal((await f.login(PASSWORD, { origin: dev, environment: preview })).status, 503);
 });
@@ -120,7 +120,7 @@ test('host, method and CSRF checks reject requests before password derivation or
     assert.equal(f.counters.size, 0);
     const login = await f.login();
     const headers = { Cookie: login.headers.get('Set-Cookie').split(';')[0], Origin: 'https://evil.example' };
-    for (const path of ['/api/admin/auth/logout', '/api/admin/shop/settings', '/api/admin/emails']) {
+    for (const path of ['/api/admin/auth/logout', '/api/admin/shop/settings', '/api/admin/shop/orders']) {
         assert.equal((await f.request(path, { method: 'POST', headers, body: {} })).status, 403);
     }
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM admin_sessions').get().n, 1);
@@ -135,7 +135,7 @@ test('persistent login budgets fail closed and bound attempts before reading pas
     assert.equal(blocked.headers.get('Retry-After'), '60');
     for (const limiter of [undefined, { getByName() { throw new Error('offline'); } },
         { getByName: () => ({ limit: async () => ({}) }) }]) {
-        assert.equal((await f.login(PASSWORD, { environment: { ...f.env, WAITLIST_RATE_LIMITER: limiter } })).status, 503);
+        assert.equal((await f.login(PASSWORD, { environment: { ...f.env, SHOP_RATE_LIMITER: limiter } })).status, 503);
     }
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM admin_sessions').get().n, 0);
 });

@@ -1,5 +1,5 @@
 import type { ServerEnv } from '../env.ts';
-import { CONFIRMATION_SENDER, CONFIRMATION_REPLY_TO } from './confirmation-template.ts';
+const CAMPAIGN_SENDER = { email: 'jan.michalek@trydigishot.com', name: 'DigiShot' };
 
 export const UNSUBSCRIBE_PLACEHOLDER = '{{UNSUBSCRIBE_URL}}';
 
@@ -10,7 +10,7 @@ interface Job {
 
 export function campaignMessage(subject: string, html: string, text: string, to: string, unsubscribeUrl: string) {
     return {
-        from: { ...CONFIRMATION_SENDER }, replyTo: CONFIRMATION_REPLY_TO, to, subject,
+        from: { ...CAMPAIGN_SENDER }, replyTo: CAMPAIGN_SENDER.email, to, subject,
         html: html.replaceAll(UNSUBSCRIBE_PLACEHOLDER, unsubscribeUrl),
         text: text.replaceAll(UNSUBSCRIBE_PLACEHOLDER, unsubscribeUrl),
         unsubscribeUrl: unsubscribeUrl.startsWith('https://') ? unsubscribeUrl : undefined,

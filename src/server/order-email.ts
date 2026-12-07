@@ -1,9 +1,9 @@
 import { EmailMessage } from 'cloudflare:email';
-import { buildConfirmationMime } from './lib/confirmation-mime.ts';
+import { buildOrderMime } from './lib/order-mime.ts';
 import type { ServerEnv } from './env.ts';
 
 /** Adapt the native email binding once for both request and scheduled work. */
-export function confirmationEnv(env: Cloudflare.Env): ServerEnv {
+export function orderEmailEnv(env: Cloudflare.Env): ServerEnv {
     const email = env.EMAIL;
     return {
         ...env,
@@ -15,7 +15,7 @@ export function confirmationEnv(env: Cloudflare.Env): ServerEnv {
                 replyTo: message.replyTo, subject: message.subject,
                 html: message.html, text: message.text,
             }) : email.send(new EmailMessage(
-                message.from.email, message.to, buildConfirmationMime(message),
+                message.from.email, message.to, buildOrderMime(message),
             )),
         } : undefined,
     };

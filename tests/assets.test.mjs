@@ -50,8 +50,11 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow');
         const csp = response.headers.get('Content-Security-Policy');
         assert.match(csp, /frame-src 'self'/);
-        assert.ok(!csp.includes(','), 'Multiple CSP policies must not block the preview');
-        assert.match(await response.text(), /sandbox=""/);
+        assert.ok(!csp.includes(','), 'Admin uses one checkout-independent CSP');
+        const page = await response.text();
+        assert.match(page, /id="orders-view"/);
+        assert.match(page, /id="campaigns-view"/);
+        assert.match(page, /sandbox=""/);
         for (const path of ['/email/', '/email.html', '/admin/email', '/admin/email.html']) {
             const redirect = await server.fetch(path, { redirect: 'manual' });
             assert.equal(redirect.status, 302, path);
@@ -172,18 +175,7 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
 
     await t.test('API requests and browser navigations reach the backend despite matching files', async () => {
         for (const headers of [{}, { Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' }]) {
-            for (const path of ['/api/waitlist', '/api/waitlist/', '/api/waitlist/config', '/api/waitlist/config/']) {
-                const response = await server.fetch(path, { headers: { Origin: 'http://localhost:8787', ...headers }, redirect: 'manual' });
-                assert.equal(response.status, 200, path);
-                assert.match(response.headers.get('Content-Type'), /^application\/json/);
-                assert.equal(response.headers.get('Cache-Control'), 'no-store');
-                assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8787');
-                assert.equal(response.headers.get('Location'), null);
-                const body = await response.json();
-                if (path.includes('/config')) assert.ok(body.sitekey);
-                else assert.deepEqual(body.stats, { totalSignups: 0, remainingSignups: 75 });
-            }
-            for (const path of ['/api', '/api/', '/api/unknown', '/api/unknown/']) {
+            for (const path of ['/api', '/api/', '/api/unknown', '/api/unknown/', '/api/waitlist', '/api/waitlist/config']) {
                 const response = await server.fetch(path, { headers, redirect: 'manual' });
                 assert.equal(response.status, 404, path);
                 assert.equal(response.headers.get('Cache-Control'), 'no-store');
@@ -191,11 +183,11 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
             }
         }
         const head = await server.fetch('/api/waitlist', { method: 'HEAD' });
-        assert.equal(head.status, 405);
+        assert.equal(head.status, 404);
         assert.equal(head.headers.get('Cache-Control'), 'no-store');
         assert.equal(await head.text(), '');
         const options = await server.fetch('/api/waitlist/', { method: 'OPTIONS', headers: { Origin: 'http://localhost:8787' } });
-        assert.equal(options.status, 204);
+        assert.equal(options.status, 404);
         assert.equal(options.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8787');
     });
 
@@ -206,7 +198,7 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
                 assert.equal(response.status, 200, path);
                 assert.equal(response.headers.get('Cache-Control'), 'no-store');
                 if (method === 'HEAD') assert.equal(await response.text(), '');
-                else assert.equal((await response.json()).service, 'digishot-waitlist-api');
+                else assert.equal((await response.json()).service, 'digishot-api');
             }
         }
     });

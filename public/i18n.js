@@ -4,7 +4,7 @@ export const I18N = {
     announcementCta: 'OBJEDNAT →',
     navVariants: 'Barevné edice',
     navGallery: 'Galerie fotek',
-    navCta: 'Waitlist Drop →',
+    navCta: 'Objednat →',
     heroBadge: 'DIGICAM COMEBACK JE TADY',
     heroTitle: 'DigiShot',
     heroSubtitle: 'Digitální foťák bez displeje.',
@@ -25,10 +25,8 @@ export const I18N = {
     heroSuccessNote: 'Místo v Dropu #1 máš bezpečně rezervované. Kód DROP20 platí po spuštění dropu.',
     passNumberLabel: 'Číslo passu:',
     editionLabel: 'Rezervovaná edice:',
-    vipDiscountLabel: 'VIP Sleva:',
     dropStatusLabel: 'Stav dropu:',
     mobileRemainingLabel: 'LIMITOVANÁ SÉRIE',
-    myVipPass: 'Můj VIP Pass',
     variantsTag: '5 IKONICKÝCH EDIC',
     variantsHeading: 'Vyber si barvu',
     variantsSubheading: 'Všechny varianty mají drsný retro blesk a okamžité USB-C propojení s mobilem.',
@@ -51,36 +49,9 @@ export const I18N = {
     galleryHeading: 'Vyfoceno na DigiShot',
     gallerySubheading: 'Reálné momenty pořízené přímo fotoaparátem DigiShot.',
     footerTagline: 'Tajemství noci zachycené v retro stylu. Žádné displeje, žádné přetvářky.',
-    footerNewsletterTitle: 'Chceš vědět o tajných festivalových dropech?',
-    footerNewsletterDesc: 'Zadej svůj e-mail a přidej se na VIP waitlist s 20% slevou na Drop #1.',
     footerSubscribeBtn: 'Odebírat',
     footerSupportTitle: 'Zákaznická podpora',
     footerCopyright: '© 2026 DigiShot. Všechna práva vyhrazena. Navrženo pro party generaci.',
-    modalTitle: 'VIP Rezervace do Dropu #1',
-    modalSubtitle: 'Drop #1 se připravuje — limitovaná série 75 kusů. Zaregistruj se a získej přednostní nákupní přístup a slevu 20 %.',
-    modalSelectVariant: 'Vyber preferovanou edici pro drop:',
-    modalPerksTitle: 'VÝHODY PRO ČLENY VIP WAITLISTU:',
-    modalPerk1: '2 hodiny přednostní přístup k nákupu před veřejným spuštěním',
-    modalPerk2: 'Garantovaný slevový kód na 20% slevu (kód DROP20)',
-    modalPerk3: 'Rezervace vybrané barvy (5 ikonických edic)',
-    modalSubmitBtn: 'Získat přednostní přístup k dropu (sleva -20 %)',
-    modalPrivacyPrefix: 'Odesláním souhlasíš se zasíláním e-mailů o waitlistu a dropu DigiShot podle našich ',
-    modalPrivacyLink: 'Zásad ochrany osobních údajů',
-    modalPrivacySuffix: '. Souhlas můžeš kdykoli odvolat e-mailem.',
-    modalUnsubscribeNote: 'Odhlášení e-mailem',
-    modalSuccessTitle: 'Místo na VIP Waitlistu je tvoje!',
-    modalSuccessSubtitle: 'Skvělé! Úspěšně jsme tě zařadili na seznam přednostních nákupčích pro Drop #1.',
-    modalAlreadyRegisteredTitle: 'Už jsi na VIP waitlistu!',
-    modalAlreadyRegisteredSubtitle: 'Tento e-mail už je zaregistrovaný. Tady je tvůj původní VIP pass — místo na waitlistu máš potvrzené.',
-    modalSuccessNote: 'Místo na waitlistu máš potvrzené. Před spuštěním dropu ti pošleme přednostní přístupový odkaz. Kód DROP20 platí na cenu 1 490 Kč / 60 € po spuštění dropu.',
-    waitlistAcknowledgementTitle: 'Jsi na listu!',
-    waitlistAcknowledgementMessage: 'Až bude první drop, dáme ti vědět!',
-    waitlistAcknowledgementNote: 'Teď nic neplatíš. Ozveme se, až bude drop ready.',
-    waitlistAcknowledgementButton: 'Požadavek přijat ✓',
-    modalNamePlaceholder: 'Tvoje jméno',
-    modalEmailPlaceholder: 'Tvůj e-mail (pro zaslání přednostního odkazu)',
-    modalPhonePlaceholder: 'Číslo (nepovinné)',
-    modalErrorMsg: 'Chyba při odesílání. Zkuste to prosím znovu.',
     turnstileLoading: 'Načítám bezpečnostní ověření…',
     turnstileWaiting: 'Dokonči bezpečnostní ověření před odesláním.',
     turnstileReady: 'Bezpečnostní ověření je hotové.',
@@ -108,8 +79,8 @@ export const I18N = {
     landingStep1: 'Dnes: e-mail',
     landingStep2: 'Před dropem: 2h náskok',
     landingStep3: 'Platíš, až je foťák ready',
-    landingLedeShort: 'Zapiš se na waitlist a buď u Dropu #1 mezi prvními.',
-    landingMicroShort: 'Waitlist má −20 % a přednostní nákup. Bez platby předem.',
+    landingLedeShort: 'Vyber si barvu a objednej si svůj DigiShot.',
+    landingMicroShort: 'Doručení po České republice.',
     landingToast: 'Máš to! ✓ Ještě jeden krok…',
     landingErrInvalid: 'Hmm, tenhle e-mail nevypadá úplně dobře. Mrkneš na to?',
     landingErrGeneral: 'Něco se zaseklo. Zkus to prosím ještě jednou.',
@@ -168,7 +139,7 @@ export const I18N = {
     announcementCta: 'ORDER NOW →',
     navVariants: 'Color Editions',
     navGallery: 'Photo Gallery',
-    navCta: 'Waitlist Drop →',
+    navCta: 'Order →',
     heroBadge: 'THE DIGICAM COMEBACK IS HERE',
     heroTitle: 'DigiShot',
     heroSubtitle: 'A digital camera with no screen.',
@@ -189,10 +160,8 @@ export const I18N = {
     heroSuccessNote: 'Your spot in Drop #1 is safely reserved. DROP20 code valid once drop launches.',
     passNumberLabel: 'Pass Number:',
     editionLabel: 'Reserved Edition:',
-    vipDiscountLabel: 'VIP Discount:',
     dropStatusLabel: 'Drop Status:',
     mobileRemainingLabel: 'LIMITED RUN',
-    myVipPass: 'My VIP Pass',
     variantsTag: '5 ICONIC EDITIONS',
     variantsHeading: 'Choose your color',
     variantsSubheading: 'All variants feature a harsh retro flash and instant USB-C phone sync.',
@@ -215,36 +184,9 @@ export const I18N = {
     galleryHeading: 'Shot on DigiShot',
     gallerySubheading: 'Real chaotic moments captured directly with DigiShot.',
     footerTagline: 'The secret of the night captured in lo-fi retro style. No screens, no faking.',
-    footerNewsletterTitle: 'Want access to secret festival drops?',
-    footerNewsletterDesc: 'Enter your email to join the VIP waitlist with 20% off Drop #1.',
     footerSubscribeBtn: 'Subscribe',
     footerSupportTitle: 'Customer support',
     footerCopyright: '© 2026 DigiShot. All rights reserved. Built for the party generation.',
-    modalTitle: 'VIP Drop #1 Reservation',
-    modalSubtitle: 'Drop #1 in preparation — limited 75 pieces. Register to secure priority purchase access and 20% discount.',
-    modalSelectVariant: 'Select preferred edition for drop:',
-    modalPerksTitle: 'VIP WAITLIST MEMBER PERKS:',
-    modalPerk1: '2 hours early shopping window before public drop',
-    modalPerk2: 'Guaranteed 20% discount code (DROP20)',
-    modalPerk3: 'Reserved inventory of your preferred edition (5 colors)',
-    modalSubmitBtn: 'Get Priority Drop Access (-20% OFF)',
-    modalPrivacyPrefix: 'By signing up, you consent to receive DigiShot waitlist and drop emails as described in our ',
-    modalPrivacyLink: 'Privacy Policy',
-    modalPrivacySuffix: '. You can withdraw your consent at any time by email.',
-    modalUnsubscribeNote: 'Unsubscribe by email',
-    modalSuccessTitle: 'Your VIP Spot Is Locked!',
-    modalSuccessSubtitle: 'Awesome! You have been placed on the priority buyer list for Drop #1.',
-    modalAlreadyRegisteredTitle: 'You are already on the VIP waitlist!',
-    modalAlreadyRegisteredSubtitle: 'This email is already registered. Here is your original VIP pass — your waitlist spot is confirmed.',
-    modalSuccessNote: 'Your waitlist spot is confirmed. We will email your priority access link before the drop launches. DROP20 is valid on the €60 launch price.',
-    waitlistAcknowledgementTitle: "You're on the list!",
-    waitlistAcknowledgementMessage: "We'll let you know when the first drop is ready!",
-    waitlistAcknowledgementNote: "Nothing to pay now. We'll reach out when the drop is ready.",
-    waitlistAcknowledgementButton: 'Request received ✓',
-    modalNamePlaceholder: 'Your name',
-    modalEmailPlaceholder: 'Your email (for priority access link)',
-    modalPhonePlaceholder: 'Phone (optional)',
-    modalErrorMsg: 'Submission error. Please try again.',
     turnstileLoading: 'Loading security verification…',
     turnstileWaiting: 'Complete the security verification before submitting.',
     turnstileReady: 'Security verification complete.',
@@ -272,8 +214,8 @@ export const I18N = {
     landingStep1: 'Today: email',
     landingStep2: 'Before drop: 2h head start',
     landingStep3: 'Pay when it\'s ready',
-    landingLedeShort: 'Join the waitlist and be first in line for Drop #1.',
-    landingMicroShort: 'Waitlist gets 20% off and early access. No upfront payment.',
+    landingLedeShort: 'Choose a colour and order your DigiShot.',
+    landingMicroShort: 'Delivery within Czechia.',
     landingToast: 'Got it! ✓ One more step…',
     landingErrInvalid: 'Hmm, that email doesn\'t look quite right. Mind checking?',
     landingErrGeneral: 'Something got stuck. Please try again.',
@@ -540,86 +482,9 @@ export function renderTranslations(lang) {
     fPriv.setAttribute('href', `/privacy.html?lang=${lang}`);
   }
   const fTerms = document.getElementById('footer-terms');
-  if (fTerms) fTerms.innerText = t.footerTerms;
-
-  // Modal Form & Texts
-  const mTit = document.getElementById('modal-title-text');
-  if (mTit) mTit.innerText = t.modalTitle;
-  const mSub = document.getElementById('modal-subtitle-text');
-  if (mSub) mSub.innerText = t.modalSubtitle;
-  const mSel = document.getElementById('modal-select-variant-label');
-  if (mSel) mSel.innerText = t.modalSelectVariant;
-  const mPerkT = document.getElementById('modal-perks-title');
-  if (mPerkT) mPerkT.innerText = t.modalPerksTitle;
-  const mP1 = document.getElementById('modal-perk-1');
-  if (mP1) mP1.innerText = t.modalPerk1;
-  const mP2 = document.getElementById('modal-perk-2');
-  if (mP2) mP2.innerText = t.modalPerk2;
-  const mP3 = document.getElementById('modal-perk-3');
-  if (mP3) mP3.innerText = t.modalPerk3;
-  const mSubB = document.getElementById('modal-submit-btn-text');
-  if (mSubB) mSubB.innerText = t.modalSubmitBtn;
-
-  // Modal Input Placeholders & Error Msg
-  const mNameInp = document.getElementById('modal-name-input');
-  if (mNameInp) mNameInp.placeholder = t.modalNamePlaceholder;
-  const mEmailInp = document.getElementById('modal-email-input');
-  if (mEmailInp) mEmailInp.placeholder = t.modalEmailPlaceholder;
-  const mPhoneInp = document.getElementById('modal-phone-input');
-  if (mPhoneInp && t.modalPhonePlaceholder) mPhoneInp.placeholder = t.modalPhonePlaceholder;
-  for (const [id, text] of [
-    ['modal-privacy-prefix', t.modalPrivacyPrefix],
-    ['modal-privacy-link', t.modalPrivacyLink],
-    ['modal-privacy-suffix', t.modalPrivacySuffix],
-    ['modal-unsubscribe-note', t.modalUnsubscribeNote],
-  ]) {
-    const element = document.getElementById(id);
-    if (element) element.innerText = text;
+  if (fTerms) {
+    fTerms.innerText = t.footerTerms;
+    fTerms.setAttribute('href', `/terms.html?lang=${lang}`);
   }
-  const privacyLink = document.getElementById('modal-privacy-link');
-  if (privacyLink) privacyLink.setAttribute('href', `/privacy.html?lang=${lang}`);
-  const mErrMsg = document.getElementById('modal-error-msg');
-  if (mErrMsg) mErrMsg.innerText = t.modalErrorMsg;
 
-  // Modal Success View
-  const mSuccTit = document.getElementById('modal-success-title');
-  if (mSuccTit) mSuccTit.innerText = t.modalSuccessTitle;
-  const mSuccSub = document.getElementById('modal-success-subtitle');
-  if (mSuccSub) mSuccSub.innerText = t.modalSuccessSubtitle;
-  const mNote = document.getElementById('modal-success-note');
-  if (mNote) mNote.innerText = t.modalSuccessNote;
-
-  // Copy button initial labels
-  document.querySelectorAll('.copy-drop20-btn').forEach(b => {
-    if (!b.classList.contains('bg-emerald-500')) {
-      b.innerText = t.copyBtnText;
-    }
-  });
-
-  // Dynamic VIP Pass & Drop Status Labels
-  const hPassLbl = document.getElementById('hero-pass-number-label');
-  if (hPassLbl) hPassLbl.innerText = t.passNumberLabel;
-  const mPassLbl = document.getElementById('modal-pass-number-label');
-  if (mPassLbl) mPassLbl.innerText = t.passNumberLabel;
-
-  const hEdLbl = document.getElementById('hero-success-edition-label');
-  if (hEdLbl) hEdLbl.innerText = t.editionLabel;
-  const mEdLbl = document.getElementById('modal-confirmed-variant-label');
-  if (mEdLbl) mEdLbl.innerText = t.editionLabel;
-
-  const hDiscLbl = document.getElementById('hero-success-discount-label');
-  if (hDiscLbl) hDiscLbl.innerText = t.vipDiscountLabel;
-  const mDiscLbl = document.getElementById('modal-vip-discount-label');
-  if (mDiscLbl) mDiscLbl.innerText = t.vipDiscountLabel;
-
-  const hStatLbl = document.getElementById('hero-success-status-label');
-  if (hStatLbl) hStatLbl.innerText = t.dropStatusLabel;
-  const mStatLbl = document.getElementById('modal-remaining-label');
-  if (mStatLbl) mStatLbl.innerText = t.dropStatusLabel;
-
-  const mobRemLbl = document.getElementById('mobile-remaining-label');
-  if (mobRemLbl) mobRemLbl.innerText = t.mobileRemainingLabel;
-
-  const hNote = document.getElementById('hero-success-note');
-  if (hNote) hNote.innerText = t.heroSuccessNote;
 }

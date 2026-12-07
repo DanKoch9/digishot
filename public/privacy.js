@@ -12,7 +12,10 @@
   document.documentElement.lang = language === 'en' ? 'en' : 'cs';
   document.documentElement.classList.toggle('dark', savedTheme === 'dark'
     || (savedTheme !== 'light' && Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches)));
-  document.title = language === 'en' ? 'Privacy Policy | DigiShot' : 'Zásady ochrany osobních údajů | DigiShot';
+  const titles = document.documentElement.dataset || {};
+  document.title = language === 'en'
+    ? (titles.titleEn || 'Privacy Policy | DigiShot')
+    : (titles.titleCz || 'Zásady ochrany osobních údajů | DigiShot');
   document.getElementById('privacy-back-link').textContent = language === 'en' ? '← Back to DigiShot' : '← Zpět na DigiShot';
 
   document.querySelectorAll('[data-policy-language]').forEach(article => {

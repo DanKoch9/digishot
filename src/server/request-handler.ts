@@ -1,40 +1,61 @@
-import { handleWaitlistRequest } from './routes/waitlist.ts';
-import { handleCampaignRequest } from './routes/campaigns.ts';
-import {
-    checkDailyRateLimit, checkNativeRateLimit, corsHeaders, getClientIp, hasApprovedRequestHost, isProduction,
-    DAILY_LIMIT_ERROR, DailyLimitExceededError,
-} from './lib/security.ts';
+import { corsHeaders, hasApprovedRequestHost } from './lib/security.ts';
 import type { ServerEnv } from './env.ts';
 import { ADMIN_ORIGIN, DEV_ADMIN_ORIGIN, hasAdminRequestHost } from './lib/admin.ts';
 import { handleCampaignUnsubscribe } from './lib/campaign-delivery.ts';
+import { handleCampaignRequest } from './routes/campaigns.ts';
 import { handleOrderRequest } from './routes/orders.ts';
+import { handleStripeWebhook, stripeCheckoutConfigured } from './routes/stripe.ts';
 import { handleAdminAuth } from './routes/admin-auth.ts';
 import { handleShopAdmin } from './routes/shop-admin.ts';
 
 const DOCUMENT_PATHS = new Set([
     '/', '/index.html', '/privacy', '/privacy.html', '/privacy/',
+    '/terms', '/terms.html', '/terms/',
     '/landing', '/landing/', '/landing/index.html', '/order', '/order/', '/order/index.html',
+    '/return', '/return/',
 ]);
 
-const CHECKOUT_CSP = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+function checkoutCsp(stripe: boolean, wallets = false) {
+    const js = stripe ? ' https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com' : '';
+    const link = stripe ? ' https://link.com https://*.link.com' : '';
+    const walletJs = wallets ? ' https://pay.google.com https://applepay.cdn-apple.com' : '';
+    const walletConnect = wallets
+        ? ' https://pay.google.com https://applepay.cdn-apple.com https://merchant-ui-api.stripe.com https://r.stripe.com https://m.stripe.network'
+        : '';
+    return [
+        "default-src 'self'", `script-src 'self' https://challenges.cloudflare.com${js}${walletJs}`, "script-src-attr 'none'",
+        "style-src 'self' 'unsafe-inline'", "font-src 'self'",
+        `img-src 'self' data:${stripe ? ' https://*.stripe.com https://*.link.com' : ''}${wallets ? ' https://pay.google.com https://*.gstatic.com https://applepay.cdn-apple.com' : ''}`,
+        `connect-src 'self' https://challenges.cloudflare.com${stripe ? ' https://api.stripe.com https://checkout.stripe.com' + link : ''}${walletConnect}`,
+        `frame-src https://challenges.cloudflare.com${js}${stripe ? ' https://hooks.stripe.com' + link : ''}${wallets ? ' https://pay.google.com https://applepay.cdn-apple.com https://m.stripe.network' : ''}`,
+        ...(wallets ? ["worker-src 'self' blob: https://m.stripe.network"] : []),
+        "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+    ].join('; ');
+}
 
 async function serveDocument(request: Request, env: ServerEnv): Promise<Response> {
     // A fresh nonce must accompany a fresh document. Do not return a 304 that
-    // would pair an old injected script with a new CSP nonce in the browser.
+    // would pair a cached document with a new CSP nonce in the browser.
     const requestHeaders = new Headers(request.headers);
     requestHeaders.delete('If-None-Match');
     requestHeaders.delete('If-Modified-Since');
-    const response = await env.ASSETS.fetch(new Request(request, { headers: requestHeaders }));
-    const checkout = new URL(request.url).pathname === '/order' || new URL(request.url).pathname.startsWith('/order/');
+    const url = new URL(request.url);
+    const returning = url.pathname === '/return' || url.pathname === '/return/';
+    const stripeAvailable = hasApprovedRequestHost(request, env) && stripeCheckoutConfigured(env);
+    if (returning && !stripeAvailable) return new Response('Not Found', { status: 404 });
+    const checkout = returning || url.pathname === '/order' || url.pathname.startsWith('/order/');
+    const stripe = checkout && !returning && stripeAvailable;
+    const stripeWallets = stripe && (env.ENVIRONMENT === 'preview' || env.ENVIRONMENT === 'production');
+    const assetRequest = returning ? new Request(new URL('/order/', url), request) : request;
+    const response = await env.ASSETS.fetch(new Request(assetRequest, { headers: requestHeaders }));
     const headers = new Headers(response.headers);
     if (checkout) {
-        // Checkout has no analytics or other third-party script/network access.
-        headers.set('Content-Security-Policy', CHECKOUT_CSP);
+        headers.set('Content-Security-Policy', checkoutCsp(stripe, stripeWallets));
         headers.set('Cache-Control', 'no-store');
-        headers.set('Referrer-Policy', 'no-referrer');
+        headers.set('Referrer-Policy', stripeWallets ? 'strict-origin' : 'no-referrer');
         headers.set('X-Content-Type-Options', 'nosniff');
         headers.set('X-Frame-Options', 'DENY');
-        headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()');
+        headers.set('Permissions-Policy', `camera=(), microphone=(), geolocation=(), browsing-topics=()${stripe ? '' : ', payment=()'}`);
     }
     if (response.status !== 200 || !response.headers.get('Content-Type')?.startsWith('text/html')) {
         return checkout ? new Response(response.body, { status: response.status, headers }) : response;
@@ -51,6 +72,11 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     headers.delete('Last-Modified');
     // Cloudflare reads this origin response's nonce and attaches it to its
     // JavaScript Detections bootstrap. Existing external scripts keep their CSP.
+    if (stripeWallets && request.method !== 'HEAD') {
+        headers.delete('Content-Length');
+        const html = (await response.text()).replace('<meta name="referrer" content="no-referrer">', '<meta name="referrer" content="strict-origin">');
+        return new Response(html, { status: response.status, headers });
+    }
     return new Response(response.body, { status: response.status, headers });
 }
 
@@ -78,7 +104,8 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
     if (path.startsWith('/api/admin/auth/')) return handleAdminAuth(request, env);
 
     if (path.startsWith('/api/admin/shop/')) return handleShopAdmin(request, env, ctx);
-    if (path === '/api/orders' || path.startsWith('/api/orders/') || path === '/api/shop/config') {
+    if (path === '/api/stripe/webhook') return handleStripeWebhook(request, env, ctx);
+    if (path === '/api/create-checkout-session' || path === '/api/orders' || path.startsWith('/api/orders/') || path === '/api/shop/config') {
         return handleOrderRequest(request, env, ctx);
     }
 
@@ -102,8 +129,6 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
         if (emailPage) assetUrl.pathname = '/admin/email';
         const asset = await env.ASSETS.fetch(new Request(assetUrl, request));
         const headers = new Headers(asset.headers);
-        // Replace the public-page policy: its frame-src would block srcdoc previews.
-        // Static _headers rules combine duplicate CSPs instead of overriding them.
         headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
         headers.set('Cache-Control', 'no-store');
         headers.set('X-Robots-Tag', 'noindex, nofollow');
@@ -117,44 +142,12 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
         return new Response('Not Found', { status: 404 });
     }
 
-    if (path === '/api/waitlist') {
-        return handleWaitlistRequest(request, env, ctx);
-    }
-
-    // Only the public widget key is exposed. Secrets never leave the Worker.
-    if (path === '/api/waitlist/config' && method === 'GET') {
-        if (!hasApprovedRequestHost(request, env)) {
-            return jsonResponse({ success: false, error: 'Host is not allowed' }, 403, env, request);
-        }
-        try {
-            const allowed = await checkNativeRateLimit(env.WAITLIST_GET_LIMITER,
-                `get:${getClientIp(request, env)}`, env);
-            if (!allowed) {
-                const response = jsonResponse({ success: false, error: "418 I'm a teapot" }, 429, env, request);
-                response.headers.set('Retry-After', '60');
-                return response;
-            }
-            await checkDailyRateLimit('GET', env);
-        } catch (error) {
-            if (error instanceof DailyLimitExceededError) {
-                const response = jsonResponse(DAILY_LIMIT_ERROR, 503, env, request);
-                response.headers.set('Retry-After', String(error.retryAfter));
-                return response;
-            }
-            return jsonResponse({ success: false, error: 'Verification is temporarily unavailable' }, 503, env, request);
-        }
-        if (!env.TURNSTILE_SITEKEY || (isProduction(env) && /^[123]x0+(?:AA|AB|BB|FF)$/.test(env.TURNSTILE_SITEKEY))) {
-            return jsonResponse({ success: false, error: 'Verification is temporarily unavailable' }, 503, env, request);
-        }
-        return jsonResponse({ sitekey: env.TURNSTILE_SITEKEY }, 200, env, request);
-    }
-
     // Health endpoints retain their existing method handling.
     if (path === '/health' || path === '/api/health') {
         return jsonResponse(
             {
                 status: 'ok',
-                service: 'digishot-waitlist-api',
+                service: 'digishot-api',
                 timestamp: new Date().toISOString(),
             },
             200,
@@ -165,6 +158,14 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
 
     if (path === '/api' || path.startsWith('/api/')) {
         return jsonResponse({ success: false, error: `Route not found: ${path}` }, 404, env, request);
+    }
+
+    if (url.pathname === '/.well-known/apple-developer-merchantid-domain-association') {
+        if ((env.ENVIRONMENT !== 'preview' && env.ENVIRONMENT !== 'production')
+            || !hasApprovedRequestHost(request, env) || !['GET', 'HEAD'].includes(method) || !env.ASSETS) {
+            return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        }
+        return env.ASSETS.fetch(request);
     }
 
     if ((method === 'GET' || method === 'HEAD') && DOCUMENT_PATHS.has(url.pathname) && env.ASSETS) {

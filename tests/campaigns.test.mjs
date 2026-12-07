@@ -4,7 +4,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { handleRequest } from '../src/server/request-handler.ts';
 import { processDueCampaigns } from '../src/server/lib/campaign-delivery.ts';
-import { buildConfirmationMime } from '../src/server/lib/confirmation-mime.ts';
+import { buildOrderMime } from '../src/server/lib/order-mime.ts';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
 
 const draft = { subject: 'Next drop 📸', html: '<html><body><h1>Coming soon</h1></body></html>', text: 'Coming soon' };
@@ -177,7 +177,7 @@ test('launch requires confirmation and queues once; overlapping processors call 
     assert.equal(calls[0].replyTo, 'jan.michalek@trydigishot.com');
     assert.ok(!calls[0].html.includes('UNSUBSCRIBE_URL'));
     assert.match(calls[0].unsubscribeUrl, /^https:\/\/trydigishot.com\/api\/email\/unsubscribe\?token=/);
-    assert.match(buildConfirmationMime(calls[0]), /List-Unsubscribe-Post: List-Unsubscribe=One-Click/);
+    assert.match(buildOrderMime(calls[0]), /List-Unsubscribe-Post: List-Unsubscribe=One-Click/);
     assert.equal(db.campaign(id).status, 'submitted');
     assert.deepEqual(deliveries(db, id).map(d => d.status), ['sent', 'skipped']);
     assert.equal((await db.request(`/${id}/send`, { confirm: 'SEND' })).status, 409);

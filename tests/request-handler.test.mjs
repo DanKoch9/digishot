@@ -66,7 +66,7 @@ test('health paths normalize trailing slashes and retain supported methods and r
             assert.equal(response.status, 200);
             const body = await response.json();
             assert.equal(body.status, 'ok');
-            assert.equal(body.service, 'digishot-waitlist-api');
+            assert.equal(body.service, 'digishot-api');
             assert.ok(Number.isFinite(Date.parse(body.timestamp)));
             assert.equal(response.headers.get('Cache-Control'), 'no-store');
             assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
@@ -74,26 +74,13 @@ test('health paths normalize trailing slashes and retain supported methods and r
     }
 });
 
-test('config exposes only its public sitekey, normalizes slashes and preserves unsupported-method 404s', async () => {
-    for (const path of ['/api/waitlist/config', '/api/waitlist/config///']) {
-        const response = await handleRequest(new Request(`http://localhost:8787${path}`), { ...env, TURNSTILE_SECRET: 'private-fixture-secret' });
-        assert.deepEqual(await response.json(), { sitekey: 'public-fixture-sitekey' });
-        assert.equal(response.headers.get('Cache-Control'), 'no-store');
-        for (const method of ['HEAD', 'POST', 'OPTIONS', 'PUT', 'DELETE']) {
-            assert.equal((await handleRequest(new Request(`http://localhost:8787${path}`, { method }), env)).status, 404);
+test('retired waitlist routes return 404', async () => {
+    for (const path of ['/api/waitlist', '/api/waitlist/config///']) {
+        for (const method of ['GET', 'POST', 'OPTIONS']) {
+            const response = await handleRequest(new Request(`http://localhost:8787${path}`, { method }), env);
+            assert.equal(response.status, 404);
+            assert.equal(response.headers.get('Cache-Control'), 'no-store');
         }
-    }
-});
-
-test('waitlist unsupported methods remain 405 with CORS and no-store headers', async () => {
-    for (const method of ['HEAD', 'PUT', 'DELETE', 'PATCH']) {
-        const response = await handleRequest(new Request('http://localhost:8787/api/waitlist///', {
-            method, headers: { Origin: 'http://localhost:8787' },
-        }), env);
-        assert.equal(response.status, 405);
-        assert.deepEqual(await response.json(), { success: false, error: `Method ${method} Not Allowed` });
-        assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8787');
-        assert.equal(response.headers.get('Cache-Control'), 'no-store');
     }
 });
 
@@ -182,4 +169,64 @@ test('checkout redirects and errors also prevent caching and referrer disclosure
         assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
     }
+});
+
+test('configured preview and production checkouts allow Stripe wallets and keep return pages private', async () => {
+    let assetUrl;
+    const configured = { ...env, ENVIRONMENT: 'preview', ALLOWED_ORIGINS: 'https://dev.trydigishot.com', STRIPE_CHECKOUT_ENABLED: 'true',
+        STRIPE_SECRET_KEY: 'sk_test_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_test_public', STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+        ASSETS: { async fetch(request) {
+            assetUrl = request.url;
+            if (new URL(request.url).pathname === '/.well-known/apple-developer-merchantid-domain-association') {
+                return new Response('apple-domain-association', { headers: { 'Content-Type': 'text/plain' } });
+            }
+            return new Response('<html><head><meta name="referrer" content="no-referrer"></head><body></body></html>', { headers: {
+                'Content-Type': 'text/html', 'Content-Security-Policy': "script-src 'self'", 'Content-Length': '88',
+            } });
+        } },
+    };
+    const dev = 'https://dev.trydigishot.com';
+    const page = await handleRequest(new Request(dev + '/order/'), configured);
+    const pageHtml = await page.text();
+    assert.doesNotMatch(pageHtml, /js\.stripe\.com/);
+    assert.match(pageHtml, /<meta name="referrer" content="strict-origin">/);
+    assert.equal(page.headers.get('Referrer-Policy'), 'strict-origin');
+    assert.equal(page.headers.get('Content-Length'), null);
+    assert.match(page.headers.get('Content-Security-Policy'), /script-src [^;]*https:\/\/js\.stripe\.com[^;]*https:\/\/pay\.google\.com/);
+    assert.match(page.headers.get('Content-Security-Policy'), /frame-src [^;]*https:\/\/hooks\.stripe\.com[^;]*https:\/\/pay\.google\.com/);
+    assert.match(page.headers.get('Content-Security-Policy'), /worker-src 'self' blob: https:\/\/m\.stripe\.network/);
+    assert.doesNotMatch(page.headers.get('Content-Security-Policy'), /analytics|googletagmanager/);
+    const appleWellKnown = await handleRequest(new Request(dev + '/.well-known/apple-developer-merchantid-domain-association'), configured);
+    assert.equal(appleWellKnown.status, 200);
+    assert.equal(await appleWellKnown.text(), 'apple-domain-association');
+    const returning = await handleRequest(new Request(dev + '/return?session_id=cs_test_private'), configured);
+    assert.equal(assetUrl, dev + '/order/');
+    assert.equal(returning.headers.get('Cache-Control'), 'no-store');
+    assert.equal(returning.headers.get('Referrer-Policy'), 'no-referrer');
+    assert.doesNotMatch(returning.headers.get('Content-Security-Policy'), /stripe\.com|pay\.google\.com/);
+    assert.match(await returning.text(), /<meta name="referrer" content="no-referrer">/);
+    const prodStripe = {
+        ...configured, ENVIRONMENT: 'production', ALLOWED_ORIGINS: 'https://trydigishot.com',
+        STRIPE_SECRET_KEY: 'sk_live_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_live_public',
+    };
+    const prodPage = await handleRequest(new Request('https://trydigishot.com/order/'), prodStripe);
+    assert.equal(prodPage.headers.get('Referrer-Policy'), 'strict-origin');
+    assert.match(await prodPage.text(), /<meta name="referrer" content="strict-origin">/);
+    assert.equal(prodPage.headers.get('Content-Security-Policy')?.replace(/'nonce-[^']+'/g, ''),
+        page.headers.get('Content-Security-Policy')?.replace(/'nonce-[^']+'/g, ''));
+    const associationPath = '/.well-known/apple-developer-merchantid-domain-association';
+    const prodAssociation = await handleRequest(new Request('https://trydigishot.com' + associationPath), prodStripe);
+    assert.equal(prodAssociation.status, 200);
+    assert.equal(await prodAssociation.text(), 'apple-domain-association');
+    assert.equal((await handleRequest(new Request('https://other.example' + associationPath), prodStripe)).status, 404);
+    for (const [url, settings] of [
+        [dev + '/order/', { ...configured, STRIPE_SECRET_KEY: 'sk_live_invalid' }],
+        ['https://trydigishot.com/order/', { ...configured, ENVIRONMENT: 'production' }],
+        [dev + '/', configured],
+    ]) {
+        const response = await handleRequest(new Request(url), settings);
+        assert.doesNotMatch(response.headers.get('Content-Security-Policy'), /stripe\.com/);
+        assert.doesNotMatch(await response.text(), /stripe\.com/);
+    }
+    assert.equal((await handleRequest(new Request('https://trydigishot.com/return'), { ...configured, ENVIRONMENT: 'production' })).status, 404);
 });

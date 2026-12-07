@@ -58,7 +58,7 @@ export function criticalCssPlugin() {
         readFile(resolve(projectRoot, 'src/styles.css'), 'utf8'),
         readFile(resolve(projectRoot, 'src/fonts.css'), 'utf8'),
       ]);
-      for (const page of ['index.html', 'privacy.html']) {
+      for (const page of ['index.html', 'privacy.html', 'terms.html']) {
         const htmlPath = resolve(projectRoot, 'public', page);
         const html = await readFile(htmlPath, 'utf8');
         if (!generatedBlock.test(html)) throw new Error(`Missing critical CSS placeholder in public/${page}`);

@@ -4,8 +4,7 @@ import { setResponsiveImage } from './images.js';
 import { createDialogManager } from './dialogs.js';
 import { sound } from './effects.js';
 import { createShop } from './shop.js';
-import { initPreferences } from './preferences.js';
-import { priceText } from './signup.js';
+import { initPreferences, priceText } from './preferences.js';
 
 // App State
 let currentLang = 'cz';
@@ -29,11 +28,7 @@ function setStoredItem(key, val) {
   } catch (e) {}
 }
 
-const dialogs = createDialogManager({
-  onEscape: dialog => {
-    if (dialog.id === 'waitlist-modal') sound.playClick();
-  }
-});
+const dialogs = createDialogManager();
 const shop = createShop({ getLanguage: () => currentLang, getVariant: () => selectedVariant });
 
 function updateVariant(variantId) {
@@ -185,7 +180,7 @@ function init() {
   }
 
   // Variant selection click handlers
-  document.querySelectorAll('.variant-pill-btn, .variant-select-card, .modal-variant-btn, .mobile-bottom-dot').forEach(el => {
+  document.querySelectorAll('.variant-pill-btn, .variant-select-card, .mobile-bottom-dot').forEach(el => {
     el.addEventListener('click', function() {
       sound.playClick();
       const vId = this.getAttribute('data-variant');
