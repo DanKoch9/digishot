@@ -89,8 +89,8 @@ class_name = "WaitlistRateLimiter"
 
 [previews.vars]
 ENVIRONMENT = "preview"
-STRIPE_CAMERA_PRICE_ID = "price_..."
-VITE_STRIPE_PUBLISHABLE_KEY = ""
+STRIPE_CAMERA_PRICE_ID = "price_1UjKtkEWvog2mvAOpD7UQchg"
+VITE_STRIPE_PUBLISHABLE_KEY = "pk_test_51UisGfEWvog2mvAO4ckgiZGRao8xn9mv3JkRhsRHQYlhtD8QCHRrJrd5QfmoIpNfX34YavPzFlzV3kU4Z94W1a7m004jHaGjiD"
 DEFAULT_DISCOUNT_CODE = "DROP20TEST"
 ALLOWED_ORIGINS = "https://dev.trydigishot.com"
 TURNSTILE_HOSTNAMES = "dev.trydigishot.com"

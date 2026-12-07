@@ -184,7 +184,7 @@ test('checkout redirects and errors also prevent caching and referrer disclosure
     }
 });
 
-test('only the configured dev checkout loads Dahlia, and return strips the Session query from the asset request', async () => {
+test('only the configured dev checkout allows Stripe, and return strips the Session query from the asset request', async () => {
     let assetUrl;
     const configured = { ...env, ENVIRONMENT: 'preview', STRIPE_CAMERA_PRICE_ID: 'price_camera',
         STRIPE_SECRET_KEY: 'sk_test_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_test_public', STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
@@ -197,7 +197,8 @@ test('only the configured dev checkout loads Dahlia, and return strips the Sessi
     };
     const dev = 'https://dev.trydigishot.com';
     const page = await handleRequest(new Request(dev + '/order/'), configured);
-    assert.match(await page.text(), /<head><script src="https:\/\/js\.stripe\.com\/dahlia\/stripe\.js"><\/script><\/head>/);
+    assert.doesNotMatch(await page.text(), /js\.stripe\.com/);
+    assert.match(page.headers.get('Content-Security-Policy'), /script-src [^;]*https:\/\/js\.stripe\.com/);
     assert.match(page.headers.get('Content-Security-Policy'), /frame-src [^;]*https:\/\/hooks\.stripe\.com/);
     assert.doesNotMatch(page.headers.get('Content-Security-Policy'), /analytics|google/);
     const returning = await handleRequest(new Request(dev + '/return?session_id=cs_test_private'), configured);

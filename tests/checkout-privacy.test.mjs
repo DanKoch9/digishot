@@ -78,6 +78,7 @@ const iphoneSafari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) App
 
 async function checkout({ succeed = true, existing, paymentOrder, navigator = {}, autoVerify = true, missing = [], credentialError = false,
   confirmFailures = 0, holdConfirmation = false, stock, soldOut = false, stripeKey, Stripe, sessionResponse, lang,
+  onStripeScript, onConfig,
   pathname = '/order', search = '?variant=blush' } = {}) {
   navigator.userAgent ??= androidChrome;
   const elements = new Map();
@@ -87,7 +88,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
   form.reset = () => { form.values = {}; };
   form.checkValidity = () => true;
   form.requestSubmit = () => { form.submission = form.events.submit({ preventDefault() {}, currentTarget: form }); };
-  const requests = [], events = {};
+  const requests = [], scripts = [], events = {};
   let releaseConfirmation;
   const timers = new Map(); let timerId = 0, verificationOptions;
   const browser = { sessionStorage: storage(existing ? [[storageKey, JSON.stringify(existing)]] : []), localStorage: storage() };
@@ -95,7 +96,10 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     getElementById: id => missing.includes(id) ? null : element(id),
     documentElement: { classList: { remove() {}, contains: () => true } },
     querySelectorAll: () => [], createElement: () => new Element(),
-    addEventListener() {}, head: { append() {} },
+    addEventListener() {}, head: { append(script) {
+      scripts.push(script);
+      if (onStripeScript) onStripeScript(script, window);
+    } },
   };
   const location = { pathname, search, assign(value) { this.href = value; } };
   const window = { Stripe, addEventListener: (type, listener) => { events[type] = listener; }, scrollTo() {}, turnstile: {
@@ -103,7 +107,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     reset() { if (autoVerify) verificationOptions.callback('verification-token'); },
   } };
   const context = vm.createContext({
-    document, window, navigator, File, atob, location, URLSearchParams, Intl,
+    document, window, navigator, File, atob, location, URLSearchParams, Intl, AbortController,
     crypto: credentialError ? { randomUUID() { throw new Error('Credentials unavailable'); } } : webcrypto,
     VARIANTS, COPY, stockLabel,
     getPreference: key => key === 'digishot_lang' ? lang : null, setPreference() {}, initPreferences() {},
@@ -116,7 +120,10 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     clearTimeout: id => timers.delete(id), setTimeout: callback => { const id = ++timerId; timers.set(id, callback); return id; },
     fetch: async (url, options) => {
       requests.push({ url, options });
-      if (url === '/api/shop/config') return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey }) };
+      if (url === '/api/shop/config') {
+        await onConfig?.();
+        return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey }) };
+      }
       if (url === '/api/create-checkout-session') return sessionResponse || { ok: true, json: async () => ({ client_secret: 'cs_test_mock_secret' }) };
       if (url === '/api/orders' && soldOut) return { ok: false, status: 409, json: async () => ({ code: 'OUT_OF_STOCK' }) };
       const isClaim = url.endsWith('/claim-payment');
@@ -128,7 +135,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
   });
   vm.runInContext(orderSource, context);
   await context.checkoutInitialized;
-  return { form, requests, browser, events, element, location, showPayment: context.showPayment,
+  return { form, requests, scripts, browser, events, element, location, showPayment: context.showPayment,
     confirm: () => element('confirm-payment').events.click(), releaseConfirmation: () => releaseConfirmation(),
     verification: () => verificationOptions, expireTimer: () => Promise.all([...timers].map(([id, callback]) => { timers.delete(id); return callback(); })),
     submit: () => form.events.submit({ preventDefault() {}, currentTarget: form }) };
@@ -259,10 +266,11 @@ const paymentOrder = { number: 'DS-0000001', variant: 'blush', status: 'awaiting
 
 test('a saved Stripe receipt resumes the expanded form and confirms once without exposing the receipt or customer', async () => {
   const stripeOrder = { ...paymentOrder, payment_method: 'stripe', test: true };
-  let confirms = 0, onConfirm, confirmEvent, mounted;
+  let confirms = 0, confirmEvent, mounted;
+  const handlers = {};
   const form = {
-    on(name, callback) { assert.equal(name, 'confirm'); onConfirm = callback; },
-    mount(selector) { mounted = selector; }, destroy() { mounted = null; },
+    on(name, callback) { handlers[name] = callback; },
+    mount(selector) { mounted = selector; handlers.ready(); }, destroy() { mounted = null; },
   };
   const app = await checkout({ existing: capability, paymentOrder: stripeOrder, stripeKey: 'pk_test_example', lang: 'en',
     Stripe(key, { locale }) {
@@ -279,6 +287,8 @@ test('a saved Stripe receipt resumes the expanded form and confirms once without
       } };
     } });
   assert.equal(mounted, '#checkout-form');
+  assert.equal(app.element('payment-title').textContent, COPY.en.stripeCardTitle);
+  assert.equal(app.element('payment-details').hidden, true);
   assert.equal(app.element('test-banner').textContent, COPY.en.stripeTest);
   assert.equal(app.element('payment-qr-panel').hidden, true);
   assert.equal(app.element('confirm-payment').hidden, true);
@@ -292,7 +302,7 @@ test('a saved Stripe receipt resumes the expanded form and confirms once without
   assert.deepEqual(JSON.parse(sessionRequest.options.body), { order_id: capability.request_id });
   assert.doesNotMatch(JSON.stringify([...app.browser.sessionStorage.values]), /_secret|Private/);
   const event = {};
-  await Promise.all([onConfirm(event), onConfirm(event)]);
+  await Promise.all([handlers.confirm(event), handlers.confirm(event)]);
   assert.equal(confirms, 1); assert.equal(confirmEvent, event);
   assert.equal(app.element('order-error').textContent, COPY.en.stripeConfirmFailed + ' Declined.');
   await app.confirm();
@@ -308,12 +318,91 @@ test('Stripe initialization failures preserve the saved order and can be retried
     const app = await checkout({ paymentOrder: { ...paymentOrder, payment_method: 'stripe', test: true },
       lang, stripeKey: 'pk_test_example', Stripe() { throw new Error('SDK unavailable'); } });
     await app.submit();
-    assert.equal(app.element('order-error').textContent, COPY[lang].stripeInitFailed);
+    assert.equal(app.element('card-payment-status').textContent, COPY[lang].stripeInitFailed);
+    assert.equal(app.element('retry-payment-form').hidden, false);
     assert.ok(app.browser.sessionStorage.getItem(storageKey));
-    await app.element('refresh-order').events.click();
+    await app.element('retry-payment-form').events.click();
     assert.equal(app.requests.filter(r => r.url === '/api/create-checkout-session').length, 2);
     assert.equal(app.requests.filter(r => r.url === '/api/orders').length, 1);
   }
+});
+
+test('checkout warms Stripe once, then retries a stalled script on the saved order', async () => {
+  const stripeOrder = { ...paymentOrder, payment_method: 'stripe', test: true };
+  let scriptLoads = 0;
+  const app = await checkout({ paymentOrder: stripeOrder, stripeKey: 'pk_test_example',
+    onStripeScript(script, window) {
+      script.remove = () => {};
+      if (++scriptLoads === 2) {
+        window.Stripe = () => ({ initCheckoutFormSdk: () => ({
+          createForm() {
+            const handlers = {};
+            return { on(name, callback) { handlers[name] = callback; }, mount() { handlers.ready(); } };
+          },
+          async loadActions() { return { type: 'success', actions: {} }; },
+        }) });
+        script.onload();
+      }
+    } });
+  assert.equal(app.scripts.length, 1);
+  assert.equal(app.scripts[0].async, true);
+  assert.ok(app.requests.every(({ url }) => url !== '/api/create-checkout-session'));
+  const submission = app.submit();
+  await new Promise(setImmediate);
+  assert.equal(app.scripts.length, 1);
+  assert.equal(app.element('card-payment-status').textContent, COPY.cz.stripeLoading);
+  await app.expireTimer();
+  await submission;
+  assert.equal(app.element('retry-payment-form').hidden, false);
+  await app.element('retry-payment-form').events.click();
+  assert.equal(app.scripts.length, 2);
+  assert.equal(app.element('retry-payment-form').hidden, true);
+  assert.equal(app.element('checkout-form').hidden, false);
+  assert.equal(app.requests.filter(({ url }) => url === '/api/orders').length, 1);
+});
+
+test('a saved Stripe receipt starts script and session requests while config is pending', async () => {
+  let releaseConfig, scriptStarted = false;
+  const configReady = new Promise(resolve => { releaseConfig = resolve; });
+  const app = await checkout({ existing: capability, paymentOrder: { ...paymentOrder, payment_method: 'stripe', test: true },
+    stripeKey: 'pk_test_example', onConfig: () => configReady,
+    onStripeScript(script, window) {
+      scriptStarted = true;
+      window.Stripe = () => { throw new Error('SDK unavailable'); };
+      script.onload();
+    },
+    sessionResponse: { ok: true, async json() {
+      assert.equal(scriptStarted, true);
+      releaseConfig();
+      return { client_secret: 'cs_test_mock_secret' };
+    } } });
+  assert.match(app.requests[0].url, /^\/api\/orders\//);
+  assert.equal(app.element('card-payment-status').textContent, COPY.cz.stripeInitFailed);
+});
+
+test('a mounted form with stalled Stripe actions is removed and can be retried', async () => {
+  let destroyed = false;
+  const app = await checkout({ paymentOrder: { ...paymentOrder, payment_method: 'stripe', test: true },
+    stripeKey: 'pk_test_example', Stripe: () => ({ initCheckoutFormSdk: () => ({
+      createForm() {
+        const handlers = {};
+        return {
+          on(name, callback) { handlers[name] = callback; },
+          mount() { handlers.ready(); },
+          destroy() { destroyed = true; },
+        };
+      },
+      loadActions: () => new Promise(() => {}),
+    }) }) });
+  const submission = app.submit();
+  await new Promise(setImmediate);
+  assert.equal(app.element('checkout-form').hidden, false);
+  assert.equal(app.element('card-payment-status').hidden, true);
+  await app.expireTimer();
+  await submission;
+  assert.equal(destroyed, true);
+  assert.equal(app.element('checkout-form').hidden, true);
+  assert.equal(app.element('retry-payment-form').hidden, false);
 });
 
 test('Stripe checkout keeps stock available if this tab cannot save its return credentials', async () => {

@@ -32,7 +32,7 @@ function checkoutCsp(stripe: boolean) {
 
 async function serveDocument(request: Request, env: ServerEnv): Promise<Response> {
     // A fresh nonce must accompany a fresh document. Do not return a 304 that
-    // would pair an old injected script with a new CSP nonce in the browser.
+    // would pair a cached document with a new CSP nonce in the browser.
     const requestHeaders = new Headers(request.headers);
     requestHeaders.delete('If-None-Match');
     requestHeaders.delete('If-Modified-Since');
@@ -66,12 +66,6 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     headers.set('Cache-Control', 'no-store');
     headers.delete('ETag');
     headers.delete('Last-Modified');
-    if (stripe && request.method === 'GET') {
-        const html = (await response.text()).replace('</head>', '<script src="https://js.stripe.com/dahlia/stripe.js"></script></head>');
-        headers.delete('Content-Length');
-        headers.delete('Content-Encoding');
-        return new Response(html, { status: response.status, headers });
-    }
     // Cloudflare reads this origin response's nonce and attaches it to its
     // JavaScript Detections bootstrap. Existing external scripts keep their CSP.
     return new Response(response.body, { status: response.status, headers });

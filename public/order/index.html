@@ -82,7 +82,18 @@
             <p id="bank-payment-status" class="shop-fineprint" role="status" aria-live="polite"></p>
           </div>
           <dl id="payment-details" class="shop-payment-details"></dl>
-          <div id="checkout-form" hidden></div>
+          <div id="card-payment" hidden>
+            <div class="card-payment-summary">
+              <img id="card-payment-camera" width="56" height="56" alt="">
+              <span id="card-payment-product"></span>
+              <strong id="card-payment-total"></strong>
+            </div>
+            <div class="card-payment-form">
+              <p id="card-payment-status" class="shop-fineprint" role="status" hidden></p>
+              <button id="retry-payment-form" type="button" class="shop-secondary" data-text="stripeRetry" hidden></button>
+              <div id="checkout-form" hidden></div>
+            </div>
+          </div>
           <a id="resume-payment" class="shop-secondary" href="/order" data-text="resumePayment" hidden>Zpět k platbě</a>
         </div>
         <p id="payment-saved" class="shop-fineprint" data-text="saved">Potvrzení a stav zásilky pošleme e-mailem.</p>
