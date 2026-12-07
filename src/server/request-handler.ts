@@ -14,14 +14,20 @@ const DOCUMENT_PATHS = new Set([
     '/return', '/return/',
 ]);
 
-function checkoutCsp(stripe: boolean) {
+function checkoutCsp(stripe: boolean, wallets = false) {
     const js = stripe ? ' https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com' : '';
     const link = stripe ? ' https://link.com https://*.link.com' : '';
+    const walletJs = wallets ? ' https://pay.google.com https://applepay.cdn-apple.com' : '';
+    const walletConnect = wallets
+        ? ' https://pay.google.com https://applepay.cdn-apple.com https://merchant-ui-api.stripe.com https://r.stripe.com https://m.stripe.network'
+        : '';
     return [
-        "default-src 'self'", `script-src 'self' https://challenges.cloudflare.com${js}`, "script-src-attr 'none'",
-        "style-src 'self' 'unsafe-inline'", "font-src 'self'", `img-src 'self' data:${stripe ? ' https://*.stripe.com https://*.link.com' : ''}`,
-        `connect-src 'self' https://challenges.cloudflare.com${stripe ? ' https://api.stripe.com https://checkout.stripe.com' + link : ''}`,
-        `frame-src https://challenges.cloudflare.com${js}${stripe ? ' https://hooks.stripe.com' + link : ''}`,
+        "default-src 'self'", `script-src 'self' https://challenges.cloudflare.com${js}${walletJs}`, "script-src-attr 'none'",
+        "style-src 'self' 'unsafe-inline'", "font-src 'self'",
+        `img-src 'self' data:${stripe ? ' https://*.stripe.com https://*.link.com' : ''}${wallets ? ' https://pay.google.com https://*.gstatic.com https://applepay.cdn-apple.com' : ''}`,
+        `connect-src 'self' https://challenges.cloudflare.com${stripe ? ' https://api.stripe.com https://checkout.stripe.com' + link : ''}${walletConnect}`,
+        `frame-src https://challenges.cloudflare.com${js}${stripe ? ' https://hooks.stripe.com' + link : ''}${wallets ? ' https://pay.google.com https://applepay.cdn-apple.com https://m.stripe.network' : ''}`,
+        ...(wallets ? ["worker-src 'self' blob: https://m.stripe.network"] : []),
         "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
     ].join('; ');
 }
@@ -38,13 +44,14 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     if (returning && !stripeAvailable) return new Response('Not Found', { status: 404 });
     const checkout = returning || url.pathname === '/order' || url.pathname.startsWith('/order/');
     const stripe = checkout && !returning && stripeAvailable;
+    const stripeWallets = stripe && env.ENVIRONMENT === 'preview';
     const assetRequest = returning ? new Request(new URL('/order/', url), request) : request;
     const response = await env.ASSETS.fetch(new Request(assetRequest, { headers: requestHeaders }));
     const headers = new Headers(response.headers);
     if (checkout) {
-        headers.set('Content-Security-Policy', checkoutCsp(stripe));
+        headers.set('Content-Security-Policy', checkoutCsp(stripe, stripeWallets));
         headers.set('Cache-Control', 'no-store');
-        headers.set('Referrer-Policy', 'no-referrer');
+        headers.set('Referrer-Policy', stripeWallets ? 'strict-origin' : 'no-referrer');
         headers.set('X-Content-Type-Options', 'nosniff');
         headers.set('X-Frame-Options', 'DENY');
         headers.set('Permissions-Policy', `camera=(), microphone=(), geolocation=(), browsing-topics=()${stripe ? '' : ', payment=()'}`);
@@ -64,6 +71,11 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     headers.delete('Last-Modified');
     // Cloudflare reads this origin response's nonce and attaches it to its
     // JavaScript Detections bootstrap. Existing external scripts keep their CSP.
+    if (stripeWallets && request.method !== 'HEAD') {
+        headers.delete('Content-Length');
+        const html = (await response.text()).replace('<meta name="referrer" content="no-referrer">', '<meta name="referrer" content="strict-origin">');
+        return new Response(html, { status: response.status, headers });
+    }
     return new Response(response.body, { status: response.status, headers });
 }
 
@@ -145,6 +157,13 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
 
     if (path === '/api' || path.startsWith('/api/')) {
         return jsonResponse({ success: false, error: `Route not found: ${path}` }, 404, env, request);
+    }
+
+    if (url.pathname === '/.well-known/apple-developer-merchantid-domain-association') {
+        if (env.ENVIRONMENT !== 'preview' || !hasApprovedRequestHost(request, env) || !['GET', 'HEAD'].includes(method) || !env.ASSETS) {
+            return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        }
+        return env.ASSETS.fetch(request);
     }
 
     if ((method === 'GET' || method === 'HEAD') && DOCUMENT_PATHS.has(url.pathname) && env.ASSETS) {

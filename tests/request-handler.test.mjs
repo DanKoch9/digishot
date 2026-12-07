@@ -171,29 +171,49 @@ test('checkout redirects and errors also prevent caching and referrer disclosure
     }
 });
 
-test('only the configured dev checkout allows Stripe, and return strips the Session query from the asset request', async () => {
+test('only the configured dev checkout allows Stripe wallets, and return strips the Session query from the asset request', async () => {
     let assetUrl;
     const configured = { ...env, ENVIRONMENT: 'preview', ALLOWED_ORIGINS: 'https://dev.trydigishot.com', STRIPE_CHECKOUT_ENABLED: 'true',
         STRIPE_SECRET_KEY: 'sk_test_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_test_public', STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
         ASSETS: { async fetch(request) {
             assetUrl = request.url;
-            return new Response('<html><head></head><body></body></html>', { headers: {
-                'Content-Type': 'text/html', 'Content-Security-Policy': "script-src 'self'",
+            if (new URL(request.url).pathname === '/.well-known/apple-developer-merchantid-domain-association') {
+                return new Response('apple-domain-association', { headers: { 'Content-Type': 'text/plain' } });
+            }
+            return new Response('<html><head><meta name="referrer" content="no-referrer"></head><body></body></html>', { headers: {
+                'Content-Type': 'text/html', 'Content-Security-Policy': "script-src 'self'", 'Content-Length': '88',
             } });
         } },
     };
     const dev = 'https://dev.trydigishot.com';
     const page = await handleRequest(new Request(dev + '/order/'), configured);
-    assert.doesNotMatch(await page.text(), /js\.stripe\.com/);
-    assert.match(page.headers.get('Content-Security-Policy'), /script-src [^;]*https:\/\/js\.stripe\.com/);
-    assert.match(page.headers.get('Content-Security-Policy'), /frame-src [^;]*https:\/\/hooks\.stripe\.com/);
-    assert.doesNotMatch(page.headers.get('Content-Security-Policy'), /analytics|google/);
+    const pageHtml = await page.text();
+    assert.doesNotMatch(pageHtml, /js\.stripe\.com/);
+    assert.match(pageHtml, /<meta name="referrer" content="strict-origin">/);
+    assert.equal(page.headers.get('Referrer-Policy'), 'strict-origin');
+    assert.equal(page.headers.get('Content-Length'), null);
+    assert.match(page.headers.get('Content-Security-Policy'), /script-src [^;]*https:\/\/js\.stripe\.com[^;]*https:\/\/pay\.google\.com/);
+    assert.match(page.headers.get('Content-Security-Policy'), /frame-src [^;]*https:\/\/hooks\.stripe\.com[^;]*https:\/\/pay\.google\.com/);
+    assert.match(page.headers.get('Content-Security-Policy'), /worker-src 'self' blob: https:\/\/m\.stripe\.network/);
+    assert.doesNotMatch(page.headers.get('Content-Security-Policy'), /analytics|googletagmanager/);
+    const appleWellKnown = await handleRequest(new Request(dev + '/.well-known/apple-developer-merchantid-domain-association'), configured);
+    assert.equal(appleWellKnown.status, 200);
+    assert.equal(await appleWellKnown.text(), 'apple-domain-association');
     const returning = await handleRequest(new Request(dev + '/return?session_id=cs_test_private'), configured);
     assert.equal(assetUrl, dev + '/order/');
     assert.equal(returning.headers.get('Cache-Control'), 'no-store');
     assert.equal(returning.headers.get('Referrer-Policy'), 'no-referrer');
-    assert.doesNotMatch(returning.headers.get('Content-Security-Policy'), /stripe\.com/);
-    assert.doesNotMatch(await returning.text(), /stripe\.com|cs_test_private/);
+    assert.doesNotMatch(returning.headers.get('Content-Security-Policy'), /stripe\.com|pay\.google\.com/);
+    assert.match(await returning.text(), /<meta name="referrer" content="no-referrer">/);
+    const prodStripe = {
+        ...configured, ENVIRONMENT: 'production', ALLOWED_ORIGINS: 'https://trydigishot.com',
+        STRIPE_SECRET_KEY: 'sk_live_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_live_public',
+    };
+    const prodPage = await handleRequest(new Request('https://trydigishot.com/order/'), prodStripe);
+    assert.equal(prodPage.headers.get('Referrer-Policy'), 'no-referrer');
+    assert.match(await prodPage.text(), /<meta name="referrer" content="no-referrer">/);
+    assert.doesNotMatch(prodPage.headers.get('Content-Security-Policy'), /pay\.google\.com|applepay\.cdn-apple\.com|m\.stripe\.network/);
+    assert.equal((await handleRequest(new Request('https://trydigishot.com/.well-known/apple-developer-merchantid-domain-association'), prodStripe)).status, 404);
     for (const [url, settings] of [
         [dev + '/order/', { ...configured, STRIPE_SECRET_KEY: 'sk_live_invalid' }],
         ['https://trydigishot.com/order/', { ...configured, ENVIRONMENT: 'production' }],

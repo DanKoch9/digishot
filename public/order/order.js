@@ -268,7 +268,7 @@ function loadStripe() {
   return stripeScript ||= new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = 'https://js.stripe.com/endive/stripe.js'; script.async = true;
-    script.referrerPolicy = 'no-referrer';
+    script.referrerPolicy = document.querySelector?.('meta[name="referrer"]')?.content === 'strict-origin' ? 'strict-origin' : 'no-referrer';
     const timer = setTimeout(fail, stripeLoadTimeout);
     function fail() {
       clearTimeout(timer);
