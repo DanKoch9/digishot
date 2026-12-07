@@ -1,6 +1,7 @@
 export const I18N = {
   cz: {
-    announcement: 'DROP #1 · LIMITOVANÁ SÉRIE 75 KUSŮ',
+    announcement: 'PŘEDOBJEDNÁVKY BĚŽÍ · NASKLADŇUJEME ZA 14 DNÍ',
+    announcementCta: 'OBJEDNAT →',
     navVariants: 'Barevné edice',
     navGallery: 'Galerie fotek',
     navCta: 'Waitlist Drop →',
@@ -163,7 +164,8 @@ export const I18N = {
     orderFooterText: '© DigiShot 2026 • Malý tým z Česka (Honza, David a Dany)'
   },
   en: {
-    announcement: 'DROP #1 · LIMITED RUN OF 75',
+    announcement: 'PRE-ORDERS OPEN · IN STOCK IN 14 DAYS',
+    announcementCta: 'ORDER NOW →',
     navVariants: 'Color Editions',
     navGallery: 'Photo Gallery',
     navCta: 'Waitlist Drop →',
@@ -344,6 +346,8 @@ export function renderTranslations(lang) {
   // Announcement & Header
   const ann = document.getElementById('announcement-text');
   if (ann) ann.innerText = t.announcement;
+  const annCta = document.getElementById('announcement-cta');
+  if (annCta) annCta.innerText = t.announcementCta;
   const navV = document.getElementById('nav-variants');
   if (navV) navV.innerText = t.navVariants;
   const navG = document.getElementById('nav-gallery');
