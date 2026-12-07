@@ -482,6 +482,9 @@ export function renderTranslations(lang) {
     fPriv.setAttribute('href', `/privacy.html?lang=${lang}`);
   }
   const fTerms = document.getElementById('footer-terms');
-  if (fTerms) fTerms.innerText = t.footerTerms;
+  if (fTerms) {
+    fTerms.innerText = t.footerTerms;
+    fTerms.setAttribute('href', `/terms.html?lang=${lang}`);
+  }
 
 }

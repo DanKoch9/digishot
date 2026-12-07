@@ -178,7 +178,7 @@ test('fonts are local WOFF2 subsets with Czech support and versioned caching', (
 });
 
 test('inline critical styles stay in sync with source and full CSS has a no-script fallback', async () => {
-  for (const page of ['index.html', 'privacy.html']) {
+  for (const page of ['index.html', 'privacy.html', 'terms.html']) {
     const markup = readFileSync(new URL(`../public/${page}`, import.meta.url), 'utf8');
     const inline = markup.match(/<style id="critical-styles">([\s\S]*?)<\/style>/)?.[1];
     assert.ok(inline?.length > 0);

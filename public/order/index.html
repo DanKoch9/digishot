@@ -44,8 +44,8 @@
               <label class="full-field"><span data-text="country">Země</span><select name="country" autocomplete="country"><option value="CZ" data-text="czechia">Česká republika</option></select></label>
               <label class="full-field"><span data-text="note">Poznámka k doručení (nepovinné)</span><textarea name="note" maxlength="500" rows="2"></textarea></label>
             </div>
-            <label class="shop-consent"><input type="checkbox" name="accept_terms" required><span data-text="consent">Potvrzuji správnost údajů a objednávku s povinností platby.</span></label>
-            <p class="shop-fineprint"><span data-text="privacy">Jak nakládáme s tvými údaji:</span> <a href="/privacy" data-text="privacyLink">Ochrana osobních údajů</a>.</p>
+            <label class="shop-consent"><input type="checkbox" name="accept_terms" required><span data-text="consent">Potvrzuji správnost údajů, souhlasím s obchodními podmínkami a odesílám objednávku s povinností platby.</span></label>
+            <p class="shop-fineprint"><a href="/terms" data-text="termsLink">Obchodní podmínky</a> · <a href="/privacy" data-text="privacyLink">Ochrana osobních údajů</a></p>
             <div id="order-turnstile"></div>
             <p id="verification-status" class="shop-fineprint" aria-live="polite"></p>
             <button id="verification-retry" type="button" class="shop-text-button" hidden data-text="verifyAgain">Obnovit ověření</button>
@@ -127,6 +127,6 @@
       </div>
     </section>
   </main>
-  <footer class="shop-footer"><span>DigiShot © 2026</span><a href="/privacy" data-text="privacyLink">Ochrana osobních údajů</a></footer>
+  <footer class="shop-footer"><span>DigiShot © 2026</span><a href="/terms" data-text="termsLink">Obchodní podmínky</a><a href="/privacy" data-text="privacyLink">Ochrana osobních údajů</a></footer>
 </body>
 </html>

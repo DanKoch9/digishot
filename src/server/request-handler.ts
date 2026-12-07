@@ -10,6 +10,7 @@ import { handleShopAdmin } from './routes/shop-admin.ts';
 
 const DOCUMENT_PATHS = new Set([
     '/', '/index.html', '/privacy', '/privacy.html', '/privacy/',
+    '/terms', '/terms.html', '/terms/',
     '/landing', '/landing/', '/landing/index.html', '/order', '/order/', '/order/index.html',
     '/return', '/return/',
 ]);
