@@ -3,6 +3,7 @@ import { checkNativeRateLimit, checkDailyRateLimit, getClientIp, hasApprovedOrig
 import { cleanString, getShopSettings, getShopStock, hashToken, json, ORDER_PAYMENT_COLUMNS, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type OrderPayment } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 import { verifyPaymentDraft } from '../lib/order-draft.ts';
+import { createCheckoutSession, stripeCheckoutConfigured, stripeTestOrigin } from './stripe.ts';
 
 function customer(body: Record<string, unknown>) {
     const fields = {
@@ -25,7 +26,8 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
     const path = new URL(request.url).pathname.replace(/\/+$/, '');
     const receipt = path.match(/^\/api\/orders\/([0-9a-f-]{36})(\/claim-payment)?$/i);
     const isClaim = request.method === 'POST' && !!receipt?.[2];
-    const isPost = request.method === 'POST' && (path === '/api/orders' || isClaim);
+    const checkout = path === '/api/create-checkout-session';
+    const isPost = request.method === 'POST' && (path === '/api/orders' || checkout || isClaim);
     if (!(isPost || (request.method === 'GET' && (path === '/api/shop/config' || (receipt && !receipt[2]))))) {
         return json({ error: 'Method not allowed' }, 405);
     }
@@ -39,6 +41,7 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             return response;
         }
         await checkDailyRateLimit(method, env);
+        if (checkout) return await createCheckoutSession(request, env);
         if (receipt) {
             const token = request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1] || '';
             if (!UUID.test(receipt[1]) || !RECEIPT_TOKEN.test(token)) return json({ error: 'Order not found' }, 404);
@@ -48,12 +51,14 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             if (isClaim) {
                 const [updated, selected] = await env.DB.batch([
                     env.DB.prepare(`UPDATE shop_orders SET status = 'claimed_payment', updated_at = CURRENT_TIMESTAMP
-                        WHERE request_id = ? AND receipt_hash = ? AND environment = ? AND status = 'awaiting_payment'`)
+                        WHERE request_id = ? AND receipt_hash = ? AND environment = ? AND status = 'awaiting_payment'
+                            AND payment_method = 'bank_transfer'`)
                         .bind(...key),
                     select,
                 ]);
                 const order = selected.results[0] as OrderPayment | undefined;
                 if (!order) return json({ error: 'Order not found' }, 404);
+                if (order.payment_method !== 'bank_transfer') return json({ error: 'Bank transfer required' }, 409);
                 if (updated.meta.changes && ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
                     console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
                 }));
@@ -63,10 +68,13 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             return order ? json({ order: paymentDetails(order) }) : json({ error: 'Order not found' }, 404);
         }
         const settings = await getShopSettings(env);
-        const availability = shopAvailability(settings.enabled, env.SHOP_OPENS_AT);
+        const stripeOrder = stripeTestOrigin(new URL(request.url), env) && env.STRIPE_CAMERA_PRICE_ID !== undefined;
+        const configured = !stripeOrder || stripeCheckoutConfigured(env);
+        const availability = shopAvailability(configured ? settings.enabled : 0, env.SHOP_OPENS_AT);
         if (!isPost) {
             const stock = await getShopStock(env);
             return json({ version: settings.version, ...availability,
+                ...(stripeOrder && configured && { stripe_publishable_key: env.VITE_STRIPE_PUBLISHABLE_KEY }),
                 price_cents: settings.price_cents, shipping_cents: settings.shipping_cents, currency: 'CZK',
                 country: 'CZ', sitekey: env.TURNSTILE_SITEKEY || '', test: env.ENVIRONMENT !== 'production',
                 stock: Object.fromEntries(stock.map(({ variant, quantity }) => [variant, Math.min(6, Math.max(0, quantity))])) });
@@ -119,14 +127,14 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         const result = await env.DB.batch([
             env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
-                constant_symbol, specific_symbol, due_date, environment, language)
+                constant_symbol, specific_symbol, due_date, environment, language, payment_method)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, price_cents, shipping_cents, iban, recipient,
-                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?
+                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
                     AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
-                    env.ENVIRONMENT, body.language ?? 'cz', settings.version, requestId),
+                    env.ENVIRONMENT, body.language ?? 'cz', stripeOrder ? 'stripe' : 'bank_transfer', settings.version, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
         ]);

@@ -4,8 +4,8 @@ import { getShopSettings, getShopStock, json, orderNumber, readJson, validateSet
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
-    | 'postal_code' | 'note' | 'price_cents' | 'shipping_cents' | 'variable_symbol' | 'due_date' | 'created_at'>
-    & { notification_status: string; notification_error: string | null };
+    | 'postal_code' | 'note' | 'price_cents' | 'shipping_cents' | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'>
+    & { has_stripe_session: number; notification_status: string; notification_error: string | null };
 
 const transitions: Record<string, string[]> = {
     awaiting_payment: ['paid', 'cancelled'],
@@ -62,7 +62,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             // Keep receipt credentials, request IDs and unrelated future columns out of the dashboard response.
             const orders = await env.DB.prepare(`SELECT o.id, o.variant, o.status, o.name, o.email, o.phone,
                 o.street, o.city, o.postal_code, o.note, o.price_cents, o.shipping_cents,
-                o.variable_symbol, o.due_date, o.created_at,
+                o.variable_symbol, o.due_date, o.created_at, o.payment_method, o.stripe_session_id IS NOT NULL AS has_stripe_session,
                 n.status AS notification_status, n.error_code AS notification_error
                 FROM shop_orders o JOIN shop_order_notifications n ON n.order_id = o.id
                 WHERE o.environment = ? AND o.id < ? AND o.status ${status === null ? '!=' : '='} ?
@@ -85,8 +85,10 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                     || !Object.hasOwn(transitions, body.previous)
                     || !transitions[body.previous].includes(body.status)) return json({ error: 'Invalid status transition' }, 400);
                 const result = await env.DB.prepare(`UPDATE shop_orders SET status = ?, updated_at = CURRENT_TIMESTAMP
-                    WHERE id = ? AND status = ? AND environment = ? RETURNING id`)
-                    .bind(body.status, id, body.previous, env.ENVIRONMENT).first();
+                    WHERE id = ? AND status = ? AND environment = ?
+                    AND (payment_method = 'bank_transfer' OR status = 'paid'
+                        OR (? = 'cancelled' AND stripe_session_id IS NULL)) RETURNING id`)
+                    .bind(body.status, id, body.previous, env.ENVIRONMENT, body.status).first();
                 if (!result) return json({ error: 'Order changed. Refresh before updating.' }, 409);
                 if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
                     console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));

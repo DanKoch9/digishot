@@ -5,6 +5,8 @@ declare global {
         interface Env {
             // Secrets are configured separately from wrangler.toml.
             TURNSTILE_SECRET?: string;
+            STRIPE_SECRET_KEY?: string;
+            STRIPE_WEBHOOK_SECRET?: string;
             EMAIL_ADMIN_TOKEN?: string;
             EMAIL_ADMIN_TOKEN_DEV?: string;
         }

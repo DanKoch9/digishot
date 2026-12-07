@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DigiShot | Objednávka</title>
-  <meta name="description" content="Jeden foťák, tvoje barva, jednoduchá QR platba.">
+  <meta name="description" content="Objednej si DigiShot ve své oblíbené barvě.">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/styles.min.css">
@@ -82,6 +82,8 @@
             <p id="bank-payment-status" class="shop-fineprint" role="status" aria-live="polite"></p>
           </div>
           <dl id="payment-details" class="shop-payment-details"></dl>
+          <div id="checkout-form" hidden></div>
+          <a id="resume-payment" class="shop-secondary" href="/order" data-text="resumePayment" hidden>Zpět k platbě</a>
         </div>
         <p id="payment-saved" class="shop-fineprint" data-text="saved">Potvrzení a stav zásilky pošleme e-mailem.</p>
         <button id="refresh-order" class="shop-secondary" data-text="refresh">Obnovit stav objednávky</button>

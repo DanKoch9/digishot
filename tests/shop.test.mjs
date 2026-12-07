@@ -151,7 +151,7 @@ test('public creation, retry and receipt queries read and return only payment fi
     const data = await response.json();
     assert.deepEqual(Object.keys(data.order).sort(), ['number', 'variant', 'status', 'price_cents', 'shipping_cents',
       'total_cents', 'currency', 'iban', 'recipient', 'variable_symbol', 'constant_symbol', 'specific_symbol',
-      'due_date', 'message', 'spayd', 'test'].sort());
+      'due_date', 'message', 'spayd', 'test', 'payment_method'].sort());
     const output = JSON.stringify(data);
     for (const value of [body.name, body.email, body.phone, body.street, body.city, body.note, body.request_id, body.receipt_token]) {
       assert.equal(output.includes(value), false);

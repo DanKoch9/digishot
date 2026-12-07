@@ -13,8 +13,8 @@ function credentials(value) {
 
 export function saveReceiptCredentials(value, browser = globalThis) {
   const safe = credentials(value);
-  if (!safe) return;
-  try { browser.sessionStorage.setItem(key, JSON.stringify(safe)); } catch {}
+  if (!safe) return false;
+  try { browser.sessionStorage.setItem(key, JSON.stringify(safe)); return true; } catch { return false; }
 }
 
 export function restoreReceiptCredentials(browser = globalThis) {

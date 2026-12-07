@@ -65,8 +65,10 @@ export function createOrders({ api, run, status, focusKey }) {
             element('p', '', `${order.street}\n${order.postal_code} ${order.city}, CZ`));
         if (order.note) customer.append(element('p', 'studio-muted', `Delivery note: ${order.note}`));
         const payment = element('div');
-        payment.append(element('span', 'studio-label', 'Total'), element('strong', '', money(order.payment.total_cents)),
-            element('p', '', `Variable symbol: ${order.variable_symbol}`), element('p', '', `Pay by ${order.due_date}`));
+        const stripe = order.payment_method === 'stripe';
+        payment.append(element('span', 'studio-label', 'Total'), element('strong', '', money(order.payment.total_cents)));
+        if (stripe) payment.append(element('p', '', 'Stripe test payment'));
+        else payment.append(element('p', '', `Variable symbol: ${order.variable_symbol}`), element('p', '', `Pay by ${order.due_date}`));
         details.append(customer, payment);
         const notifications = element('details', 'studio-order-emails');
         notifications.append(element('summary', '', 'Email delivery'));
@@ -77,6 +79,7 @@ export function createOrders({ api, run, status, focusKey }) {
         const actions = element('div', 'studio-order-actions');
         const transitions = { awaiting_payment: ['paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
         for (const value of transitions[order.status] || []) {
+            if (stripe && (value === 'paid' || (order.status === 'awaiting_payment' && order.has_stripe_session))) continue;
             actions.append(action(`Mark ${labels[value].toLowerCase()}`, async () => {
                 await api(`orders/${order.id}/status`, 'POST', { status: value, previous: order.status });
                 await loadOrders();

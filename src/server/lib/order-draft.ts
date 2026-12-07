@@ -7,7 +7,7 @@ interface PaymentDraft {
     request_id: string;
     receipt_hash: string;
     customer_hash: string;
-    payment: OrderPayment;
+    payment: Omit<OrderPayment, 'payment_method'>;
 }
 
 async function signingKey(env: ServerEnv) {
@@ -17,7 +17,7 @@ async function signingKey(env: ServerEnv) {
 }
 
 export async function verifyPaymentDraft(value: unknown, env: ServerEnv, requestId: string,
-    receiptHash: string, customerHash: string): Promise<OrderPayment | null> {
+    receiptHash: string, customerHash: string): Promise<PaymentDraft['payment'] | null> {
     if (typeof value !== 'string') return null;
     const [encoded, signature, extra] = value.split('.');
     if (extra !== undefined || !encoded || !/^[a-f0-9]{64}$/.test(signature || '')) return null;

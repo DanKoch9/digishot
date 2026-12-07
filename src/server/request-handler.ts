@@ -8,15 +8,27 @@ import type { ServerEnv } from './env.ts';
 import { ADMIN_ORIGIN, DEV_ADMIN_ORIGIN, hasAdminRequestHost } from './lib/admin.ts';
 import { handleCampaignUnsubscribe } from './lib/campaign-delivery.ts';
 import { handleOrderRequest } from './routes/orders.ts';
+import { handleStripeWebhook, stripeCheckoutConfigured, stripeTestOrigin } from './routes/stripe.ts';
 import { handleAdminAuth } from './routes/admin-auth.ts';
 import { handleShopAdmin } from './routes/shop-admin.ts';
 
 const DOCUMENT_PATHS = new Set([
     '/', '/index.html', '/privacy', '/privacy.html', '/privacy/',
     '/landing', '/landing/', '/landing/index.html', '/order', '/order/', '/order/index.html',
+    '/return', '/return/',
 ]);
 
-const CHECKOUT_CSP = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+function checkoutCsp(stripe: boolean) {
+    const js = stripe ? ' https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com' : '';
+    const link = stripe ? ' https://link.com https://*.link.com' : '';
+    return [
+        "default-src 'self'", `script-src 'self' https://challenges.cloudflare.com${js}`, "script-src-attr 'none'",
+        "style-src 'self' 'unsafe-inline'", "font-src 'self'", `img-src 'self' data:${stripe ? ' https://*.stripe.com https://*.link.com' : ''}`,
+        `connect-src 'self' https://challenges.cloudflare.com${stripe ? ' https://api.stripe.com https://checkout.stripe.com' + link : ''}`,
+        `frame-src https://challenges.cloudflare.com${js}${stripe ? ' https://hooks.stripe.com' + link : ''}`,
+        "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+    ].join('; ');
+}
 
 async function serveDocument(request: Request, env: ServerEnv): Promise<Response> {
     // A fresh nonce must accompany a fresh document. Do not return a 304 that
@@ -24,12 +36,17 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     const requestHeaders = new Headers(request.headers);
     requestHeaders.delete('If-None-Match');
     requestHeaders.delete('If-Modified-Since');
-    const response = await env.ASSETS.fetch(new Request(request, { headers: requestHeaders }));
-    const checkout = new URL(request.url).pathname === '/order' || new URL(request.url).pathname.startsWith('/order/');
+    const url = new URL(request.url);
+    const returning = url.pathname === '/return' || url.pathname === '/return/';
+    const dev = stripeTestOrigin(url, env);
+    if (returning && !dev) return new Response('Not Found', { status: 404 });
+    const checkout = returning || url.pathname === '/order' || url.pathname.startsWith('/order/');
+    const stripe = checkout && !returning && dev && stripeCheckoutConfigured(env);
+    const assetRequest = returning ? new Request(new URL('/order/', url), request) : request;
+    const response = await env.ASSETS.fetch(new Request(assetRequest, { headers: requestHeaders }));
     const headers = new Headers(response.headers);
     if (checkout) {
-        // Checkout has no analytics or other third-party script/network access.
-        headers.set('Content-Security-Policy', CHECKOUT_CSP);
+        headers.set('Content-Security-Policy', checkoutCsp(stripe));
         headers.set('Cache-Control', 'no-store');
         headers.set('Referrer-Policy', 'no-referrer');
         headers.set('X-Content-Type-Options', 'nosniff');
@@ -49,6 +66,12 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     headers.set('Cache-Control', 'no-store');
     headers.delete('ETag');
     headers.delete('Last-Modified');
+    if (stripe && request.method === 'GET') {
+        const html = (await response.text()).replace('</head>', '<script src="https://js.stripe.com/dahlia/stripe.js"></script></head>');
+        headers.delete('Content-Length');
+        headers.delete('Content-Encoding');
+        return new Response(html, { status: response.status, headers });
+    }
     // Cloudflare reads this origin response's nonce and attaches it to its
     // JavaScript Detections bootstrap. Existing external scripts keep their CSP.
     return new Response(response.body, { status: response.status, headers });
@@ -78,7 +101,8 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
     if (path.startsWith('/api/admin/auth/')) return handleAdminAuth(request, env);
 
     if (path.startsWith('/api/admin/shop/')) return handleShopAdmin(request, env, ctx);
-    if (path === '/api/orders' || path.startsWith('/api/orders/') || path === '/api/shop/config') {
+    if (path === '/api/stripe/webhook') return handleStripeWebhook(request, env, ctx);
+    if (path === '/api/create-checkout-session' || path === '/api/orders' || path.startsWith('/api/orders/') || path === '/api/shop/config') {
         return handleOrderRequest(request, env, ctx);
     }
 

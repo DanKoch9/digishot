@@ -5,6 +5,7 @@ export function customerOrderMessage(order: ShopOrder, step: string): Confirmati
     const en = order.language === 'en';
     const paymentReported = step === 'claimed_payment';
     const pay = paymentDetails(order);
+    const stripe = order.payment_method === 'stripe';
     const money = (cents: number) => new Intl.NumberFormat(en ? 'en-GB' : 'cs-CZ', {
         style: 'currency', currency: 'CZK',
     }).format(cents / 100);
@@ -17,20 +18,26 @@ export function customerOrderMessage(order: ShopOrder, step: string): Confirmati
         : { awaiting_payment: 'Objednávka přijata — čekáme na platbu', claimed_payment: 'Platba čeká na potvrzení',
             paid: 'Platba přijata', shipped: 'Foťák je na cestě' };
     const updates: Record<string, string> = en
-        ? { awaiting_payment: 'Thank you for your order. Please pay by bank transfer using the details below.',
+        ? { awaiting_payment: stripe ? 'Complete your Stripe test payment in the tab where you placed your order.'
+                : 'Thank you for your order. Please pay by bank transfer using the details below.',
             claimed_payment: 'Thanks for letting us know you’ve sent the payment. We’ll email you once we’ve confirmed it.',
-            paid: 'We have received your payment. We are preparing your camera for shipping. You do not need to pay again.',
-            shipped: 'Your DigiShot has been shipped to the address below. Thank you for your order.' }
-        : { awaiting_payment: 'Děkujeme za objednávku. Zaplať prosím převodem podle údajů níže.',
+            paid: stripe ? 'Stripe has confirmed your test payment.'
+                : 'We have received your payment. We are preparing your camera for shipping. You do not need to pay again.',
+            shipped: stripe ? 'Your Stripe test order was marked as shipped.'
+                : 'Your DigiShot has been shipped to the address below. Thank you for your order.' }
+        : { awaiting_payment: stripe ? 'Testovací platbu přes Stripe dokonči na kartě, kde jsi vytvořil/a objednávku.'
+                : 'Děkujeme za objednávku. Zaplať prosím převodem podle údajů níže.',
             claimed_payment: 'Díky, že jsi nám dal/a vědět o odeslání platby. Jakmile platbu ověříme, pošleme ti e-mail.',
-            paid: 'Platbu jsme přijali. Připravujeme tvůj foťák k odeslání. Znovu už nic neplať.',
-            shipped: 'Tvůj DigiShot jsme odeslali na adresu níže. Děkujeme za objednávku.' };
+            paid: stripe ? 'Stripe potvrdil testovací platbu.'
+                : 'Platbu jsme přijali. Připravujeme tvůj foťák k odeslání. Znovu už nic neplať.',
+            shipped: stripe ? 'Testovací objednávku přes Stripe jsme označili jako odeslanou.'
+                : 'Tvůj DigiShot jsme odeslali na adresu níže. Děkujeme za objednávku.' };
     const test = order.environment !== 'production' ? '[TEST] ' : '';
     const lines = [
         `${test}DigiShot / ${orderNumber(order)}`, '',
         ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
         updates[step], '',
-        ...(paymentReported || step === 'paid'
+        ...(!stripe && (paymentReported || step === 'paid')
             ? [en ? 'Estimated delivery is 4–5 weeks.' : 'Odhadovaná doba doručení je 4–5 týdnů.', ''] : []),
         `DigiShot · ${colours[order.variant]} · 1 ${en ? 'camera' : 'kus'}`,
         `${en ? 'Camera' : 'Foťák'}: ${money(order.price_cents)}`,
@@ -40,7 +47,7 @@ export function customerOrderMessage(order: ShopOrder, step: string): Confirmati
         `${order.postal_code} ${order.city}`, en ? 'Czech Republic' : 'Česká republika', order.phone,
         ...(order.note ? [`${en ? 'Delivery note' : 'Poznámka k doručení'}: ${order.note}`] : []),
     ];
-    if (step === 'awaiting_payment') lines.push('',
+    if (step === 'awaiting_payment' && 'message' in pay) lines.push('',
         en ? 'Payment details:' : 'Platební údaje:', `IBAN: ${order.iban}`,
         `${en ? 'Recipient' : 'Příjemce'}: ${order.recipient}`,
         `${en ? 'Amount' : 'Částka'}: ${money(pay.total_cents)}`,

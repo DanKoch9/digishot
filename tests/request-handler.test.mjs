@@ -183,3 +183,37 @@ test('checkout redirects and errors also prevent caching and referrer disclosure
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
     }
 });
+
+test('only the configured dev checkout loads Dahlia, and return strips the Session query from the asset request', async () => {
+    let assetUrl;
+    const configured = { ...env, ENVIRONMENT: 'preview', STRIPE_CAMERA_PRICE_ID: 'price_camera',
+        STRIPE_SECRET_KEY: 'sk_test_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_test_public', STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+        ASSETS: { async fetch(request) {
+            assetUrl = request.url;
+            return new Response('<html><head></head><body></body></html>', { headers: {
+                'Content-Type': 'text/html', 'Content-Security-Policy': "script-src 'self'",
+            } });
+        } },
+    };
+    const dev = 'https://dev.trydigishot.com';
+    const page = await handleRequest(new Request(dev + '/order/'), configured);
+    assert.match(await page.text(), /<head><script src="https:\/\/js\.stripe\.com\/dahlia\/stripe\.js"><\/script><\/head>/);
+    assert.match(page.headers.get('Content-Security-Policy'), /frame-src [^;]*https:\/\/hooks\.stripe\.com/);
+    assert.doesNotMatch(page.headers.get('Content-Security-Policy'), /analytics|google/);
+    const returning = await handleRequest(new Request(dev + '/return?session_id=cs_test_private'), configured);
+    assert.equal(assetUrl, dev + '/order/');
+    assert.equal(returning.headers.get('Cache-Control'), 'no-store');
+    assert.equal(returning.headers.get('Referrer-Policy'), 'no-referrer');
+    assert.doesNotMatch(returning.headers.get('Content-Security-Policy'), /stripe\.com/);
+    assert.doesNotMatch(await returning.text(), /stripe\.com|cs_test_private/);
+    for (const [url, settings] of [
+        [dev + '/order/', { ...configured, STRIPE_SECRET_KEY: 'sk_live_invalid' }],
+        ['https://trydigishot.com/order/', { ...configured, ENVIRONMENT: 'production' }],
+        [dev + '/', configured],
+    ]) {
+        const response = await handleRequest(new Request(url), settings);
+        assert.doesNotMatch(response.headers.get('Content-Security-Policy'), /stripe\.com/);
+        assert.doesNotMatch(await response.text(), /stripe\.com/);
+    }
+    assert.equal((await handleRequest(new Request('https://trydigishot.com/return'), { ...configured, ENVIRONMENT: 'production' })).status, 404);
+});

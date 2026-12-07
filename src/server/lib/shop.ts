@@ -20,13 +20,15 @@ export interface ShopOrder {
     message_template: string; vs_prefix: string; variable_symbol: string; constant_symbol: string;
     specific_symbol: string; due_date: string; status: string; environment: string;
     created_at: string; language: 'cz' | 'en';
+    payment_method: 'bank_transfer' | 'stripe'; stripe_session_id: string | null;
 }
 
 // Public receipt queries never need customer details or the stored credential.
 export const ORDER_PAYMENT_COLUMNS = 'id, variant, status, price_cents, shipping_cents, iban, recipient, '
-    + 'variable_symbol, constant_symbol, specific_symbol, due_date, message_template, environment';
+    + 'variable_symbol, constant_symbol, specific_symbol, due_date, message_template, environment, payment_method';
 export type OrderPayment = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'price_cents' | 'shipping_cents' | 'iban'
-    | 'recipient' | 'variable_symbol' | 'constant_symbol' | 'specific_symbol' | 'due_date' | 'message_template' | 'environment'>;
+    | 'recipient' | 'variable_symbol' | 'constant_symbol' | 'specific_symbol' | 'due_date' | 'message_template'
+    | 'environment' | 'payment_method'>;
 
 export const ORDER_NOTIFICATION_TO = 'jan.michalek@trydigishot.com';
 export const ORDER_NOTIFICATION_CC = ['support@trydigishot.com'];
@@ -51,8 +53,7 @@ export function json(value: unknown, status = 200): Response {
     } });
 }
 
-export async function readJson(request: Request): Promise<Record<string, unknown>> {
-    if (request.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') throw new Error('INVALID_BODY');
+export async function readBodyBytes(request: Request, limit: number): Promise<Uint8Array> {
     const reader = request.body?.getReader();
     if (!reader) throw new Error('INVALID_BODY');
     const chunks: Uint8Array[] = [];
@@ -61,12 +62,18 @@ export async function readJson(request: Request): Promise<Record<string, unknown
         const { done, value } = await reader.read();
         if (done) break;
         length += value.length;
-        if (length > 8192) { await reader.cancel(); throw new Error('INVALID_BODY'); }
+        if (length > limit) { await reader.cancel(); throw new Error('INVALID_BODY'); }
         chunks.push(value);
     }
     const bytes = new Uint8Array(length);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    return bytes;
+}
+
+export async function readJson(request: Request): Promise<Record<string, unknown>> {
+    if (request.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') throw new Error('INVALID_BODY');
+    const bytes = await readBodyBytes(request, 8192);
     let decoded: string;
     try { decoded = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes); }
     catch { throw new Error('INVALID_BODY'); }
@@ -118,6 +125,10 @@ export function orderNumber(order: Pick<ShopOrder, 'id'>): string {
 export function paymentDetails(order: OrderPayment) {
     const number = orderNumber(order);
     const total = order.price_cents + order.shipping_cents;
+    const receipt = { number, variant: order.variant, status: order.status, price_cents: order.price_cents,
+        shipping_cents: order.shipping_cents, total_cents: total, currency: 'CZK', payment_method: order.payment_method,
+        test: order.environment !== 'production' };
+    if (order.payment_method === 'stripe') return receipt;
     const message = order.message_template.replaceAll('{order}', number).replaceAll('{vs}', order.variable_symbol).slice(0, 60);
     // ASCII transliteration keeps Czech bank interoperability and compact codes.
     const encode = (text: string) => encodeURIComponent(text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase())
@@ -127,11 +138,9 @@ export function paymentDetails(order: OrderPayment) {
     if (order.recipient) fields.push(`RN:${encode(order.recipient)}`);
     if (order.constant_symbol) fields.push(`X-KS:${order.constant_symbol}`);
     if (order.specific_symbol) fields.push(`X-SS:${order.specific_symbol}`);
-    return { number, variant: order.variant, status: order.status, price_cents: order.price_cents,
-        shipping_cents: order.shipping_cents, total_cents: total, currency: 'CZK', iban: order.iban,
+    return { ...receipt, iban: order.iban,
         recipient: order.recipient, variable_symbol: order.variable_symbol, constant_symbol: order.constant_symbol,
-        specific_symbol: order.specific_symbol, due_date: order.due_date, message, spayd: 'SPD*1.0*' + fields.join('*'),
-        test: order.environment !== 'production' };
+        specific_symbol: order.specific_symbol, due_date: order.due_date, message, spayd: 'SPD*1.0*' + fields.join('*') };
 }
 
 export async function getShopSettings(env: ServerEnv): Promise<ShopSettings> {

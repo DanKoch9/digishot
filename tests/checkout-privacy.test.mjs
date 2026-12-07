@@ -50,7 +50,7 @@ test('malformed receipt credentials cannot become an API URL or authorization he
 });
 
 test('checkout never initializes analytics even if its loader is included accidentally', () => {
-  for (const pathname of ['/order', '/order/', '/order/index.html', '/ORDER']) {
+  for (const pathname of ['/order', '/order/', '/order/index.html', '/ORDER', '/return', '/return/']) {
     const window = { location: { origin: 'https://trydigishot.com', pathname } };
     vm.runInNewContext(analyticsSource, { window, document: new Proxy({}, { get() { throw new Error('Analytics accessed the checkout document'); } }) });
     assert.equal(window.dataLayer, undefined, pathname);
@@ -76,7 +76,9 @@ class Element {
 const androidChrome = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
 const iphoneSafari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
-async function checkout({ succeed = true, existing, paymentOrder, navigator = {}, autoVerify = true, missing = [], credentialError = false, confirmFailures = 0, holdConfirmation = false, stock, soldOut = false } = {}) {
+async function checkout({ succeed = true, existing, paymentOrder, navigator = {}, autoVerify = true, missing = [], credentialError = false,
+  confirmFailures = 0, holdConfirmation = false, stock, soldOut = false, stripeKey, Stripe, sessionResponse, lang,
+  pathname = '/order', search = '?variant=blush' } = {}) {
   navigator.userAgent ??= androidChrome;
   const elements = new Map();
   const element = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
@@ -91,19 +93,20 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
   const browser = { sessionStorage: storage(existing ? [[storageKey, JSON.stringify(existing)]] : []), localStorage: storage() };
   const document = {
     getElementById: id => missing.includes(id) ? null : element(id),
-    documentElement: { classList: { remove() {} } },
+    documentElement: { classList: { remove() {}, contains: () => true } },
     querySelectorAll: () => [], createElement: () => new Element(),
     addEventListener() {}, head: { append() {} },
   };
-  const window = { addEventListener: (type, listener) => { events[type] = listener; }, scrollTo() {}, turnstile: {
+  const location = { pathname, search, assign(value) { this.href = value; } };
+  const window = { Stripe, addEventListener: (type, listener) => { events[type] = listener; }, scrollTo() {}, turnstile: {
     render(selector, options) { verificationOptions = options; if (autoVerify) options.callback('verification-token'); return 1; },
     reset() { if (autoVerify) verificationOptions.callback('verification-token'); },
   } };
   const context = vm.createContext({
-    document, window, navigator, File, atob, location: { search: '?variant=blush' }, URLSearchParams, Intl,
+    document, window, navigator, File, atob, location, URLSearchParams, Intl,
     crypto: credentialError ? { randomUUID() { throw new Error('Credentials unavailable'); } } : webcrypto,
     VARIANTS, COPY, stockLabel,
-    getPreference: () => null, setPreference() {}, initPreferences() {},
+    getPreference: key => key === 'digishot_lang' ? lang : null, setPreference() {}, initPreferences() {},
     createShopCountdown: () => ({ render() {}, update() {} }), shopOpeningDelay: () => null, shopOpeningMessage: () => '',
     receiptView: paymentOrder ? receiptView : () => ({ payable: false, details: [], status: 'paid', title: 'Paid' }),
     paymentQr: () => ({ svg: '<svg></svg>', png: 'data:image/png;base64,cGF5bWVudCBRUiBieXRlcw==' }),
@@ -113,7 +116,8 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     clearTimeout: id => timers.delete(id), setTimeout: callback => { const id = ++timerId; timers.set(id, callback); return id; },
     fetch: async (url, options) => {
       requests.push({ url, options });
-      if (url === '/api/shop/config') return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock }) };
+      if (url === '/api/shop/config') return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey }) };
+      if (url === '/api/create-checkout-session') return sessionResponse || { ok: true, json: async () => ({ client_secret: 'cs_test_mock_secret' }) };
       if (url === '/api/orders' && soldOut) return { ok: false, status: 409, json: async () => ({ code: 'OUT_OF_STOCK' }) };
       const isClaim = url.endsWith('/claim-payment');
       if (isClaim && holdConfirmation) await new Promise(resolve => { releaseConfirmation = resolve; });
@@ -124,9 +128,9 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
   });
   vm.runInContext(orderSource, context);
   await context.checkoutInitialized;
-  return { form, requests, browser, events, element, showPayment: context.showPayment,
+  return { form, requests, browser, events, element, location, showPayment: context.showPayment,
     confirm: () => element('confirm-payment').events.click(), releaseConfirmation: () => releaseConfirmation(),
-    verification: () => verificationOptions, expireTimer: () => { for (const callback of [...timers.values()]) callback(); },
+    verification: () => verificationOptions, expireTimer: () => Promise.all([...timers].map(([id, callback]) => { timers.delete(id); return callback(); })),
     submit: () => form.events.submit({ preventDefault() {}, currentTarget: form }) };
 }
 
@@ -252,6 +256,104 @@ test('optional bank controls cannot stop checkout on older HTML and credential f
 const paymentOrder = { number: 'DS-0000001', variant: 'blush', status: 'awaiting_payment', due_date: '2099-12-01',
   price_cents: 149000, shipping_cents: 7900, total_cents: 156900, iban: 'CZ5855000000001265098001',
   variable_symbol: '260000001', spayd: 'SPD*1.0*ACC:CZ5855000000001265098001*AM:1569.00*CC:CZK*X-VS:260000001' };
+
+test('a saved Stripe receipt resumes the expanded form and confirms once without exposing the receipt or customer', async () => {
+  const stripeOrder = { ...paymentOrder, payment_method: 'stripe', test: true };
+  let confirms = 0, onConfirm, confirmEvent, mounted;
+  const form = {
+    on(name, callback) { assert.equal(name, 'confirm'); onConfirm = callback; },
+    mount(selector) { mounted = selector; }, destroy() { mounted = null; },
+  };
+  const app = await checkout({ existing: capability, paymentOrder: stripeOrder, stripeKey: 'pk_test_example', lang: 'en',
+    Stripe(key, { locale }) {
+      assert.equal(key, 'pk_test_example'); assert.equal(locale, 'en');
+      return { initCheckoutFormSdk({ clientSecret, appearance }) {
+        assert.equal(clientSecret, 'cs_test_mock_secret'); assert.equal(appearance.theme, 'night');
+        return {
+          createForm({ layout }) { assert.equal(layout, 'expanded'); return form; },
+          async loadActions() { return { type: 'success', actions: { async confirm({ formConfirmEvent }) {
+            confirms++; confirmEvent = formConfirmEvent;
+            return { type: 'error', error: { message: 'Declined.' } };
+          } } }; },
+        };
+      } };
+    } });
+  assert.equal(mounted, '#checkout-form');
+  assert.equal(app.element('test-banner').textContent, COPY.en.stripeTest);
+  assert.equal(app.element('payment-qr-panel').hidden, true);
+  assert.equal(app.element('confirm-payment').hidden, true);
+  assert.doesNotMatch(JSON.stringify(receiptView(stripeOrder, 'en').details), /iban|recipient|260000001/);
+  const sessionRequest = app.requests.find(r => r.url === '/api/create-checkout-session');
+  assert.equal(sessionRequest.options.headers.Authorization, 'Bearer ' + capability.receipt_token);
+  assert.equal(sessionRequest.options.method, 'POST');
+  assert.equal(sessionRequest.options.redirect, 'error');
+  assert.equal(sessionRequest.options.referrerPolicy, 'no-referrer');
+  assert.equal(sessionRequest.options.cache, 'no-store');
+  assert.deepEqual(JSON.parse(sessionRequest.options.body), { order_id: capability.request_id });
+  assert.doesNotMatch(JSON.stringify([...app.browser.sessionStorage.values]), /_secret|Private/);
+  const event = {};
+  await Promise.all([onConfirm(event), onConfirm(event)]);
+  assert.equal(confirms, 1); assert.equal(confirmEvent, event);
+  assert.equal(app.element('order-error').textContent, COPY.en.stripeConfirmFailed + ' Declined.');
+  await app.confirm();
+  await app.element('refresh-order').events.click();
+  assert.equal(app.requests.filter(r => r.url === '/api/create-checkout-session').length, 1);
+  assert.ok(app.requests.every(r => r.url !== '/api/orders' && !r.url.endsWith('/claim-payment')));
+  app.showPayment({ ...stripeOrder, status: 'paid' });
+  assert.equal(mounted, null);
+});
+
+test('Stripe initialization failures preserve the saved order and can be retried', async () => {
+  for (const lang of ['cz', 'en']) {
+    const app = await checkout({ paymentOrder: { ...paymentOrder, payment_method: 'stripe', test: true },
+      lang, stripeKey: 'pk_test_example', Stripe() { throw new Error('SDK unavailable'); } });
+    await app.submit();
+    assert.equal(app.element('order-error').textContent, COPY[lang].stripeInitFailed);
+    assert.ok(app.browser.sessionStorage.getItem(storageKey));
+    await app.element('refresh-order').events.click();
+    assert.equal(app.requests.filter(r => r.url === '/api/create-checkout-session').length, 2);
+    assert.equal(app.requests.filter(r => r.url === '/api/orders').length, 1);
+  }
+});
+
+test('Stripe checkout keeps stock available if this tab cannot save its return credentials', async () => {
+  const app = await checkout({ stripeKey: 'pk_test_example' });
+  app.browser.sessionStorage.setItem = () => { throw new Error('Storage disabled'); };
+  await app.submit();
+  assert.equal(app.element('order-error').textContent, COPY.cz.receiptStorageFailed);
+  assert.equal(app.requests.filter(r => r.url === '/api/orders').length, 0);
+});
+
+test('a completed session awaiting its webhook sends the customer to the receipt', async () => {
+  const app = await checkout({ existing: capability, paymentOrder: { ...paymentOrder, payment_method: 'stripe' },
+    stripeKey: 'pk_test_example', Stripe() { throw new Error('A completed session must not mount a form'); },
+    sessionResponse: { ok: false, status: 409, json: async () => ({ code: 'PAYMENT_PENDING' }) } });
+  assert.equal(app.location.href, '/return');
+});
+
+test('return polls only the tab receipt until paid and ignores the session ID in the URL', async () => {
+  const stripeOrder = { ...paymentOrder, payment_method: 'stripe', test: true };
+  const settings = { pathname: '/return', search: '?session_id=cs_test_untrusted', paymentOrder: stripeOrder };
+  const emptyTab = await checkout(settings);
+  assert.equal(emptyTab.requests.length, 0);
+  assert.equal(emptyTab.element('checkout-view').hidden, true);
+  assert.equal(emptyTab.element('order-error').textContent, COPY.cz.missingReceipt);
+  const app = await checkout({ ...settings, existing: capability });
+  assert.equal(app.element('checkout-form').hidden, true);
+  assert.equal(app.element('resume-payment').hidden, false);
+  assert.equal(app.element('payment-status').textContent, COPY.cz.stripePending);
+  stripeOrder.status = 'paid';
+  await app.expireTimer();
+  assert.equal(app.element('payment-status').textContent, COPY.cz.paid);
+  assert.equal(app.element('resume-payment').hidden, true);
+  await app.expireTimer();
+  assert.equal(app.requests.length, 2);
+  for (const { url, options } of app.requests) {
+    assert.equal(url, '/api/orders/' + capability.request_id);
+    assert.equal(options.headers.Authorization, 'Bearer ' + capability.receipt_token);
+    assert.equal(options.method ?? 'GET', 'GET');
+  }
+});
 
 test('the payment message can be copied exactly as shown to the customer', async () => {
   const message = 'DigiShot 260000001';

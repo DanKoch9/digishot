@@ -15,7 +15,7 @@ run_worker_first = [
   "/admin/*", "/email", "/email/", "/email.html",
   "/", "/index.html", "/privacy", "/privacy.html", "/privacy/",
   "/landing", "/landing/", "/landing/index.html",
-  "/order", "/order/", "/order/index.html"
+  "/order", "/order/", "/order/index.html", "/return", "/return/"
 ]
 not_found_handling = "none"
 
@@ -89,6 +89,8 @@ class_name = "WaitlistRateLimiter"
 
 [previews.vars]
 ENVIRONMENT = "preview"
+STRIPE_CAMERA_PRICE_ID = "price_..."
+VITE_STRIPE_PUBLISHABLE_KEY = ""
 DEFAULT_DISCOUNT_CODE = "DROP20TEST"
 ALLOWED_ORIGINS = "https://dev.trydigishot.com"
 TURNSTILE_HOSTNAMES = "dev.trydigishot.com"
@@ -132,6 +134,8 @@ class_name = "WaitlistRateLimiter"
 
 [env.local.vars]
 ENVIRONMENT = "local"
+STRIPE_CAMERA_PRICE_ID = "price_..."
+VITE_STRIPE_PUBLISHABLE_KEY = ""
 DEFAULT_DISCOUNT_CODE = "DROP20TEST"
 ALLOWED_ORIGINS = "http://localhost:8787,http://127.0.0.1:8787"
 TURNSTILE_HOSTNAMES = "localhost,127.0.0.1"

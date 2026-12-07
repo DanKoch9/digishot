@@ -51,9 +51,34 @@ test('shop admin lists only its environment and explicitly limits returned order
     assert.deepEqual(Object.keys(data.orders[0]).sort(), [
         'id', 'variant', 'status', 'name', 'email', 'phone', 'street', 'city', 'postal_code', 'note',
         'price_cents', 'shipping_cents', 'variable_symbol', 'due_date', 'created_at',
-        'notification_status', 'notification_error', 'payment', 'customer_emails',
+        'notification_status', 'notification_error', 'payment', 'customer_emails', 'payment_method', 'has_stripe_session',
     ].sort());
     assert.doesNotMatch(JSON.stringify(data), /production customer|production@example|private-future-data/);
+});
+
+test('Stripe test orders use gateway confirmation and omit bank details from the notification queue', async t => {
+    const f = setup(t);
+    const id = f.insert('preview');
+    f.sqlite.prepare("UPDATE shop_orders SET payment_method = 'stripe', stripe_session_id = 'cs_test_existing' WHERE id = ?").run(id);
+    for (const status of ['paid', 'cancelled']) {
+        const response = await f.admin(`orders/${id}/status`, { method: 'POST', body: { previous: 'awaiting_payment', status } });
+        assert.equal(response.status, 409);
+    }
+    const messages = [];
+    Object.assign(f.env, { ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
+        messages.push(message);
+        return { messageId: String(messages.length) };
+    } } });
+    await processOrderNotifications(f.env);
+    f.sqlite.prepare("UPDATE shop_orders SET status = 'paid' WHERE id = ?").run(id);
+    await processOrderNotifications(f.env);
+    assert.equal(messages.length, 3);
+    for (const message of messages) {
+        assert.match(message.subject, /^\[TEST\]/);
+        assert.match(message.text, /Stripe/);
+        assert.doesNotMatch(message.text, /IBAN|Variable symbol|Platební údaje|cs_test_existing/);
+    }
+    assert.match(messages.at(-1).text, /Stripe potvrdil testovací platbu/);
 });
 
 test('shop admin cannot mutate or retry another environment even with its valid admin key', async t => {

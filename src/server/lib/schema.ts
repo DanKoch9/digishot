@@ -238,10 +238,15 @@ CREATE TABLE IF NOT EXISTS shop_settings (
     environment TEXT NOT NULL CHECK (environment IN ('production', 'preview', 'local')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    language TEXT NOT NULL DEFAULT 'cz' CHECK (language IN ('cz', 'en'))
+    language TEXT NOT NULL DEFAULT 'cz' CHECK (language IN ('cz', 'en')),
+    payment_method TEXT NOT NULL DEFAULT 'bank_transfer' CHECK (payment_method IN ('bank_transfer', 'stripe')),
+    stripe_session_id TEXT
 );`,
 
     `CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);`,
+
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_orders_stripe_session ON shop_orders(stripe_session_id)
+    WHERE stripe_session_id IS NOT NULL;`,
 
     `CREATE TABLE IF NOT EXISTS shop_order_notifications (
     order_id INTEGER PRIMARY KEY REFERENCES shop_orders(id),
