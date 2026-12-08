@@ -86,14 +86,16 @@ export function createOrders({ api, run, status, focusKey }) {
         const actions = element('div', 'studio-order-actions');
         const transitions = { awaiting_payment: ['paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
         for (const value of transitions[order.status] || []) {
-            if (stripe && (value === 'paid' || (order.status === 'awaiting_payment' && order.has_stripe_session)
+            if (stripe && (value === 'paid'
                 || order.status === 'paid' && (value === 'cancelled' || order.stripe_refund_status
                     || order.stripe_refunded_cents || order.stripe_disputed))) continue;
-            actions.append(action(`Mark ${labels[value].toLowerCase()}`, async () => {
+            const cancelStripe = stripe && value === 'cancelled';
+            actions.append(action(cancelStripe ? 'Cancel order' : `Mark ${labels[value].toLowerCase()}`, async () => {
                 await api(`orders/${order.id}/status`, 'POST', { status: value, previous: order.status });
                 await loadOrders();
                 status('Order updated.', 'success');
-            }, `${order.payment.number}: mark ${labels[value].toLowerCase()}?${value === 'paid' ? ' Verify the transfer in your bank first.' : ''}`));
+            }, cancelStripe ? `Cancel order ${order.payment.number} and close Stripe checkout?`
+                : `${order.payment.number}: mark ${labels[value].toLowerCase()}?${value === 'paid' ? ' Verify the transfer in your bank first.' : ''}`));
         }
         if (stripe && ['paid', 'shipped'].includes(order.status) && order.has_stripe_session && !order.stripe_disputed
             && order.stripe_refund_status !== 'succeeded') {

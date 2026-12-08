@@ -142,6 +142,53 @@ async function cancelUnpaidOrder(env: ServerEnv, orderId: string, sessionId: str
         .bind(orderId, env.ENVIRONMENT, sessionId).run();
 }
 
+async function closeStripeCheckout(env: ServerEnv, stripe: Stripe, orderId: string, sessionId: string) {
+    let session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (!matchesSession(session, env, orderId)) {
+        console.error(JSON.stringify({ event: 'stripe_order_session_mismatch', stripe_session_id: session.id }));
+        return;
+    }
+    if (session.status === 'open' && session.payment_status === 'unpaid') {
+        try {
+            session = await stripe.checkout.sessions.expire(sessionId);
+        } catch (error) {
+            // Checkout can complete or expire while the request to expire it is in flight.
+            session = await stripe.checkout.sessions.retrieve(sessionId);
+            if (session.status === 'open') throw error;
+        }
+    }
+    if (session.status === 'expired' && session.payment_status === 'unpaid') {
+        await cancelUnpaidOrder(env, orderId, sessionId);
+        return 'cancelled';
+    }
+    if (session.status === 'complete' && session.payment_status === 'paid') {
+        await applyPaidSession(env, session);
+        return 'paid';
+    }
+    return 'pending';
+}
+
+export async function cancelStripeOrder(env: ServerEnv, id: number) {
+    const order = await env.DB.prepare(`SELECT request_id, status, stripe_session_id FROM shop_orders
+        WHERE id = ? AND environment = ? AND payment_method = 'stripe'`)
+        .bind(id, env.ENVIRONMENT).first<{ request_id: string; status: string; stripe_session_id: string | null }>();
+    if (order?.status === 'cancelled') return json({ success: true });
+    if (order?.status === 'paid') return json({ error: 'Stripe payment completed. Refresh the order to refund it.' }, 409);
+    if (order?.status !== 'awaiting_payment' || !order.stripe_session_id) {
+        return json({ error: 'Order changed. Refresh before updating.' }, 409);
+    }
+    if (!stripeServerConfigured(env)) return json({ error: 'Stripe is unavailable' }, 503);
+    try {
+        const status = await closeStripeCheckout(env, stripeClient(env), order.request_id, order.stripe_session_id);
+        if (status === 'cancelled') return json({ success: true });
+        if (status === 'paid') return json({ error: 'Stripe payment completed. Refresh the order to refund it.' }, 409);
+        if (status === 'pending') return json({ error: 'Stripe payment confirmation is pending. Refresh the order before retrying.' }, 409);
+    } catch (error) {
+        logStripeError('stripe_cancellation_failed', error);
+    }
+    return json({ error: 'Stripe cancellation could not be confirmed. Refresh the order before retrying.' }, 503);
+}
+
 type RefundOrder = {
     id: number; stripe_payment_intent_id: string; stripe_refund_requested_at: number | null;
     stripe_refund_status: 'pending' | 'succeeded' | 'failed' | null;
@@ -222,14 +269,7 @@ export async function reconcileStripeOrders(env: ServerEnv) {
                 WHERE request_id = ? AND environment = ? AND status = 'awaiting_payment' AND stripe_reconcile_after <= unixepoch()`)
                 .bind(order.request_id, env.ENVIRONMENT).run();
             if (!claimed.meta.changes) continue;
-            let session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
-            if (!matchesSession(session, env, order.request_id)) {
-                console.error(JSON.stringify({ event: 'stripe_reconciliation_session_mismatch', stripe_session_id: session.id }));
-                continue;
-            }
-            if (session.status === 'open') session = await stripe.checkout.sessions.expire(session.id);
-            if (session.status === 'expired') await cancelUnpaidOrder(env, order.request_id, session.id);
-            else await applyPaidSession(env, session);
+            await closeStripeCheckout(env, stripe, order.request_id, order.stripe_session_id);
         } catch (error) {
             logStripeError('stripe_order_reconciliation_failed', error);
         }

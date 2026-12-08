@@ -26,7 +26,7 @@ function setup(t, origin = local) {
         country: 'CZ', variant: 'black', version: 1, accept_terms: true, 'cf-turnstile-response': 'fixture' };
     const cookie = origin === local ? seedAdminSession(db, env, local) : '';
     const sessions = new Map(), idempotency = new Map(), creates = [], refunds = new Map();
-    const gateway = { amountOffset: 0 };
+    const gateway = { amountOffset: 0, expireFailure: null };
 
     t.mock.method(globalThis, 'fetch', async (input, options) => {
         const url = new URL(input);
@@ -61,6 +61,12 @@ function setup(t, origin = local) {
         if (url.pathname.endsWith('/expire') && options.method === 'POST') {
             const id = url.pathname.split('/').at(-2);
             const session = sessions.get(id);
+            if (gateway.expireFailure === 'unavailable') {
+                return Response.json({ error: { message: 'Stripe unavailable' } }, { status: 503 });
+            }
+            if (session?.status === 'open' && gateway.expireFailure === 'paid') {
+                Object.assign(session, { status: 'complete', payment_status: 'paid' });
+            }
             if (session?.status === 'open') return Response.json(Object.assign(session, { status: 'expired' }));
         }
         const id = url.pathname.split('/').pop();
@@ -240,6 +246,47 @@ test('authenticated full refunds are idempotent and prevent shipping', async t =
     assert.equal(f.sqlite.prepare('SELECT stripe_refunded_cents FROM shop_orders').get().stripe_refunded_cents, 156900);
     assert.equal((await f.post('/api/admin/shop/orders/1/status', { status: 'shipped', previous: 'paid' },
         { Cookie: f.cookie })).status, 409);
+});
+
+test('admin cancellation closes unpaid Stripe Checkout before releasing stock and can be retried', async t => {
+    const f = setup(t);
+    assert.ok((await f.post('/api/orders', f.order)).ok);
+    assert.ok((await f.checkout()).ok);
+    const path = '/api/admin/shop/orders/1/status';
+    const body = { status: 'cancelled', previous: 'awaiting_payment' };
+    const cancel = () => f.post(path, body, { Cookie: f.cookie });
+    assert.equal((await f.post(path, body)).status, 401);
+
+    f.gateway.expireFailure = 'unavailable';
+    assert.equal((await cancel()).status, 503);
+    assert.equal(f.sessions.get('cs_test_1').status, 'open');
+    assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'awaiting_payment');
+    assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 1);
+
+    f.gateway.expireFailure = null;
+    const responses = await Promise.all([cancel(), cancel()]);
+    assert.ok(responses.every(response => response.ok));
+    assert.equal(f.sessions.get('cs_test_1').status, 'expired');
+    assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'cancelled');
+    assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 2);
+    assert.equal((await (await f.checkout()).json()).code, 'PAYMENT_EXPIRED');
+});
+
+test('admin cancellation preserves a Stripe payment that completes before Checkout expires', async t => {
+    const f = setup(t);
+    assert.ok((await f.post('/api/orders', f.order)).ok);
+    assert.ok((await f.checkout()).ok);
+    f.gateway.expireFailure = 'paid';
+
+    const response = await f.post('/api/admin/shop/orders/1/status', { status: 'cancelled', previous: 'awaiting_payment' },
+        { Cookie: f.cookie });
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /payment completed/i);
+    const order = f.sqlite.prepare('SELECT status, stripe_payment_intent_id FROM shop_orders').get();
+    assert.equal(order.status, 'paid');
+    assert.equal(order.stripe_payment_intent_id, 'pi_cs_test_1');
+    assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 1);
+    assert.equal(f.refunds.size, 0);
 });
 
 test('production live mode requires an explicit switch and accepts a paid webhook after rollback', async t => {

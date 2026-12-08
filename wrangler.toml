@@ -47,8 +47,9 @@ migrations_dir = "migrations"
 
 [vars]
 ENVIRONMENT = "production"
-STRIPE_CHECKOUT_ENABLED = "false"
+STRIPE_CHECKOUT_ENABLED = "true"
 ALLOWED_ORIGINS = "https://trydigishot.com,https://www.trydigishot.com"
+VITE_STRIPE_PUBLISHABLE_KEY = "pk_live_51UjKp0IyzYXoXzAII9tki1QOJZzMrRQq8o2jgSqWL4qSOusYlSXldsMfAhyWKZAqCQ04rXBgwH5bOTNOVbo5Era900pCrSJbuh"
 TURNSTILE_HOSTNAMES = "trydigishot.com,www.trydigishot.com"
 # Set to the managed widget's PUBLIC key before deploying. TURNSTILE_SECRET is a secret.
 TURNSTILE_SITEKEY = "0x4AAAAAAFW_3XQvVBM5dyW1"

@@ -297,8 +297,8 @@ test('wiping while orders load prevents late responses from restoring customer d
     assert.equal(app.nodes.get('save-settings').disabled, true);
 });
 
-test('cancelling removes an order from the main view and the sidebar opens cancelled orders', async () => {
-    let current = { ...order };
+test('cancelling unpaid Stripe Checkout removes the order from the main view and moves it to cancelled orders', async () => {
+    let current = { ...order, payment_method: 'stripe', has_stripe_session: 1 };
     const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) => {
         if (path.endsWith('/status')) {
             current = { ...current, status: JSON.parse(options.body).status };
@@ -311,8 +311,10 @@ test('cancelling removes an order from the main view and the sidebar opens cance
         return shopReply(path, options);
     } });
     const buttons = node => [node, ...node.children.flatMap(buttons)];
-    buttons(app.nodes.get('orders')).find(node => node.textContent === 'Mark cancelled').emit('click');
+    buttons(app.nodes.get('orders')).find(node => node.textContent === 'Cancel order').emit('click');
     await flush();
+    const update = app.calls.find(([path]) => path.endsWith('/orders/1/status'));
+    assert.deepEqual(JSON.parse(update[1].body), { status: 'cancelled', previous: 'awaiting_payment' });
     assert.doesNotMatch(textOf(app.nodes.get('orders')), /DS-0000001/);
     assert.equal(app.nodes.get('order-count').textContent, '(0)');
     app.nodes.get('nav-cancelled-orders').emit('click');
