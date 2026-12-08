@@ -467,6 +467,15 @@ html.dark .ds-input::placeholder {
   .dark .home-hero-purchase [data-stock-status], .dark .home-product-details > [data-stock-status]{color:#a3ada7}
   .home-hero-purchase p:empty { display: none; }
 
+  /* Pre-order price: big number, saving chip, future regular price as a small note */
+  .home-price-block{display:inline-flex;flex-direction:column;gap:2px}
+  .home-price-main{display:inline-flex;align-items:center;gap:8px}
+  .home-price-block .home-price{font-size:1.5rem;font-weight:800;line-height:1.1;letter-spacing:-.01em}
+  .home-price-save{padding:2px 7px;border-radius:4px;background:var(--color-emerald);color:#071b14;font:800 12px/1.4 var(--font-mono);white-space:nowrap}
+  .home-price-note{font:500 11px/1.4 var(--font-mono);color:#556259;white-space:nowrap}
+  .dark .home-price-note{color:#a3ada7}
+  .home-price-save[hidden], .home-price-note[hidden]{display:none}
+
   /* Payment methods under the hero CTA */
   /* Film strip under the hero: real DigiShot photos, slow loop, pauses on hover */
   .home-pay-methods{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;list-style:none}
