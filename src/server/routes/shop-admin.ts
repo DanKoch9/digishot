@@ -2,7 +2,7 @@ import type { ServerEnv } from '../env.ts';
 import { requireAdminSession } from '../lib/admin-session.ts';
 import { getShopSettings, getShopStock, json, orderNumber, readJson, validateSettings, VARIANTS, type ShopOrder, type ShopStock } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
-import { refundStripeOrder } from './stripe.ts';
+import { cancelStripeOrder, refundStripeOrder } from './stripe.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
     | 'postal_code' | 'note' | 'price_cents' | 'shipping_cents' | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'>
@@ -98,6 +98,9 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                             AND stripe_refunded_cents = 0 AND stripe_disputed = 0)
                         OR (status = 'awaiting_payment' AND ? = 'cancelled' AND stripe_session_id IS NULL)) RETURNING id`)
                     .bind(body.status, id, body.previous, env.ENVIRONMENT, body.status, body.status).first();
+                if (!result && body.previous === 'awaiting_payment' && body.status === 'cancelled') {
+                    return await cancelStripeOrder(env, id);
+                }
                 if (!result) return json({ error: 'Order changed. Refresh before updating.' }, 409);
                 if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
                     console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
