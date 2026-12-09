@@ -444,8 +444,6 @@ html.dark .ds-input::placeholder {
   .home-section h2 { font-size: clamp(1.9rem, 4vw, 3.75rem); font-weight: 800; line-height: 1.1; letter-spacing: -.045em; }
   .home-gallery { background: #f8faf7; color: #171b19; }
   .dark .home-gallery { background: #111212; color: #f8f8f5; }
-  .landing-proof { display: block; max-width: 54rem; margin-top: clamp(18px, 3vw, 34px); }
-  .landing-proof img { width: 100%; }
   .home-gallery-grid, .home-gallery-secondary { display: grid; align-items: start; gap: clamp(8px, 1.4vw, 18px); }
   .home-gallery-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); margin-top: clamp(18px, 3vw, 34px); }
   .home-gallery-secondary { grid-template-columns: minmax(0, 16fr) minmax(0, 9fr); }
