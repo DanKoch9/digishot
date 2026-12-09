@@ -2,34 +2,19 @@ export const I18N = {
   cz: {
     navVariants: 'Barevné edice',
     navGallery: 'Galerie fotek',
-    navCta: 'Objednat →',
+    navCta: 'Objednat foťák →',
     heroBadge: 'DIGICAM COMEBACK JE TADY',
     heroTitle: 'DigiShot',
     heroSubtitle: 'Digitální foťák bez displeje.',
     heroChooseColor: 'Vyber si svůj styl:',
-    heroEmailPlaceholder: 'Tvůj e-mail pro slevový kód',
-    heroSubmitBtn: 'Rezervovat si místo',
-    heroMicrocopy: 'Nic neplatíš předem. Jen ti pošleme kód na −20 % a dáme vědět, až drop odstartuje.',
     heroChip1: 'Bez displeje',
     heroChip2: 'Xenonový blesk',
     heroChip3: 'Do mobilu za 5 s přes USB‑C',
     heroChip4: 'Karta na ~500 fotek v balení',
-    heroStepsTitle: 'Jak to funguje?',
-    heroStep1: 'Dnes: necháš nám e-mail a vybereš barvu. Hotovo za 10 vteřin.',
-    heroStep2: 'Před dropem: přijde ti soukromý odkaz s 2h náskokem.',
-    heroStep3: 'Po dropu: zaplatíš 1 490 Kč (místo 1 890 Kč) až když je foťák připravený k odeslání – a pak už jen fotíš.',
-    heroSuccessReserved: '✓ Místo v Dropu #1 rezervováno pro edici:',
-    heroSuccessCode: 'Tvůj kód na 20% slevu:',
-    heroSuccessNote: 'Místo v Dropu #1 máš bezpečně rezervované. Kód DROP20 platí po spuštění dropu.',
-    passNumberLabel: 'Číslo passu:',
-    editionLabel: 'Rezervovaná edice:',
-    dropStatusLabel: 'Stav dropu:',
-    mobileRemainingLabel: 'LIMITOVANÁ SÉRIE',
     variantsTag: '5 IKONICKÝCH EDIC',
     variantsHeading: 'Vyber si barvu',
     variantsSubheading: 'Všechny varianty mají drsný retro blesk a okamžité USB-C propojení s mobilem.',
     variantsSelectColor: 'Zvolit barvu:',
-    variantsReserveBtn: 'Zarezervovat v dropu #1 (sleva -20 %)',
     specNoScreenTitle: 'Bez displeje',
     specNoScreenDesc: 'Fotky si prohlédneš až po přenosu.',
     specFlashTitle: 'Xenonový blesk',
@@ -53,103 +38,27 @@ export const I18N = {
     },
     gallerySubheading: 'Reálné momenty pořízené přímo fotoaparátem DigiShot.',
     footerTagline: 'Tajemství noci zachycené v retro stylu. Žádné displeje, žádné přetvářky.',
-    footerSubscribeBtn: 'Odebírat',
     footerSupportTitle: 'Zákaznická podpora',
     footerCopyright: '© 2026 DigiShot. Všechna práva vyhrazena.',
-    turnstileLoading: 'Načítám bezpečnostní ověření…',
-    turnstileWaiting: 'Dokonči bezpečnostní ověření před odesláním.',
-    turnstileReady: 'Bezpečnostní ověření je hotové.',
-    turnstileRequired: 'Nejdřív prosím dokonči bezpečnostní ověření.',
-    turnstileExpired: 'Ověření vypršelo nebo už bylo použité. Dokonči prosím nové ověření a zkus to znovu.',
-    turnstileInvalid: 'Ověření nebylo platné. Dokonči prosím nové ověření a zkus to znovu.',
-    turnstileError: 'Ověření se nepodařilo. Obnov ho a zkus to znovu.',
-    turnstileUnavailable: 'Bezpečnostní ověření se nepodařilo načíst. Zkontroluj připojení a obnov ověření.',
-    turnstileValidationUnavailable: 'Server teď nemůže zkontrolovat bezpečnostní ověření. Zkus registraci znovu za chvíli.',
-    turnstileRetry: 'Obnovit ověření',
-    copyBtnText: 'Kopírovat',
-    copyBtnSuccess: '✓ Zkopírováno',
     footerPrivacy: 'Zásady ochrany osobních údajů',
     footerTerms: 'Obchodní podmínky',
-    // Order page
-    orderStep: 'Krok 2 ze 2',
-    orderDiscountBadge: 'Sleva 20 % (1 490 Kč / 60 €)',
-    orderBack: '← Zpět',
-    orderTitle: 'Tvoje místo v Dropu #1 je skoro jisté.',
-    orderSubtitle: 'Ještě pár rychlých detailů a jsi na listu. Kód na −20 % a odkaz s 2h náskokem ti pak přijdou e-mailem.',
-    orderEmailLabel: 'Tvůj e-mail:',
-    orderEmailPlaceholder: 'tvuj.email@gmail.com',
-    orderEmailSentTo: 'Kód pošleme na',
-    orderChangeEmail: '[změnit]',
-    orderColorLabel: 'Vyber si svůj vibe',
-    orderColorHelper: 'Barvu můžeš kdykoli později změnit.',
-    orderNameLabel: 'Jméno (nepovinné)',
-    orderNamePlaceholder: 'např. Jan Novák',
-    orderPhoneLabel: 'Číslo (nepovinné)',
-    orderPhonePlaceholder: '+420 777 123 456',
-    orderPhoneHelper: 'Kdyby se něco změnilo s dropem, ozveme se. Nic jiného.',
-    orderCta: 'Jsem in',
-    orderSubCta: 'Odesláním se k ničemu nezavazuješ. Rozmyslet si to můžeš kdykoli.',
-    orderVariantBlushDesc: 'pastel & glitter',
-    orderVariantWhiteDesc: 'čistý Y2K',
-    orderVariantClassicDesc: 'vintage koňak',
-    orderVariantPurpleDesc: 'neonový rave',
-    orderVariantNoirDesc: 'matná noc',
-    orderStepsTitle: 'Jak to funguje?',
-    orderStep1: 'Dnes: vybereš barvu a necháš kontakt. Hotovo za 10 vteřin.',
-    orderStep2: 'Před dropem: přijde ti soukromý odkaz s 2h náskokem.',
-    orderStep3: 'Po dropu: zaplatíš 1 490 Kč (místo 1 890 Kč) až když je foťák ready – a pak už jen fotíš.',
-    orderFaqTitle: 'Časté otázky (FAQ)',
-    orderFaq1Q: 'Je to fakt bez rizika?',
-    orderFaq1A: 'Jo. Teď si jen držíš místo. Platit budeš až ve chvíli, kdy je foťák připravený k odeslání – a i tehdy se můžeš rozhodnout, že ne.',
-    orderFaq2Q: 'Kdy a kolik zaplatím?',
-    orderFaq2A: '1 490 Kč (60 €) s kódem DROP20, běžná cena je 1 890 Kč. Odkaz na platbu ti pošleme e-mailem. Přesný termín dropu ještě ladíme – dáme vědět jako prvním tobě.',
-    orderFaq3Q: 'Co dostanu v krabici?',
-    orderFaq3A: 'Foťák, paměťovou kartu (~500 fotek), USB-C kabel a řemínek na ruku. Fotíš hned po vybalení.',
-    orderFaq4Q: 'Kdo za tím stojí?',
-    orderFaq4A: 'Malý tým z Česka – Honza, David a Dany. Na každou zprávu odpovídá skutečný člověk. Napiš nám na IG/TikTok @trydigishot.',
-    orderSuccessTitle: 'Jsi v Dropu #1!',
-    orderSuccessText: 'Podrželi jsme ti {barva}. Na {email} ti právě letí potvrzení.',
-    orderSuccessNextTitle: 'Co bude dál:',
-    orderSuccessStep1: 'Teď: mrkni do schránky (kdyžtak i do spamu / Promoakcí).',
-    orderSuccessStep2: 'Před dropem: pošleme ti odkaz s 2h náskokem a kódem DROP20.',
-    orderSuccessStep3: 'Až budou foťáky ready: zaplatíš 1 490 Kč a posíláme.',
-    orderSuccessFollow: 'Sleduj nás na @trydigishot',
-    orderSuccessShare: 'Pošli to kámošce, ať máte stejný',
-    orderSuccessBackHome: 'Zpět na web →',
-    orderSuccessSecondary: 'Sleduj nás na @trydigishot · Pošli to kámošce, ať máte stejný',
-    orderFooterText: '© DigiShot 2026 • Malý tým z Česka (Honza, David a Dany)'
   },
   en: {
     navVariants: 'Color Editions',
     navGallery: 'Photo Gallery',
-    navCta: 'Order →',
+    navCta: 'Order camera →',
     heroBadge: 'THE DIGICAM COMEBACK IS HERE',
     heroTitle: 'DigiShot',
     heroSubtitle: 'A digital camera with no screen.',
     heroChooseColor: 'Pick your style:',
-    heroEmailPlaceholder: 'Your email for the discount code',
-    heroSubmitBtn: 'Save my spot',
-    heroMicrocopy: 'No upfront payment. We\'ll just send your 20% code and ping you when the drop goes live.',
     heroChip1: 'No screen',
     heroChip2: 'Xenon flash',
     heroChip3: 'To your phone in 5 s via USB‑C',
     heroChip4: 'Card for ~500 photos included',
-    heroStepsTitle: 'How it works',
-    heroStep1: 'Today: drop your email and pick a color. Done in 10 seconds.',
-    heroStep2: 'Before the drop: you get a private link with a 2-hour head start.',
-    heroStep3: 'After the drop: pay €60 only once your camera is ready to ship – then just shoot.',
-    heroSuccessReserved: '✓ Spot in Drop #1 reserved for edition:',
-    heroSuccessCode: 'Your 20% discount code:',
-    heroSuccessNote: 'Your spot in Drop #1 is safely reserved. DROP20 code valid once drop launches.',
-    passNumberLabel: 'Pass Number:',
-    editionLabel: 'Reserved Edition:',
-    dropStatusLabel: 'Drop Status:',
-    mobileRemainingLabel: 'LIMITED RUN',
     variantsTag: '5 ICONIC EDITIONS',
     variantsHeading: 'Choose your color',
     variantsSubheading: 'All variants feature a harsh retro flash and instant USB-C phone sync.',
     variantsSelectColor: 'Select Color:',
-    variantsReserveBtn: 'Reserve in Drop #1 (-20% OFF)',
     specNoScreenTitle: 'No screen',
     specNoScreenDesc: 'See your photos after transferring them.',
     specFlashTitle: 'Xenon flash',
@@ -173,71 +82,10 @@ export const I18N = {
     },
     gallerySubheading: 'Real chaotic moments captured directly with DigiShot.',
     footerTagline: 'The secret of the night captured in lo-fi retro style. No screens, no faking.',
-    footerSubscribeBtn: 'Subscribe',
     footerSupportTitle: 'Customer support',
     footerCopyright: '© 2026 DigiShot. All rights reserved.',
-    turnstileLoading: 'Loading security verification…',
-    turnstileWaiting: 'Complete the security verification before submitting.',
-    turnstileReady: 'Security verification complete.',
-    turnstileRequired: 'Please complete the security verification first.',
-    turnstileExpired: 'Your verification expired or was already used. Complete a fresh verification and try again.',
-    turnstileInvalid: 'Your verification was invalid. Complete a fresh verification and try again.',
-    turnstileError: 'Verification failed. Refresh it and try again.',
-    turnstileUnavailable: 'Security verification could not load. Check your connection and refresh the verification.',
-    turnstileValidationUnavailable: 'The server cannot check your security verification right now. Please try registering again shortly.',
-    turnstileRetry: 'Refresh verification',
-    copyBtnText: 'Copy',
-    copyBtnSuccess: '✓ Copied',
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms & Conditions',
-    // Order page
-    orderStep: 'Step 2 of 2',
-    orderDiscountBadge: '20% OFF (€60 / 1,490 CZK)',
-    orderBack: '← Back',
-    orderTitle: 'Your Drop #1 spot is almost locked.',
-    orderSubtitle: 'Just a few quick details and you\'re on the list. Your 20% code and 2-hour head-start link will land in your inbox.',
-    orderEmailLabel: 'Your email:',
-    orderEmailPlaceholder: 'your.email@gmail.com',
-    orderEmailSentTo: 'We\'ll send the code to',
-    orderChangeEmail: '[change]',
-    orderColorLabel: 'Pick your vibe',
-    orderColorHelper: 'You can change the color later anytime.',
-    orderNameLabel: 'Name (optional)',
-    orderNamePlaceholder: 'e.g. Alex Novak',
-    orderPhoneLabel: 'Phone (optional)',
-    orderPhonePlaceholder: '+420 777 123 456',
-    orderPhoneHelper: 'Only if something changes with the drop. Nothing else.',
-    orderCta: 'I\'m in',
-    orderSubCta: 'Submitting doesn\'t commit you to anything. You can change your mind anytime.',
-    orderVariantBlushDesc: 'pastel & glitter',
-    orderVariantWhiteDesc: 'clean Y2K',
-    orderVariantClassicDesc: 'vintage cognac',
-    orderVariantPurpleDesc: 'neon rave',
-    orderVariantNoirDesc: 'matte night',
-    orderStepsTitle: 'How it works',
-    orderStep1: 'Today: pick your color and drop your contact. Done in 10 seconds.',
-    orderStep2: 'Before the drop: you get a private link with a 2-hour head start.',
-    orderStep3: 'After the drop: pay €60 only once your camera is ready to ship – then just shoot.',
-    orderFaqTitle: 'Frequently Asked Questions (FAQ)',
-    orderFaq1Q: 'Is it really risk-free?',
-    orderFaq1A: 'Yes. You\'re just saving your spot. You only pay once the camera is ready to ship – and even then, you can opt out.',
-    orderFaq2Q: 'When and how much do I pay?',
-    orderFaq2A: '€60 (1,490 CZK) with code DROP20, regular price is €75. We\'ll email the payment link. Exact drop date is being finalized – you\'ll be the first to know.',
-    orderFaq3Q: 'What\'s in the box?',
-    orderFaq3A: 'Camera, microSD card (~500 photos), USB-C cable, and wrist strap. Shoot right out of the box.',
-    orderFaq4Q: 'Who is behind this?',
-    orderFaq4A: 'A small team from the Czech Republic – Honza, David, and Dany. A real human answers every message. Reach out on IG/TikTok @trydigishot.',
-    orderSuccessTitle: 'You\'re in Drop #1!',
-    orderSuccessText: 'We\'re holding {barva} for you. Confirmation is on its way to {email}.',
-    orderSuccessNextTitle: 'What happens next:',
-    orderSuccessStep1: 'Now: check your inbox (and spam / Promotions).',
-    orderSuccessStep2: 'Before drop: we\'ll send the link with a 2h head start and code DROP20.',
-    orderSuccessStep3: 'When cameras are ready: pay €60 and we ship.',
-    orderSuccessFollow: 'Follow us on @trydigishot',
-    orderSuccessShare: 'Send to a friend so you match',
-    orderSuccessBackHome: 'Back to site →',
-    orderSuccessSecondary: 'Follow us on @trydigishot · Send to a friend so you match',
-    orderFooterText: '© DigiShot 2026 • A small team from Czechia (Honza, David & Dany)'
   }
 };
 
@@ -246,15 +94,6 @@ export function renderTranslations(lang) {
   document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
   const t = I18N[lang];
   document.title = lang === 'en' ? 'DigiShot | Retro camera without a screen' : 'DigiShot | Retro foťák bez displeje';
-  for (const id of ['hero-email-label', 'footer-email-label']) {
-    const label = document.getElementById(id);
-    if (label) label.innerText = t.orderEmailLabel;
-  }
-  for (const [id, text] of [['modal-name-label', t.orderNameLabel], ['modal-email-label', t.orderEmailLabel], ['modal-phone-label', t.orderPhoneLabel]]) {
-    const label = document.getElementById(id);
-    if (label) label.innerText = text;
-  }
-
   // Header
   const navV = document.getElementById('nav-variants');
   if (navV) navV.innerText = t.navVariants;
@@ -308,45 +147,12 @@ export function renderTranslations(lang) {
   if (hSub) hSub.innerText = t.heroSubtitle;
   const hChoose = document.getElementById('hero-choose-color-label');
   if (hChoose) hChoose.innerText = t.heroChooseColor;
-  const hEmail = document.getElementById('hero-email-input');
-  if (hEmail) hEmail.placeholder = t.heroEmailPlaceholder;
   const hSubBtn = document.getElementById('hero-submit-btn-text');
-  if (hSubBtn) hSubBtn.innerText = t.heroSubmitBtn;
-  const hMicro = document.getElementById('hero-microcopy');
-  if (hMicro) hMicro.innerText = t.heroMicrocopy;
+  if (hSubBtn) hSubBtn.innerText = t.navCta;
   for (let i = 1; i <= 4; i++) {
     const chip = document.getElementById(`hero-chip-${i}`);
     if (chip && t[`heroChip${i}`]) chip.innerText = t[`heroChip${i}`];
   }
-  const hStepsTitle = document.getElementById('hero-steps-title');
-  if (hStepsTitle) hStepsTitle.innerText = t.heroStepsTitle;
-  for (let i = 1; i <= 3; i++) {
-    const step = document.getElementById(`hero-step-${i}`);
-    if (step && t[`heroStep${i}`]) step.innerText = t[`heroStep${i}`];
-  }
-
-  // Order page elements (if on /order)
-  const oStep = document.getElementById('order-step-badge');
-  if (oStep) oStep.innerText = t.orderStep;
-  const oTitle = document.getElementById('order-title');
-  if (oTitle) oTitle.innerText = t.orderTitle;
-  const oSub = document.getElementById('order-subtitle');
-  if (oSub) oSub.innerText = t.orderSubtitle;
-  const oColorLbl = document.getElementById('order-color-label');
-  if (oColorLbl) oColorLbl.innerText = t.orderColorLabel;
-  const oColorHlp = document.getElementById('order-color-helper');
-  if (oColorHlp) oColorHlp.innerText = t.orderColorHelper;
-  const oNameLbl = document.getElementById('order-name-label');
-  if (oNameLbl) oNameLbl.innerText = t.orderNameLabel;
-  const oPhoneLbl = document.getElementById('order-phone-label');
-  if (oPhoneLbl) oPhoneLbl.innerText = t.orderPhoneLabel;
-  const oPhoneHlp = document.getElementById('order-phone-helper');
-  if (oPhoneHlp) oPhoneHlp.innerText = t.orderPhoneHelper;
-  const oCta = document.getElementById('order-submit-btn-text');
-  if (oCta) oCta.innerText = t.orderCta;
-  const oSubCta = document.getElementById('order-subcta');
-  if (oSubCta) oSubCta.innerText = t.orderSubCta;
-
   // Variants
   const vTag = document.getElementById('variants-section-tag');
   if (vTag) vTag.innerText = t.variantsTag;
@@ -357,7 +163,7 @@ export function renderTranslations(lang) {
   const vSel = document.getElementById('variants-select-label');
   if (vSel) vSel.innerText = t.variantsSelectColor;
   const vRes = document.getElementById('variant-reserve-btn-label');
-  if (vRes) vRes.innerText = t.variantsReserveBtn;
+  if (vRes) vRes.innerText = t.navCta;
 
   // Specs
   const sNoT = document.getElementById('spec-no-screen-title');
@@ -404,12 +210,8 @@ export function renderTranslations(lang) {
   // Footer
   const fTag = document.getElementById('footer-tagline');
   if (fTag) fTag.innerText = t.footerTagline;
-  const fNewsT = document.getElementById('footer-newsletter-title');
-  if (fNewsT) fNewsT.innerText = t.footerNewsletterTitle;
-  const fNewsD = document.getElementById('footer-newsletter-desc');
-  if (fNewsD) fNewsD.innerText = t.footerNewsletterDesc;
-  const fSubB = document.getElementById('footer-subscribe-btn-text');
-  if (fSubB) fSubB.innerText = t.footerSubscribeBtn;
+  const fOrder = document.getElementById('footer-order-btn-text');
+  if (fOrder) fOrder.innerText = t.navCta;
   const fSupport = document.getElementById('footer-support-title');
   if (fSupport) fSupport.innerText = t.footerSupportTitle;
   const fCopy = document.getElementById('footer-copyright');

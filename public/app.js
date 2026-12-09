@@ -4,7 +4,7 @@ import { setResponsiveImage } from './images.js';
 import { createDialogManager } from './dialogs.js';
 import { sound } from './effects.js';
 import { createShop } from './shop.js';
-import { initPreferences, priceText } from './preferences.js';
+import { initPreferences } from './preferences.js';
 
 // App State
 let currentLang = 'cz';
@@ -39,8 +39,6 @@ function updateVariant(variantId) {
 
 function updatePricing() {
   renderPricing(currentCurrency);
-  const step = document.getElementById('hero-step-3');
-  if (step) step.innerText = priceText(I18N[currentLang].heroStep3, currentCurrency);
 }
 
 function updateLanguage(lang) {

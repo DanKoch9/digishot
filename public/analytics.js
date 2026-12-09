@@ -26,7 +26,7 @@
   gtag('js', new Date());
   gtag('config', MEASUREMENT_ID, {
     send_page_view: true,
-    // Keep URLs, referrers, form fields, VIP passes and contact details out of GA.
+    // Keep URLs, referrers, form fields and contact details out of GA.
     page_location: 'https://trydigishot.com/',
     page_referrer: '',
     page_title: 'DigiShot',

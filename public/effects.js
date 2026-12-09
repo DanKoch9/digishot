@@ -78,61 +78,6 @@ class SoundSynth {
 }
 export const sound = new SoundSynth();
 
-// --- 2. Confetti Particle Canvas Generator ---
-let confettiRafId = null;
-export function fireConfetti() {
-  if (confettiRafId) {
-    cancelAnimationFrame(confettiRafId);
-    confettiRafId = null;
-  }
-  const c = document.getElementById('confetti-canvas');
-  if (!c) return;
-  const ctx = c.getContext('2d');
-  c.width = window.innerWidth;
-  c.height = window.innerHeight;
-  const particles = [];
-  const colors = ['#A2B997', '#FF70A6', '#70EEFF', '#FFFFFF', '#FCD34D'];
-  for (let i = 0; i < 90; i++) {
-    particles.push({
-      x: c.width / 2,
-      y: c.height * 0.55,
-      vx: (Math.random() - 0.5) * 14,
-      vy: (Math.random() - 0.8) * 16,
-      size: Math.random() * 8 + 4,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      rotation: Math.random() * 360,
-      vRot: (Math.random() - 0.5) * 10,
-      opacity: 1
-    });
-  }
-  let frames = 0;
-  function render() {
-    ctx.clearRect(0, 0, c.width, c.height);
-    particles.forEach(p => {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.35;
-      p.rotation += p.vRot;
-      p.opacity -= 0.012;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, p.opacity);
-      ctx.translate(p.x, p.y);
-      ctx.rotate((p.rotation * Math.PI) / 180);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
-      ctx.restore();
-    });
-    frames++;
-    if (frames < 90) {
-      confettiRafId = requestAnimationFrame(render);
-    } else {
-      ctx.clearRect(0, 0, c.width, c.height);
-      confettiRafId = null;
-    }
-  }
-  confettiRafId = requestAnimationFrame(render);
-}
-
 // --- 6. Flash Simulation Trigger ---
 export function triggerFlash() {
   sound.playShutter();

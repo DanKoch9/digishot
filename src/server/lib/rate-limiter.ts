@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 const DAY_MS = 86_400_000;
 
-// Per-IP minute windows and two shared daily budgets use separate object names.
+// Per-IP minute windows and the daily order budget use separate object names.
 // Storage survives isolate eviction/restarts; no counter is stored in D1.
 export class WaitlistRateLimiter extends DurableObject<Cloudflare.Env> {
     async limit(maxRequests: number): Promise<{ success: boolean }> {
@@ -11,9 +11,8 @@ export class WaitlistRateLimiter extends DurableObject<Cloudflare.Env> {
         return { success };
     }
 
-    async limitDaily(method: 'GET' | 'POST'): Promise<{ success: boolean; retryAfter: number }> {
-        if (method !== 'GET' && method !== 'POST') throw new Error('Invalid daily budget');
-        return this.#consume(method === 'POST' ? 1000 : 10000, true);
+    async limitDaily(): Promise<{ success: boolean; retryAfter: number }> {
+        return this.#consume(1000, true);
     }
 
     async #consume(maxRequests: number, daily: boolean): Promise<{ success: boolean; retryAfter: number }> {

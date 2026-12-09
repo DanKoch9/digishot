@@ -23,6 +23,11 @@ def fresh(db):
     db.commit()
 
 
+def legacy_confirmation_schema(db):
+    for migration in ("0001_waitlist.sql", "0002_waitlist_confirmations.sql"):
+        db.executescript((ROOT / "migrations" / migration).read_text())
+
+
 def insert_signup(db, email="one@example.test"):
     # RETURNING is deliberately the only new/duplicate decision. AFTER INSERT
     # triggers have run before the following indexed record/counter query.
@@ -62,7 +67,7 @@ def finalize(db, job_id, token, provider_id="provider-123"):
 class ConfirmationSchemaTests(unittest.TestCase):
     def setUp(self):
         self.db = connect()
-        fresh(self.db)
+        legacy_confirmation_schema(self.db)
 
     def tearDown(self):
         self.db.close()
@@ -280,7 +285,40 @@ class ConfirmationSchemaTests(unittest.TestCase):
         self.assertEqual(dict(db.execute("SELECT name, seq FROM sqlite_sequence")), {"shop_orders": 8, "shop_customer_notifications": 12})
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
+    def test_retirement_preserves_subscribers_campaigns_and_unsubscribe_tokens(self):
+        db = connect()
+        self.addCleanup(db.close)
+        retirement = ROOT / "migrations/0012_retire_waitlist_confirmations.sql"
+        for migration in sorted(retirement.parent.glob("*.sql")):
+            if migration == retirement:
+                break
+            db.executescript(migration.read_text())
+
+        db.executemany("INSERT INTO waitlist_signups (email, vip_number) VALUES (?, ?)",
+                       [(f"person{n}@example.test", n) for n in range(1, 149)])
+        job = claim(db, 1, "claim-for-migration")
+        finalize(db, job["id"], "claim-for-migration")
+        db.execute("""INSERT INTO email_campaigns (id, subject, html, text, status)
+                   VALUES ('past', 'Past campaign', 'body', 'body', 'submitted')""")
+        db.execute("""INSERT INTO email_campaign_recipients (campaign_id, signup_id, email)
+                   VALUES ('past', 1, 'person1@example.test')""")
+        db.execute("""INSERT INTO email_campaign_deliveries (campaign_id, signup_id, status, unsubscribe_token)
+                   VALUES ('past', 1, 'sent', 'old-link-token')""")
+        db.execute("INSERT INTO email_campaign_unsubscribes (email) VALUES ('person2@example.test')")
+
+        preserved = ("waitlist_signups", "email_campaigns", "email_campaign_recipients",
+                     "email_campaign_deliveries", "email_campaign_unsubscribes")
+        before = {table: db.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall() for table in preserved}
+        db.executescript(retirement.read_text())
+        self.assertEqual(len(before["waitlist_signups"]), 148)
+        for table, rows in before.items():
+            self.assertEqual(db.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall(), rows)
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_bootstrap_fresh_schema_and_migrations_are_equivalent(self):
+        fresh_db = connect()
+        self.addCleanup(fresh_db.close)
+        fresh(fresh_db)
         bootstrap = connect()
         migrated = connect()
         self.addCleanup(bootstrap.close)
@@ -291,33 +329,29 @@ class ConfirmationSchemaTests(unittest.TestCase):
         self.assertNotIn("ALTER TABLE", " ".join(statements))
         for statement in statements:
             bootstrap.execute(statement)
-        migrated.executescript((ROOT / "migrations/0001_waitlist.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0002_waitlist_confirmations.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0003_email_campaigns.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0004_cloudflare_campaign_delivery.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0005_shop.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0006_shop_customer_emails.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0007_admin_sessions.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0008_shop_claimed_payment.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0009_shop_stock.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0010_shop_stripe.sql").read_text())
-        migrated.executescript((ROOT / "migrations/0011_stripe_order_lifecycle.sql").read_text())
+        for migration in sorted((ROOT / "migrations").glob("*.sql")):
+            migrated.executescript(migration.read_text())
         for other in (bootstrap, migrated):
-            for table in ("waitlist_signups", "waitlist_stats", "waitlist_confirmation_outbox", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications", "shop_stock"):
-                self.assertEqual([tuple(r) for r in self.db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])
-                self.assertEqual([tuple(r) for r in self.db.execute(f"PRAGMA foreign_key_list({table})")], [tuple(r) for r in other.execute(f"PRAGMA foreign_key_list({table})")])
+            for table in ("waitlist_signups", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications", "shop_stock"):
+                self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])
+                self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA foreign_key_list({table})")], [tuple(r) for r in other.execute(f"PRAGMA foreign_key_list({table})")])
             # Migration 0001 already created a nonunique VIP index. Preserve it
             # for legacy data; fresh databases retain the existing unique index.
             actual = [(r[0], " ".join(r[1].split())) for r in other.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'index') AND sql IS NOT NULL AND name != 'idx_waitlist_signups_vip_number' ORDER BY name")]
-            expected = [(r[0], " ".join(r[1].split())) for r in self.db.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'index') AND sql IS NOT NULL AND name != 'idx_waitlist_signups_vip_number' ORDER BY name")]
+            expected = [(r[0], " ".join(r[1].split())) for r in fresh_db.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'index') AND sql IS NOT NULL AND name != 'idx_waitlist_signups_vip_number' ORDER BY name")]
             self.assertEqual(actual, expected)
-            self.assertEqual(insert_signup(other)[1]["vip_number"], 1)
+        for db in (fresh_db, bootstrap, migrated):
+            self.assertEqual(db.execute("""
+                SELECT name FROM sqlite_master
+                WHERE name IN ('waitlist_stats', 'waitlist_confirmation_outbox')
+                   OR (type = 'trigger' AND tbl_name = 'waitlist_signups')
+            """).fetchall(), [])
 
     def test_simultaneous_registrations_and_processors(self):
         with tempfile.TemporaryDirectory() as directory:
             path = str(Path(directory) / "waitlist.sqlite")
             db = connect(path)
-            fresh(db)
+            legacy_confirmation_schema(db)
             db.close()
             barrier = threading.Barrier(2)
 

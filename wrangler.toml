@@ -54,8 +54,6 @@ TURNSTILE_HOSTNAMES = "trydigishot.com,www.trydigishot.com"
 # Set to the managed widget's PUBLIC key before deploying. TURNSTILE_SECRET is a secret.
 TURNSTILE_SITEKEY = "0x4AAAAAAFW_3XQvVBM5dyW1"
 ORDER_SENDING_ENABLED = "true"
-# 20 November 2026, 18:00 Europe/Prague (CET). Preview and local stay independent.
-SHOP_OPENS_AT = "2026-11-20T18:00:00+01:00"
 
 [[send_email]]
 name = "EMAIL"
