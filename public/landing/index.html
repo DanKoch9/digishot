@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DigiShot | Objednej svůj foťák</title>
-  <meta name="description" content="Foťák bez displeje. Vyber barvu a objednej s jednoduchou QR platbou.">
-  <meta property="og:title" content="DigiShot | Objednej svůj foťák">
-  <meta property="og:description" content="Foťák bez displeje. Vyber barvu a objednej s jednoduchou QR platbou.">
+  <title>DigiShot | Digitální foťák bez displeje</title>
+  <meta name="description" content="Digitální foťák bez displeje. Prohlédni si fotku z DigiShotu a vyber si svou barvu.">
+  <meta property="og:title" content="DigiShot | Digitální foťák bez displeje">
+  <meta property="og:description" content="Digitální foťák bez displeje. Prohlédni si fotku z DigiShotu a vyber si svou barvu.">
 
   <link rel="icon" type="image/png" href="/favicon.png">
 
@@ -19,59 +19,48 @@
   <link rel="stylesheet" href="/styles.min.css">
   <script src="/analytics.js" defer></script>
 
-  <style>
-    /* Landing: one job — order a camera. Same visual language as the homepage. */
-    .lp-main{position:relative;flex:1;display:flex;align-items:center;justify-content:center;padding:24px 16px calc(32px + env(safe-area-inset-bottom))}
-    .lp-ambient{position:absolute;inset:0;pointer-events:none;background:radial-gradient(55% 38% at 50% 62%,rgba(16,185,129,.14),transparent 72%),radial-gradient(60% 40% at 85% 10%,rgba(255,112,166,.12),transparent 70%)}
-    .lp-grid{position:relative;width:100%;max-width:30rem;text-align:center}
-    #landing-title,#landing-lede{text-wrap:balance}
-    .lp-form{margin-top:28px}
-    .lp-row{display:flex;flex-direction:column;gap:12px}
-    .lp-field{position:relative;display:block;flex:1;min-width:0}
-    .lp-field::after{content:"";position:absolute;inset:-4px;border-radius:18px;pointer-events:none;box-shadow:0 0 0 2px rgba(52,211,153,.35),0 0 22px 2px rgba(16,185,129,.55),0 0 54px 6px rgba(16,185,129,.25);animation:lp-ring 2.4s ease-in-out infinite}
-    @keyframes lp-ring{0%,100%{opacity:.4}50%{opacity:1}}
-    .lp-field svg{position:absolute;left:16px;top:50%;width:20px;height:20px;transform:translateY(-50%);color:#34d399;pointer-events:none}
-    .lp-input{display:block;width:100%;min-height:60px;padding:14px 16px 14px 46px;border-radius:14px;border:2px solid #34d399;font:inherit;font-size:17px;font-weight:600;color:#f8fafc;
-      background:radial-gradient(120% 140% at 0% 50%,rgba(16,185,129,.22),rgba(16,185,129,.06) 60%),#0f1a16;box-shadow:inset 0 0 18px rgba(16,185,129,.18)}
-    .lp-input::placeholder{color:#a7f3d0;opacity:.75;font-weight:500}
-    .lp-input:focus{outline:none;border-color:#6ee7b7;box-shadow:inset 0 0 22px rgba(16,185,129,.28)}
-    .lp-input[aria-invalid="true"]{border-color:#f43f5e}
-    html:not(.dark) .lp-input{color:#0f172a;background:radial-gradient(120% 140% at 0% 50%,rgba(16,185,129,.12),rgba(16,185,129,.03) 60%),#fff;border-color:#10b981;box-shadow:none}
-    html:not(.dark) .lp-input::placeholder{color:#047857;opacity:.7}
-    html:not(.dark) .lp-field svg{color:#059669}
-    #landing-submit-btn{min-height:60px;box-shadow:0 6px 20px rgba(16,185,129,.35)}
-    .sr-only-lp{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-    @media (min-width:640px){.lp-row{flex-direction:row;gap:10px}.lp-form{margin-top:32px}}
-    @media (prefers-reduced-motion:reduce){.lp-field::after{animation:none;opacity:.9}}
-  </style>
   <script type="module" src="/landing/landing.js"></script>
 </head>
-<body class="bg-[#F8FAF7] dark:bg-[#090A0E] text-slate-900 dark:text-slate-100 min-h-screen flex flex-col justify-between relative grain-overlay transition-colors duration-300">
-
-  <!-- Sticky Glassmorphism Top Bar (Centered Logo) -->
-  <header class="sticky top-0 z-50 w-full bg-white/85 dark:bg-[#0B0B0C]/85 backdrop-blur-md border-b border-gray-100/80 dark:border-white/10 transition-all">
-    <div class="landing-header-row py-2.5 px-6 max-w-7xl mx-auto flex justify-center items-center overflow-visible">
-      <a href="/" class="flex items-center justify-center no-underline select-none flex-shrink-0 relative overflow-visible" aria-label="DigiShot Domů">
-        <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 block dark:hidden" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:center;" src="/assets/logos/144/logo.webp" srcset="/assets/logos/144/logo.webp 144w, /assets/logos/288/logo.webp 288w, /assets/logos/432/logo.webp 432w" sizes="135px" width="669" height="373" decoding="async">
-        <img alt="DigiShot" class="w-auto object-contain flex-shrink-0 hidden dark:block" style="height:56px;min-height:56px;transform:scale(1.35);transform-origin:center;" src="/assets/logos/144/logo-dark.webp" srcset="/assets/logos/144/logo-dark.webp 144w, /assets/logos/288/logo-dark.webp 288w, /assets/logos/432/logo-dark.webp 432w" sizes="135px" width="669" height="373" decoding="async">
+<body class="home-gallery">
+  <header class="home-header">
+    <div class="home-header-row home-container">
+      <a href="/" aria-label="DigiShot">
+        <img alt="DigiShot" class="block dark:hidden" src="/assets/logos/144/logo.webp" width="144" height="80">
+        <img alt="DigiShot" class="hidden dark:block" src="/assets/logos/144/logo-dark.webp" width="144" height="80">
       </a>
       <div id="site-preferences"></div>
     </div>
   </header>
 
-  <main class="lp-main">
-    <div class="lp-ambient" aria-hidden="true"></div>
-    <div class="lp-grid">
+  <main>
+    <section class="home-hero" aria-labelledby="landing-title">
+      <div class="home-container home-hero-layout">
+        <div class="home-hero-copy">
+          <h1 id="landing-title">DigiShot</h1>
+          <p id="landing-subtitle">Digitální foťák bez displeje</p>
+        </div>
+        <picture class="home-hero-image">
+          <source type="image/avif" srcset="/assets/cameras/384/camera-pink.avif 384w, /assets/cameras/480/camera-pink.avif 480w, /assets/cameras/768/camera-pink.avif 768w, /assets/cameras/camera-pink.avif 928w" sizes="(min-width: 1280px) 600px, (min-width: 768px) 48vw, (min-width: 440px) 320px, 76vw">
+          <img src="/assets/cameras/480/camera-pink.webp" srcset="/assets/cameras/384/camera-pink.webp 384w, /assets/cameras/480/camera-pink.webp 480w, /assets/cameras/768/camera-pink.webp 768w, /assets/cameras/camera-pink.webp 928w" sizes="(min-width: 1280px) 600px, (min-width: 768px) 48vw, (min-width: 440px) 320px, 76vw" alt="DigiShot Blush" width="928" height="928" fetchpriority="high">
+        </picture>
+        <div class="home-hero-purchase home-buy-row">
+          <a href="/order" id="landing-cta-text" class="home-button">Objednat foťák →</a>
+          <span id="hero-discount-price" class="home-price" hidden></span>
+        </div>
+      </div>
+    </section>
 
-      <h1 id="landing-title" class="text-4xl sm:text-5xl font-extrabold tracking-tight text-zinc-950 dark:text-white mb-2">Cvak. Blesk. Hotovo.</h1>
-      <p id="landing-subtitle" class="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed">Foťák bez displeje. Fotky jako z roku 2005. Tvůj příští příběh začíná tady.</p>
-
-      <div class="lp-form text-left"><a href="/order" class="ds-primary inline-flex items-center justify-center rounded-xl px-8 py-4 font-black text-black w-full"><span id="landing-cta-text">Objednat foťák →</span></a></div>
-      <p id="landing-microcopy" class="text-xs text-zinc-500 font-mono">Vybereš barvu, vyplníš adresu a zaplatíš QR kódem.</p>
-    </div>
+    <section class="home-section" aria-labelledby="landing-proof-heading">
+      <div class="home-container">
+        <h2 id="landing-proof-heading">Vyfoceno na DigiShot</h2>
+        <picture class="landing-proof">
+          <source type="image/avif" srcset="/assets/gallery/thumbnails/384/shot2.avif 384w, /assets/gallery/thumbnails/640/shot2.avif 640w, /assets/gallery/thumbnails/960/shot2.avif 960w, /assets/gallery/shot2.avif 1600w" sizes="auto, (min-width: 960px) 864px, 92vw">
+          <img id="landing-proof-photo" src="/assets/gallery/thumbnails/960/shot2.webp" srcset="/assets/gallery/thumbnails/384/shot2.webp 384w, /assets/gallery/thumbnails/640/shot2.webp 640w, /assets/gallery/thumbnails/960/shot2.webp 960w, /assets/gallery/shot2.webp 1600w" sizes="auto, (min-width: 960px) 864px, 92vw" alt="Parta přátel v noční ulici" width="1600" height="1200" loading="lazy" decoding="async">
+        </picture>
+      </div>
+    </section>
   </main>
 
-  <!-- Minimal Footer with subtle language switcher -->
   <footer class="py-4 px-4 text-center text-xs font-mono text-zinc-500 dark:text-zinc-400">
     <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
       <span>© DigiShot 2026</span>

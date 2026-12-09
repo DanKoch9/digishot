@@ -205,6 +205,7 @@ function init() {
       const title = this.getAttribute('data-title');
 
       setResponsiveImage(lightboxImg, img);
+      lightboxImg.alt = title;
       if (lightboxTitle) lightboxTitle.innerText = title;
 
       if (lightboxModal) {

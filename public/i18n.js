@@ -1,7 +1,5 @@
 export const I18N = {
   cz: {
-    announcement: 'PŘEDOBJEDNÁVKY BĚŽÍ · NASKLADŇUJEME ZA 14 DNÍ',
-    announcementCta: 'OBJEDNAT →',
     navVariants: 'Barevné edice',
     navGallery: 'Galerie fotek',
     navCta: 'Objednat →',
@@ -47,11 +45,17 @@ export const I18N = {
     ],
     galleryTag: 'SHOT ON DIGISHOT',
     galleryHeading: 'Vyfoceno na DigiShot',
+    galleryScenes: {
+      'shot1-lightbox': 'Dívka s kabelkou v noční ulici',
+      'shot2-lightbox': 'Parta přátel v noční ulici',
+      'shot3-lightbox': 'Kamarádky na promenádě mezi palmami',
+      'shot4-lightbox': 'Selfie v zrcadle s bleskem',
+    },
     gallerySubheading: 'Reálné momenty pořízené přímo fotoaparátem DigiShot.',
     footerTagline: 'Tajemství noci zachycené v retro stylu. Žádné displeje, žádné přetvářky.',
     footerSubscribeBtn: 'Odebírat',
     footerSupportTitle: 'Zákaznická podpora',
-    footerCopyright: '© 2026 DigiShot. Všechna práva vyhrazena. Navrženo pro party generaci.',
+    footerCopyright: '© 2026 DigiShot. Všechna práva vyhrazena.',
     turnstileLoading: 'Načítám bezpečnostní ověření…',
     turnstileWaiting: 'Dokonči bezpečnostní ověření před odesláním.',
     turnstileReady: 'Bezpečnostní ověření je hotové.',
@@ -66,25 +70,6 @@ export const I18N = {
     copyBtnSuccess: '✓ Zkopírováno',
     footerPrivacy: 'Zásady ochrany osobních údajů',
     footerTerms: 'Obchodní podmínky',
-    // Landing page
-    landingBadge: 'DIGICAM COMEBACK · DROP #1',
-    landingTitle: 'Cvak. Blesk. Hotovo.',
-    landingSubtitle: 'Foťák bez displeje, který fotí jako v roce 2005. Zapiš se a získej ho za 1 490 Kč místo 1 890 Kč.',
-    landingBenefit1: 'Žádný displej',
-    landingBenefit2: 'Fotky s glow efektem',
-    landingBenefit3: 'USB-C do iPhonu i Androidu',
-    landingPlaceholder: 'Tvůj e-mail',
-    landingCta: 'Zabrat si místo',
-    landingMicrocopy: 'Bez platby předem. Bez spamu. Odhlásíš se jedním klikem.',
-    landingStep1: 'Dnes: e-mail',
-    landingStep2: 'Před dropem: 2h náskok',
-    landingStep3: 'Platíš, až je foťák ready',
-    landingLedeShort: 'Vyber si barvu a objednej si svůj DigiShot.',
-    landingMicroShort: 'Doručení po České republice.',
-    landingToast: 'Máš to! ✓ Ještě jeden krok…',
-    landingErrInvalid: 'Hmm, tenhle e-mail nevypadá úplně dobře. Mrkneš na to?',
-    landingErrGeneral: 'Něco se zaseklo. Zkus to prosím ještě jednou.',
-    landingRobotCheck: 'Ještě rychle ověříme, že nejsi robot',
     // Order page
     orderStep: 'Krok 2 ze 2',
     orderDiscountBadge: 'Sleva 20 % (1 490 Kč / 60 €)',
@@ -135,8 +120,6 @@ export const I18N = {
     orderFooterText: '© DigiShot 2026 • Malý tým z Česka (Honza, David a Dany)'
   },
   en: {
-    announcement: 'PRE-ORDERS OPEN · IN STOCK IN 14 DAYS',
-    announcementCta: 'ORDER NOW →',
     navVariants: 'Color Editions',
     navGallery: 'Photo Gallery',
     navCta: 'Order →',
@@ -182,11 +165,17 @@ export const I18N = {
     ],
     galleryTag: 'SHOT ON DIGISHOT',
     galleryHeading: 'Shot on DigiShot',
+    galleryScenes: {
+      'shot1-lightbox': 'Girl with a handbag on a street at night',
+      'shot2-lightbox': 'Friends on a street at night',
+      'shot3-lightbox': 'Friends on a palm-lined promenade',
+      'shot4-lightbox': 'Mirror selfie with flash',
+    },
     gallerySubheading: 'Real chaotic moments captured directly with DigiShot.',
     footerTagline: 'The secret of the night captured in lo-fi retro style. No screens, no faking.',
     footerSubscribeBtn: 'Subscribe',
     footerSupportTitle: 'Customer support',
-    footerCopyright: '© 2026 DigiShot. All rights reserved. Built for the party generation.',
+    footerCopyright: '© 2026 DigiShot. All rights reserved.',
     turnstileLoading: 'Loading security verification…',
     turnstileWaiting: 'Complete the security verification before submitting.',
     turnstileReady: 'Security verification complete.',
@@ -201,25 +190,6 @@ export const I18N = {
     copyBtnSuccess: '✓ Copied',
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms & Conditions',
-    // Landing page
-    landingBadge: 'DIGICAM COMEBACK · DROP #1',
-    landingTitle: 'Click. Flash. Done.',
-    landingSubtitle: 'A screenless camera that shoots like it\'s 2005. Join and get it for €60 instead of the regular price.',
-    landingBenefit1: 'No screen',
-    landingBenefit2: 'Photos with that glow',
-    landingBenefit3: 'USB-C to iPhone & Android',
-    landingPlaceholder: 'Your email',
-    landingCta: 'Claim my spot',
-    landingMicrocopy: 'No upfront payment. No spam. Unsubscribe in one click.',
-    landingStep1: 'Today: email',
-    landingStep2: 'Before drop: 2h head start',
-    landingStep3: 'Pay when it\'s ready',
-    landingLedeShort: 'Choose a colour and order your DigiShot.',
-    landingMicroShort: 'Delivery within Czechia.',
-    landingToast: 'Got it! ✓ One more step…',
-    landingErrInvalid: 'Hmm, that email doesn\'t look quite right. Mind checking?',
-    landingErrGeneral: 'Something got stuck. Please try again.',
-    landingRobotCheck: 'Quick check that you\'re not a robot',
     // Order page
     orderStep: 'Step 2 of 2',
     orderDiscountBadge: '20% OFF (€60 / 1,490 CZK)',
@@ -285,11 +255,7 @@ export function renderTranslations(lang) {
     if (label) label.innerText = text;
   }
 
-  // Announcement & Header
-  const ann = document.getElementById('announcement-text');
-  if (ann) ann.innerText = t.announcement;
-  const annCta = document.getElementById('announcement-cta');
-  if (annCta) annCta.innerText = t.announcementCta;
+  // Header
   const navV = document.getElementById('nav-variants');
   if (navV) navV.innerText = t.navVariants;
   const navG = document.getElementById('nav-gallery');
@@ -358,32 +324,6 @@ export function renderTranslations(lang) {
     const step = document.getElementById(`hero-step-${i}`);
     if (step && t[`heroStep${i}`]) step.innerText = t[`heroStep${i}`];
   }
-
-  // Landing page elements (if on /landing)
-  const lBadge = document.getElementById('landing-badge');
-  if (lBadge) lBadge.innerText = t.landingBadge;
-  const lTitle = document.getElementById('landing-title');
-  if (lTitle) lTitle.innerText = t.landingTitle;
-  const lSub = document.getElementById('landing-subtitle');
-  if (lSub) lSub.innerText = t.landingSubtitle;
-  const lBen1 = document.getElementById('landing-benefit-1');
-  if (lBen1) lBen1.innerText = t.landingBenefit1;
-  const lBen2 = document.getElementById('landing-benefit-2');
-  if (lBen2) lBen2.innerText = t.landingBenefit2;
-  const lBen3 = document.getElementById('landing-benefit-3');
-  if (lBen3) lBen3.innerText = t.landingBenefit3;
-  const lEmail = document.getElementById('landing-email-input');
-  if (lEmail) lEmail.placeholder = t.landingPlaceholder;
-  const lCta = document.getElementById('landing-cta-text');
-  if (lCta) lCta.innerText = t.landingCta;
-  const lMicro = document.getElementById('landing-microcopy');
-  if (lMicro) lMicro.innerText = t.landingMicrocopy;
-  const lStep1 = document.getElementById('landing-step-1');
-  if (lStep1) lStep1.innerText = t.landingStep1;
-  const lStep2 = document.getElementById('landing-step-2');
-  if (lStep2) lStep2.innerText = t.landingStep2;
-  const lStep3 = document.getElementById('landing-step-3');
-  if (lStep3) lStep3.innerText = t.landingStep3;
 
   // Order page elements (if on /order)
   const oStep = document.getElementById('order-step-badge');
@@ -455,8 +395,10 @@ export function renderTranslations(lang) {
   const gSub = document.getElementById('gallery-subheading');
   if (gSub) gSub.innerText = t.gallerySubheading;
   document.querySelectorAll('.gallery-card').forEach(card => {
-    const title = card.getAttribute('data-title');
-    card.setAttribute('aria-label', lang === 'en' ? `Open photo ${title}` : `Otevřít fotku ${title}`);
+    const title = t.galleryScenes[card.dataset.img];
+    card.dataset.title = title;
+    card.setAttribute('aria-label', lang === 'en' ? `Open photo: ${title}` : `Otevřít fotku: ${title}`);
+    card.querySelector('img').alt = title;
   });
 
   // Footer
