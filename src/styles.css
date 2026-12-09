@@ -311,14 +311,15 @@ html.dark .ds-input::placeholder {
 }
 
 /* Shared signup controls and compact responsive page headers. */
-.site-preferences { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.site-preferences { display: flex; align-items: center; justify-content: center; gap: 4px; color-scheme: light; }
+.dark .site-preferences { color-scheme: dark; }
 .site-preferences select, .site-preferences button {
-  min-height: 44px; border: 1px solid #94a3b8; border-radius: 9999px;
-  padding: 6px 12px; background: #f8faf7; color: #0f172a;
+  min-width: 32px; min-height: 32px; border-radius: 4px;
+  padding: 0 8px; background: transparent; color: inherit;
   font: 700 12px var(--font-mono); cursor: pointer;
 }
-.dark .site-preferences select, .dark .site-preferences button { background: #12141c; color: #f8fafc; border-color: #475569; }
-.site-preferences :focus-visible { outline: 2px solid #10b981; outline-offset: 3px; }
+.site-preferences :is(select, button):hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.site-preferences :is(select, button):focus-visible { outline: 2px solid #10b981; outline-offset: 1px; }
 .ds-primary { background: #10b981; color: #000; }
 .ds-primary:hover { background: #34d399; }
 .ds-input { min-width: 0; min-height: 48px; font-size: 16px; border-radius: 12px; padding: 12px 16px; }
@@ -425,11 +426,7 @@ html.dark .ds-input::placeholder {
   .dark .home-price-note{color:#a3ada7}
   .home-price-save[hidden], .home-price-note[hidden]{display:none}
 
-  /* Payment methods under the hero CTA */
   /* Film strip under the hero: real DigiShot photos, slow loop, pauses on hover */
-  .home-pay-methods{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;list-style:none}
-  .home-pay-methods li{padding:3px 9px;border:1px solid rgb(23 27 25 / 22%);border-radius:9999px;font:600 11px/1.6 var(--font-mono);letter-spacing:.02em;color:#3d423e}
-  .dark .home-pay-methods li{border-color:rgb(248 248 245 / 22%);color:#dedfda}
   .home-film{padding-block:28px 36px;background:#eef1ec;overflow:hidden}
   .dark .home-film{background:#1c1d1d}
   .home-film-title{margin:0 0 12px;text-align:center;font:500 10px/1.5 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:#556259}

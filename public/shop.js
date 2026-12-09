@@ -35,8 +35,6 @@ export function createShop({ getLanguage, getVariant }) {
       ['footer-newsletter-desc', en ? 'Choose your DigiShot edition and order directly on the site.' : 'Vyber si svou edici DigiShot a objednej rovnou na webu.'],
       ['footer-subscribe-btn-text', en ? 'Order camera →' : 'Objednat foťák →'],
       ['film-title', en ? 'Straight out of the camera' : 'Fotky přímo z foťáku'],
-      ['pay-method-card', en ? 'Card' : 'Karta'],
-      ['pay-method-bank', en ? 'Bank transfer' : 'Převod'],
     ]) { const element = document.getElementById(id); if (element) element.textContent = text; }
     const microcopy = document.getElementById('hero-microcopy');
     if (microcopy) microcopy.textContent = settings?.opens_at
