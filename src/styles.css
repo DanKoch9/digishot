@@ -481,6 +481,10 @@ html.dark .ds-input::placeholder {
   .home-pay-methods{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;list-style:none}
   .home-pay-methods li{padding:3px 9px;border:1px solid rgb(23 27 25 / 22%);border-radius:9999px;font:600 11px/1.6 var(--font-mono);letter-spacing:.02em;color:#3d423e}
   .dark .home-pay-methods li{border-color:rgb(248 248 245 / 22%);color:#dedfda}
+  /* Official Apple Pay / Google Pay acceptance marks next to the text chips */
+  .home-pay-methods{align-items:center}
+  .home-pay-methods li.home-pay-logo{padding:0;border:0;line-height:0}
+  .home-pay-logo img{display:block;height:26px;width:auto}
   .home-film{padding-block:28px 36px;background:#eef1ec;overflow:hidden}
   .dark .home-film{background:#1c1d1d}
   .home-film-title{margin:0 0 12px;text-align:center;font:500 10px/1.5 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:#556259}
