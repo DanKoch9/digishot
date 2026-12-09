@@ -34,7 +34,10 @@ export function createShop({ getLanguage, getVariant }) {
       ['footer-newsletter-title', en ? 'Your next story starts here.' : 'Tvůj další příběh začíná tady.'],
       ['footer-newsletter-desc', en ? 'Choose your DigiShot edition and order directly on the site.' : 'Vyber si svou edici DigiShot a objednej rovnou na webu.'],
       ['footer-subscribe-btn-text', en ? 'Order camera →' : 'Objednat foťák →'],
-      ['variant-payment-badge', en ? 'Pay by QR code' : 'Platba QR kódem'],
+      ['variant-payment-badge', en ? 'Apple Pay · Google Pay · card · bank transfer' : 'Apple Pay · Google Pay · karta · převod'],
+      ['film-title', en ? 'Straight out of the camera' : 'Fotky přímo z foťáku'],
+      ['pay-method-card', en ? 'Card' : 'Karta'],
+      ['pay-method-bank', en ? 'Bank transfer' : 'Převod'],
     ]) { const element = document.getElementById(id); if (element) element.textContent = text; }
     const microcopy = document.getElementById('hero-microcopy');
     if (microcopy) microcopy.textContent = settings?.opens_at
