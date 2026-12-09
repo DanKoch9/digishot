@@ -105,17 +105,20 @@ export function renderVariant(variantId) {
 let shopPriceCents = 149000;
 export function setShopPrice(cents) { if (Number.isSafeInteger(cents) && cents > 0) shopPriceCents = cents; }
 
+const LIST_PRICE_CENTS = 189000; // regular price after pre-orders end
+
 export function renderPricing(currency) {
-  const crossed = '';
-  const active = new Intl.NumberFormat(currency === 'EUR' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: shopPriceCents % 100 ? 2 : 0 }).format(shopPriceCents / 100);
+  const en = document.documentElement?.lang === 'en';
+  const fmt = cents => new Intl.NumberFormat(currency === 'EUR' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
+  const active = fmt(shopPriceCents);
+  const saving = LIST_PRICE_CENTS - shopPriceCents;
+  const save = saving > 0 ? `−${fmt(saving)}` : '';
+  const note = saving > 0 ? (en ? `pre-order · then ${fmt(LIST_PRICE_CENTS)}` : `předprodej · pak ${fmt(LIST_PRICE_CENTS)}`) : '';
 
-  const heroReg = document.getElementById('hero-regular-price');
-  if (heroReg) heroReg.innerText = crossed;
-  const heroDisc = document.getElementById('hero-discount-price');
-  if (heroDisc) heroDisc.innerText = active;
-
-  const varCross = document.getElementById('variant-crossed-price');
-  if (varCross) varCross.innerText = crossed;
-  const varAct = document.getElementById('variant-active-price');
-  if (varAct) varAct.innerText = active;
+  for (const id of ['hero-discount-price', 'variant-active-price']) {
+    const el = document.getElementById(id);
+    if (el) el.innerText = active;
+  }
+  document.querySelectorAll('[data-price-save]').forEach(el => { el.textContent = save; el.hidden = !save; });
+  document.querySelectorAll('[data-price-note]').forEach(el => { el.textContent = note; el.hidden = !note; });
 }

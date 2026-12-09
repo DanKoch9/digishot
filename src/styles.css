@@ -416,6 +416,33 @@ html.dark .ds-input::placeholder {
   .dark .home-hero-purchase [data-stock-status], .dark .home-product-details > [data-stock-status]{color:#a3ada7}
   .home-hero-purchase p:empty { display: none; }
 
+  /* Pre-order price: big number, saving chip, future regular price as a small note */
+  .home-price-block{display:inline-flex;flex-direction:column;gap:2px}
+  .home-price-main{display:inline-flex;align-items:center;gap:8px}
+  .home-price-block .home-price{font-size:1.5rem;font-weight:800;line-height:1.1;letter-spacing:-.01em}
+  .home-price-save{padding:2px 7px;border-radius:4px;background:var(--color-emerald);color:#071b14;font:800 12px/1.4 var(--font-mono);white-space:nowrap}
+  .home-price-note{font:500 11px/1.4 var(--font-mono);color:#556259;white-space:nowrap}
+  .dark .home-price-note{color:#a3ada7}
+  .home-price-save[hidden], .home-price-note[hidden]{display:none}
+
+  /* Payment methods under the hero CTA */
+  /* Film strip under the hero: real DigiShot photos, slow loop, pauses on hover */
+  .home-pay-methods{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;list-style:none}
+  .home-pay-methods li{padding:3px 9px;border:1px solid rgb(23 27 25 / 22%);border-radius:9999px;font:600 11px/1.6 var(--font-mono);letter-spacing:.02em;color:#3d423e}
+  .dark .home-pay-methods li{border-color:rgb(248 248 245 / 22%);color:#dedfda}
+  .home-film{padding-block:28px 36px;background:#eef1ec;overflow:hidden}
+  .dark .home-film{background:#1c1d1d}
+  .home-film-title{margin:0 0 12px;text-align:center;font:500 10px/1.5 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:#556259}
+  .dark .home-film-title{color:#a3ada7}
+  .home-film-strip{position:relative;padding:16px 0;background-color:#141414;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='8'%3E%3Crect x='6' y='1' width='8' height='6' rx='1.5' fill='%23eef1ec'/%3E%3C/svg%3E"),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='8'%3E%3Crect x='6' y='1' width='8' height='6' rx='1.5' fill='%23eef1ec'/%3E%3C/svg%3E");background-repeat:repeat-x;background-position:0 4px,0 calc(100% - 4px)}.dark .home-film-strip{background-color:#090909;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='8'%3E%3Crect x='6' y='1' width='8' height='6' rx='1.5' fill='%231c1d1d'/%3E%3C/svg%3E"),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='8'%3E%3Crect x='6' y='1' width='8' height='6' rx='1.5' fill='%231c1d1d'/%3E%3C/svg%3E")}
+  .home-film-track{display:flex;gap:8px;width:max-content;padding-inline:4px;list-style:none}
+  .home-film-frame{position:relative;flex:none;width:clamp(150px,18vw,220px);aspect-ratio:4/3;background:#222}
+  .home-film-frame img{display:block;width:100%;height:100%;object-fit:cover}
+  @media (prefers-reduced-motion: no-preference){.home-film-track{animation:home-film-roll 70s linear infinite}
+  .home-film-strip:hover .home-film-track{animation-play-state:paused}
+  @keyframes home-film-roll{to{transform:translateX(-50%)}}}
+  @media (prefers-reduced-motion: reduce){.home-film-strip{overflow-x:auto}}
+
   .home-section { padding-block: clamp(44px, 6vw, 88px); scroll-margin-top: 66px; }
   .home-section h2 { font-size: clamp(1.9rem, 4vw, 3.75rem); font-weight: 800; line-height: 1.1; letter-spacing: -.045em; }
   .home-gallery { background: #f8faf7; color: #171b19; }
