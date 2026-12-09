@@ -1,6 +1,6 @@
 export const I18N = {
   cz: {
-    announcement: 'PŘEDOBJEDNÁVKY BĚŽÍ · NASKLADŇUJEME ZA 14 DNÍ',
+    announcement: 'PŘEDOBJEDNÁVKY BĚŽÍ · DORUČENÍ ZA 2–3 TÝDNY',
     announcementCta: 'OBJEDNAT →',
     navVariants: 'Barevné edice',
     navGallery: 'Galerie fotek',
@@ -135,7 +135,7 @@ export const I18N = {
     orderFooterText: '© DigiShot 2026 • Malý tým z Česka (Honza, David a Dany)'
   },
   en: {
-    announcement: 'PRE-ORDERS OPEN · IN STOCK IN 14 DAYS',
+    announcement: 'PRE-ORDERS OPEN · DELIVERY IN 2–3 WEEKS',
     announcementCta: 'ORDER NOW →',
     navVariants: 'Color Editions',
     navGallery: 'Photo Gallery',
