@@ -3,7 +3,6 @@ import type { OrderEmailMessage } from './order-email-message.ts';
 
 export function customerOrderMessage(order: ShopOrder, step: string): OrderEmailMessage {
     const en = order.language === 'en';
-    const paymentReported = step === 'claimed_payment';
     const pay = paymentDetails(order);
     const stripe = order.payment_method === 'stripe';
     const money = (cents: number) => new Intl.NumberFormat(en ? 'en-GB' : 'cs-CZ', {
@@ -37,8 +36,8 @@ export function customerOrderMessage(order: ShopOrder, step: string): OrderEmail
         `${test}DigiShot / ${orderNumber(order)}`, '',
         ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
         updates[step], '',
-        ...(!stripe && (paymentReported || step === 'paid')
-            ? [en ? 'Estimated delivery is 4–5 weeks.' : 'Odhadovaná doba doručení je 4–5 týdnů.', ''] : []),
+        ...(step !== 'shipped'
+            ? [en ? 'Estimated delivery: 2–3 weeks after payment.' : 'Odhad doručení: 2–3 týdny od přijetí platby.', ''] : []),
         `DigiShot · ${colours[order.variant]} · 1 ${en ? 'camera' : 'kus'}`,
         `${en ? 'Camera' : 'Foťák'}: ${money(order.price_cents)}`,
         `${en ? 'Shipping' : 'Doručení'}: ${money(order.shipping_cents)}`,
