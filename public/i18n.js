@@ -6,6 +6,7 @@ export const I18N = {
     heroBadge: 'DIGICAM COMEBACK JE TADY',
     heroTitle: 'DigiShot',
     heroSubtitle: 'Digitální foťák bez displeje.',
+    payMethodCard: 'Karta',
     heroChooseColor: 'Vyber si svůj styl:',
     heroChip1: 'Bez displeje',
     heroChip2: 'Xenonový blesk',
@@ -50,6 +51,7 @@ export const I18N = {
     heroBadge: 'THE DIGICAM COMEBACK IS HERE',
     heroTitle: 'DigiShot',
     heroSubtitle: 'A digital camera with no screen.',
+    payMethodCard: 'Card',
     heroChooseColor: 'Pick your style:',
     heroChip1: 'No screen',
     heroChip2: 'Xenon flash',
@@ -149,6 +151,8 @@ export function renderTranslations(lang) {
   if (hChoose) hChoose.innerText = t.heroChooseColor;
   const hSubBtn = document.getElementById('hero-submit-btn-text');
   if (hSubBtn) hSubBtn.innerText = t.navCta;
+  const payMethodCard = document.getElementById('pay-method-card');
+  if (payMethodCard) payMethodCard.textContent = t.payMethodCard;
   for (let i = 1; i <= 4; i++) {
     const chip = document.getElementById(`hero-chip-${i}`);
     if (chip && t[`heroChip${i}`]) chip.innerText = t[`heroChip${i}`];

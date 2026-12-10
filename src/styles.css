@@ -347,8 +347,18 @@ button:active {
     font-weight: 800;
   }
   .home-button:hover { background: #34d399; }
-  .home-pay-logos { display: flex; align-items: center; gap: 14px; margin-top: 12px; color-scheme: light; }
-  .dark .home-pay-logos { color-scheme: dark; }
+  .home-pay-methods { display: flex; gap: 6px; margin-top: 14px; color-scheme: light; }
+  .home-pay-methods > li {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 26px;
+    border: 1px solid #d2d5d0;
+    border-radius: 3px;
+    background: #fff;
+    color: #171b19;
+    font: 600 11px/1 var(--font-mono);
+  }
   .home-price { font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .home-hero-purchase p, .home-product-details > p { margin-top: 10px; font-size: .8125rem; }
   .home-hero-purchase p{color:#3d423e}.dark .home-hero-purchase p{color:#dedfda}
