@@ -347,6 +347,8 @@ button:active {
     font-weight: 800;
   }
   .home-button:hover { background: #34d399; }
+  .home-pay-logos { display: flex; align-items: center; gap: 14px; margin-top: 12px; color-scheme: light; }
+  .dark .home-pay-logos { color-scheme: dark; }
   .home-price { font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .home-hero-purchase p, .home-product-details > p { margin-top: 10px; font-size: .8125rem; }
   .home-hero-purchase p{color:#3d423e}.dark .home-hero-purchase p{color:#dedfda}
