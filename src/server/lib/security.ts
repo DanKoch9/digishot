@@ -64,16 +64,15 @@ export class DailyLimitExceededError extends Error {
     }
 }
 
-export async function checkDailyRateLimit(method: 'GET' | 'POST', env: SecurityEnv): Promise<void> {
+export async function checkDailyRateLimit(env: SecurityEnv): Promise<void> {
     if (!env.SHOP_RATE_LIMITER) {
         if (env.ENVIRONMENT === 'local') return;
         throw new SecurityUnavailableError('DAILY_LIMIT_UNAVAILABLE');
     }
     let result: { success: boolean; retryAfter: number };
     try {
-        // Stable names ensure all IPs, PoPs, hostnames and Worker instances in
-        // this environment share one budget per method, including at midnight.
-        result = await env.SHOP_RATE_LIMITER.getByName(`shop-daily:v1:${method}`).limitDaily(method);
+        // Keep the existing POST object so deployments retain the current budget.
+        result = await env.SHOP_RATE_LIMITER.getByName('shop-daily:v1:POST').limitDaily();
         if (typeof result?.success !== 'boolean' || !Number.isSafeInteger(result.retryAfter)
             || result.retryAfter < 1 || result.retryAfter > 86400) {
             throw new Error('Invalid daily budget result');

@@ -44,7 +44,8 @@ function error(message = '') {
 function syncSubmit() {
   const quantity = config?.stock?.[variant];
   byId('order-submit').disabled = busy || !config?.enabled || quantity === 0;
-  byId('order-submit').textContent = t(busy ? 'submitting' : 'submit');
+  byId('order-submit-label').textContent = t(busy ? 'submitting' : 'submit');
+  byId('order-submit-note').hidden = busy;
   byId('order-submit').setAttribute('aria-busy', String(busy));
   byId('order-colours').querySelectorAll('button').forEach(button => { button.disabled = busy; });
   const stock = byId('order-stock');

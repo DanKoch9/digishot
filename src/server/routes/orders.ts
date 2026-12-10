@@ -123,7 +123,7 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         if (body.version !== settings.version) return json({ error: 'The price or payment settings changed. Review the updated total before ordering.', code: 'PRICE_CHANGED' }, 409);
         const verified = await verifyTurnstile(body['cf-turnstile-response'], request, env, 'camera_order');
         if (!verified.success) return json({ error: verified.message }, verified.status);
-        await checkDailyRateLimit('POST', env);
+        await checkDailyRateLimit(env);
         const result = await env.DB.batch([
             env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,

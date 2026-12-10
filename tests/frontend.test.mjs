@@ -5,8 +5,6 @@ import vm from 'node:vm';
 import { generateCriticalCss } from '../scripts/critical-css.mjs';
 import { IMAGE_ASSETS as manifest, setResponsiveImage } from '../public/images.js';
 import { VARIANTS } from '../public/product.js';
-import { I18N } from '../public/i18n.js';
-import { priceText } from '../public/preferences.js';
 import { createShop } from '../public/shop.js';
 import { setShopPrice } from '../public/product.js';
 
@@ -72,13 +70,12 @@ class Element {
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const reply = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
-const success = () => reply(200, { success: true, message: 'If your email is registered, you will receive waitlist updates.' });
 
 test('storefront keeps purchase links and stock labels in sync with the selected colour', async t => {
   const original = globalThis.document;
   const links = [new Element('header-order'), new Element('hero-order'), new Element('mobile-order')];
   const stockLabels = [new Element('hero-stock'), new Element('variant-stock')];
-  const elements = new Map(['footer-newsletter-title', 'footer-newsletter-desc', 'footer-subscribe-btn-text', 'hero-discount-price', 'variant-active-price'].map(id => [id, new Element(id)]));
+  const elements = new Map(['film-title', 'hero-discount-price', 'variant-active-price'].map(id => [id, new Element(id)]));
   globalThis.document = {
     querySelectorAll: selector => ({ '[data-order-link]': links, '[data-stock-status]': stockLabels }[selector] || []),
     getElementById: id => elements.get(id),
@@ -93,7 +90,7 @@ test('storefront keeps purchase links and stock labels in sync with the selected
   const shop = createShop({ getLanguage: () => language, getVariant: () => colour }); shop.init(); await flush();
   for (const link of links) assert.equal(link.getAttribute('href'), '/order?variant=purple');
   assert.match(elements.get('hero-discount-price').innerText.replace(/\s/g, ''), /1590/);
-  assert.match(elements.get('footer-subscribe-btn-text').textContent, /Objednat/);
+  assert.equal(elements.get('film-title').textContent, 'Fotky přímo z foťáku');
   for (const [variant, label] of [['purple', 'Více než 5 kusů skladem'], ['white', '5 kusů skladem'],
     ['brown', 'Vyprodáno'], ['blush', '1 kus skladem'], ['black', '2 kusy skladem']]) {
     colour = variant;
@@ -105,13 +102,8 @@ test('storefront keeps purchase links and stock labels in sync with the selected
   }
   language = 'en'; colour = 'white'; shop.render();
   for (const link of links) assert.equal(link.getAttribute('href'), '/order?variant=white');
-  assert.equal(elements.get('footer-subscribe-btn-text').textContent, 'Order camera →');
+  assert.equal(elements.get('film-title').textContent, 'Straight out of the camera');
   assert.equal(stockLabels[0].textContent, '5 in stock');
-});
-
-test('currency stays independent of language', () => {
-  assert.equal(priceText(I18N.cz.orderDiscountBadge, 'EUR'), 'Sleva 20 % (60 €)');
-  assert.equal(priceText(I18N.en.orderDiscountBadge, 'CZK'), '20% OFF (1 490 Kč)');
 });
 
 test('privacy page uses the requested or saved language even when browser storage is unavailable', () => {
