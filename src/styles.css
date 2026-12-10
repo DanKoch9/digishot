@@ -359,6 +359,13 @@ button:active {
     color: #171b19;
     font: 600 11px/1 var(--font-mono);
   }
+  .home-pay-methods #pay-method-card {
+    width: auto;
+    padding-inline: 12px;
+    border-color: color-mix(in srgb, currentColor 22%, transparent);
+    background: transparent;
+    color: inherit;
+  }
   .home-price { font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .home-hero-purchase p, .home-product-details > p { margin-top: 10px; font-size: .8125rem; }
   .home-hero-purchase p{color:#3d423e}.dark .home-hero-purchase p{color:#dedfda}
