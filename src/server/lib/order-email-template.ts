@@ -38,7 +38,7 @@ export function customerOrderMessage(order: ShopOrder, step: string): OrderEmail
         ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
         updates[step], '',
         ...(!stripe && (paymentReported || step === 'paid')
-            ? [en ? 'Estimated delivery is 4–5 weeks.' : 'Odhadovaná doba doručení je 4–5 týdnů.', ''] : []),
+            ? [en ? 'Estimated delivery is 2–3 weeks.' : 'Odhadovaná doba doručení je 2–3 týdny.', ''] : []),
         `DigiShot · ${colours[order.variant]} · 1 ${en ? 'camera' : 'kus'}`,
         `${en ? 'Camera' : 'Foťák'}: ${money(order.price_cents)}`,
         `${en ? 'Shipping' : 'Doručení'}: ${money(order.shipping_cents)}`,
