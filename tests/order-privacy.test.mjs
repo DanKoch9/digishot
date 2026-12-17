@@ -60,9 +60,11 @@ test('Stripe test orders use gateway confirmation and omit bank details from the
     const f = setup(t);
     const id = f.insert('preview');
     f.sqlite.prepare("UPDATE shop_orders SET payment_method = 'stripe', stripe_session_id = 'cs_test_existing' WHERE id = ?").run(id);
-    for (const status of ['paid', 'cancelled']) {
+    // Payment requires gateway confirmation. Cancellation needs Stripe credentials absent from this fixture.
+    for (const [status, expected] of [['paid', 409], ['cancelled', 503]]) {
         const response = await f.admin(`orders/${id}/status`, { method: 'POST', body: { previous: 'awaiting_payment', status } });
-        assert.equal(response.status, 409);
+        assert.equal(response.status, expected);
+        assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders WHERE id = ?').get(id).status, 'awaiting_payment');
     }
     const messages = [];
     Object.assign(f.env, { ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
