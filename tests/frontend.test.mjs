@@ -75,7 +75,7 @@ test('storefront keeps purchase links and stock labels in sync with the selected
   const original = globalThis.document;
   const links = [new Element('header-order'), new Element('hero-order'), new Element('mobile-order')];
   const stockLabels = [new Element('hero-stock'), new Element('variant-stock')];
-  const elements = new Map(['film-title', 'hero-discount-price', 'variant-active-price'].map(id => [id, new Element(id)]));
+  const elements = new Map(['film-title', 'hero-discount-price', 'variant-active-price', 'stock-banner'].map(id => [id, new Element(id)]));
   globalThis.document = {
     querySelectorAll: selector => ({ '[data-order-link]': links, '[data-stock-status]': stockLabels }[selector] || []),
     getElementById: id => elements.get(id),
@@ -84,7 +84,7 @@ test('storefront keeps purchase links and stock labels in sync with the selected
   t.after(() => { if (original === undefined) delete globalThis.document; else globalThis.document = original; setShopPrice(149000); });
   t.mock.method(globalThis, 'fetch', async url => {
     assert.equal(url, '/api/shop/config');
-    return reply(200, { price_cents: 159000, stock: { purple: 6, white: 5, brown: 0, blush: 1, black: 2 } });
+    return reply(200, { enabled: true, total_stock: 19, price_cents: 159000, stock: { purple: 6, white: 5, brown: 0, blush: 1, black: 2 } });
   });
   let colour = 'purple', language = 'cz';
   const shop = createShop({ getLanguage: () => language, getVariant: () => colour }); shop.init(); await flush();
@@ -95,6 +95,7 @@ test('storefront keeps purchase links and stock labels in sync with the selected
     ['brown', 'Vyprodáno'], ['blush', '1 kus skladem'], ['black', '2 kusy skladem']]) {
     colour = variant;
     shop.render();
+    assert.equal(elements.get('stock-banner').textContent, 'Zbývá už jen 19 kamer');
     for (const status of stockLabels) {
       assert.equal(status.textContent, label);
       assert.equal(status.hidden, false);
@@ -104,6 +105,7 @@ test('storefront keeps purchase links and stock labels in sync with the selected
   for (const link of links) assert.equal(link.getAttribute('href'), '/order?variant=white');
   assert.equal(elements.get('film-title').textContent, 'Straight out of the camera');
   assert.equal(stockLabels[0].textContent, '5 in stock');
+  assert.equal(elements.get('stock-banner').textContent, 'Only 19 cameras left');
 });
 
 test('privacy page uses the requested or saved language even when browser storage is unavailable', () => {

@@ -76,6 +76,7 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
                 ...(stripeConfigured && { stripe_publishable_key: env.VITE_STRIPE_PUBLISHABLE_KEY, stripe_checkout_enabled: stripeOrder }),
                 price_cents: settings.price_cents, shipping_cents: settings.shipping_cents, currency: 'CZK',
                 country: 'CZ', sitekey: env.TURNSTILE_SITEKEY || '', test: env.ENVIRONMENT !== 'production',
+                total_stock: stock.reduce((total, { quantity }) => total + Math.max(0, quantity), 0),
                 stock: Object.fromEntries(stock.map(({ variant, quantity }) => [variant, Math.min(6, Math.max(0, quantity))])) });
         }
 

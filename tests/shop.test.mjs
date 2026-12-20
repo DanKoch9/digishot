@@ -278,6 +278,7 @@ test('restocking adds units once per version and public stock caps the exact cou
     { variant: 'black', quantity: 10, version: 2 });
   await restock({ variant: 'purple', quantity: 5, version: 0 });
   const config = await handleRequest(new Request(`${local}/api/shop/config`), f.env).then(r => r.json());
+  assert.equal(config.total_stock, 15);
   assert.deepEqual(config.stock, { black: 6, blush: 0, brown: 0, purple: 5, white: 0 });
   const { stock } = await f.admin('stock').then(r => r.json());
   assert.equal(stock.find(item => item.variant === 'black').quantity, 10);
@@ -393,6 +394,7 @@ test('customer receives distinct awaiting, paid and shipped emails in their chec
   await processOrderNotifications(env);
   const updates = emails.filter(email => email.to === body.email);
   assert.equal(updates.length, 3); assert.ok(updates.every(email => email.language === 'en' && !email.cc));
+  assert.match(updates[1].text, /Estimated delivery: 3–4 working days after payment/);
   assert.match(updates[0].subject, /awaiting payment/); assert.match(updates[0].text, /Payment details:/);
   assert.match(updates[1].text, /received your payment/); assert.doesNotMatch(updates[1].text, /Payment details:|Pay by:/);
   assert.match(updates[2].text, /has been shipped/); assert.doesNotMatch(updates[2].text, /Payment details:|Pay by:/);

@@ -293,6 +293,29 @@ button:active {
     padding-inline: clamp(20px, 4vw, 48px);
   }
 
+  .home-stock-banner {
+    background: #193b30;
+    color: #f8faf7;
+    text-align: center;
+    font-size: .8125rem;
+    font-weight: 600;
+    line-height: 32px;
+    letter-spacing: .02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .home-stock-banner::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 10px;
+    vertical-align: 1px;
+    border-radius: 50%;
+    background: #76efba;
+    box-shadow: 0 0 0 4px rgb(118 239 186 / 14%);
+  }
+  .home-stock-banner.sold-out::before { background: #ced6d2; box-shadow: none; }
+
   .home-header {
     position: sticky;
     top: 0;
@@ -434,6 +457,8 @@ button:active {
   .home-box ul { list-style: disc; padding-inline-start: 1rem; margin-top: 6px; }
 
   @media (prefers-reduced-motion: no-preference) {
+    .home-stock-banner::before { animation: stock-enter .4s ease-out; }
+    @keyframes stock-enter { from { opacity: 0; transform: scale(.5); } }
     .home-hero-image { animation: home-camera-enter 420ms ease-out both; }
     @keyframes home-camera-enter {
       from { transform: translateY(8px); opacity: .7; }

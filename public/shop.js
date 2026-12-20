@@ -9,6 +9,21 @@ export function createShop({ getLanguage, getVariant }) {
       link.setAttribute('href', `/order?variant=${encodeURIComponent(getVariant())}`);
     });
     const en = getLanguage() === 'en';
+    const banner = document.getElementById('stock-banner');
+    const total = settings?.total_stock;
+    if (banner) {
+      banner.hidden = !settings?.enabled || !Number.isInteger(total);
+      if (!banner.hidden) {
+        let label;
+        if (total === 0) label = en ? 'Sold out' : 'Vyprodáno';
+        else if (en) label = `Only ${total} ${total === 1 ? 'camera' : 'cameras'} left`;
+        else if (total === 1) label = 'Zbývá už jen 1 kamera';
+        else if (total < 5) label = `Zbývají už jen ${total} kamery`;
+        else label = `Zbývá už jen ${total} kamer`;
+        banner.classList.toggle('sold-out', total === 0);
+        if (banner.textContent !== label) banner.textContent = label;
+      }
+    }
     const filmTitle = document.getElementById('film-title');
     if (filmTitle) filmTitle.textContent = en ? 'Straight out of the camera' : 'Fotky přímo z foťáku';
     const microcopy = document.getElementById('hero-microcopy');
