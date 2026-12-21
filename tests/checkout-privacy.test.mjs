@@ -78,6 +78,7 @@ const iphoneSafari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) App
 
 async function checkout({ succeed = true, existing, paymentOrder, navigator = {}, autoVerify = true, missing = [], credentialError = false,
   confirmFailures = 0, holdConfirmation = false, stock, soldOut = false, stripeKey, Stripe, sessionResponse, lang,
+  packetaKey, Packeta, onPacketaScript,
   onStripeScript, onConfig,
   pathname = '/order', search = '?variant=blush' } = {}) {
   navigator.userAgent ??= androidChrome;
@@ -98,11 +99,12 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     querySelectorAll: () => [], createElement: () => new Element(),
     addEventListener() {}, head: { append(script) {
       scripts.push(script);
-      if (onStripeScript) onStripeScript(script, window);
+      if (script.src?.includes('packeta.com')) onPacketaScript?.(script, window);
+      else if (onStripeScript) onStripeScript(script, window);
     } },
   };
   const location = { pathname, search, assign(value) { this.href = value; } };
-  const window = { Stripe, addEventListener: (type, listener) => { events[type] = listener; }, scrollTo() {}, turnstile: {
+  const window = { Stripe, Packeta, addEventListener: (type, listener) => { events[type] = listener; }, scrollTo() {}, turnstile: {
     render(selector, options) { verificationOptions = options; if (autoVerify) options.callback('verification-token'); return 1; },
     reset() { if (autoVerify) verificationOptions.callback('verification-token'); },
   } };
@@ -122,7 +124,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
       requests.push({ url, options });
       if (url === '/api/shop/config') {
         await onConfig?.();
-        return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey, stripe_checkout_enabled: Boolean(stripeKey) }) };
+        return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey, stripe_checkout_enabled: Boolean(stripeKey), ...(packetaKey ? { packeta_api_key: packetaKey } : {}) }) };
       }
       if (url === '/api/create-checkout-session') return sessionResponse || { ok: true, json: async () => ({ client_secret: 'cs_test_mock_secret' }) };
       if (url === '/api/orders' && soldOut) return { ok: false, status: 409, json: async () => ({ code: 'OUT_OF_STOCK' }) };
@@ -624,4 +626,60 @@ test('leaving checkout keeps the saved payment view and clears customer data fro
   assert.equal(app.element('payment-view').hidden, false);
   assert.equal(app.element('checkout-view').hidden, true);
   assert.deepEqual(app.form.values, {});
+});
+
+test('Packeta widget requires a CZ pickup point, validates selection, retries load errors, and clears state on submit/pagehide', async () => {
+  const pickCalls = [];
+  let scriptAttempts = 0;
+  let nextPoint = { id: '79', name: 'Z-BOX Praha 4, Budějovická', street: 'Budějovická 1667/64', city: 'Praha 4', zip: '14000', country: 'cz' };
+  const app = await checkout({
+    packetaKey: '702e54adc2bbdef5',
+    onPacketaScript(script, window) {
+      script.remove = () => {};
+      if (++scriptAttempts === 1) {
+        script.onerror();
+        return;
+      }
+      window.Packeta = { Widget: { pick(apiKey, cb, options) {
+        pickCalls.push({ apiKey, options });
+        cb(nextPoint);
+      } } };
+      script.onload();
+    },
+  });
+  assert.equal(app.element('packeta-picker').hidden, false);
+  assert.equal(app.element('manual-shipping').hidden, true);
+  assert.equal(app.scripts[0].src, 'https://widget.packeta.com/v6/www/js/library.js');
+  assert.equal(app.scripts[0].referrerPolicy, 'no-referrer');
+
+  // Cannot submit without picking a Z-BOX / pickup point.
+  await app.submit();
+  assert.equal(app.element('order-error').textContent, COPY.cz.packetaRequired);
+  assert.equal(app.requests.filter(r => r.url === '/api/orders').length, 0);
+
+  // Reject non-CZ point safely.
+  nextPoint = { id: '999', name: 'Slovak box', street: 'Hlavná 1', city: 'Bratislava', zip: '81101', country: 'sk' };
+  await app.element('packeta-pick').events.click();
+  assert.equal(app.element('packeta-status').textContent, COPY.cz.packetaInvalid);
+  assert.equal(app.element('packeta-selected').hidden, true);
+
+  // Select a valid Czech Z-BOX and submit.
+  nextPoint = { id: '79', name: 'Z-BOX Praha 4, Budějovická', street: 'Budějovická 1667/64', city: 'Praha 4', zip: '14000', country: 'cz' };
+  await app.element('packeta-pick').events.click();
+  assert.equal(pickCalls[1].apiKey, '702e54adc2bbdef5');
+  assert.deepEqual(JSON.parse(JSON.stringify(pickCalls[1].options.vendors)), [{ country: 'cz', group: 'zbox' }, { country: 'cz' }]);
+  assert.equal(app.element('packeta-selected').hidden, false);
+  assert.equal(app.element('packeta-selected-name').textContent, 'Z-BOX Praha 4, Budějovická');
+  assert.equal(app.element('packeta-pick').textContent, COPY.cz.packetaChange);
+
+  await app.submit();
+  const orderReq = app.requests.find(r => r.url === '/api/orders');
+  const sent = JSON.parse(orderReq.options.body);
+  assert.equal(sent.packeta_point_id, '79');
+  assert.equal(sent.packeta_point_name, 'Z-BOX Praha 4, Budějovická');
+  assert.equal(sent.street, 'Budějovická 1667/64');
+  assert.equal(sent.city, 'Praha 4');
+  assert.equal(sent.postal_code, '140 00');
+  assert.equal(sent.country, 'CZ');
+  assert.equal(app.element('packeta-selected').hidden, true);
 });

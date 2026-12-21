@@ -7,6 +7,7 @@ declare global {
             TURNSTILE_SECRET?: string;
             STRIPE_SECRET_KEY?: string;
             STRIPE_WEBHOOK_SECRET?: string;
+            PACKETA_API_PASSWORD?: string;
             EMAIL_ADMIN_TOKEN?: string;
             EMAIL_ADMIN_TOKEN_DEV?: string;
             SHOP_OPENS_AT?: string;

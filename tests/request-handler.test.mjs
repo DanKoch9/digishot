@@ -230,3 +230,36 @@ test('configured preview and production checkouts allow Stripe wallets and keep 
     }
     assert.equal((await handleRequest(new Request('https://trydigishot.com/return'), { ...configured, ENVIRONMENT: 'production' })).status, 404);
 });
+
+test('configured Packeta widget expands checkout CSP and geolocation only on approved checkout pages', async () => {
+    const assets = { async fetch() {
+        return new Response('<!doctype html><form></form>', { headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Security-Policy': "default-src 'self'; script-src 'self'",
+        } });
+    } };
+    const configured = {
+        ...env, ENVIRONMENT: 'production', ALLOWED_ORIGINS: 'https://trydigishot.com',
+        PACKETA_API_KEY: '702e54adc2bbdef5', STRIPE_CHECKOUT_ENABLED: 'true',
+        STRIPE_SECRET_KEY: 'sk_live_secret', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_live_public',
+        STRIPE_WEBHOOK_SECRET: 'whsec_fixture', ASSETS: assets,
+    };
+    const orderPage = await handleRequest(new Request('https://trydigishot.com/order/'), configured);
+    const csp = orderPage.headers.get('Content-Security-Policy');
+    assert.match(csp, /script-src [^;]*https:\/\/widget\.packeta\.com/);
+    assert.match(csp, /frame-src [^;]*https:\/\/widget\.packeta\.com https:\/\/\*\.widget\.packeta\.com/);
+    assert.match(csp, /connect-src [^;]*https:\/\/widget\.packeta\.com https:\/\/\*\.packeta\.com/);
+    assert.match(csp, /img-src [^;]*https:\/\/widget\.packeta\.com https:\/\/\*\.packeta\.com/);
+    assert.match(orderPage.headers.get('Permissions-Policy'), /geolocation=\(self "https:\/\/widget\.packeta\.com"\)/);
+
+    const returning = await handleRequest(new Request('https://trydigishot.com/return'), configured);
+    assert.doesNotMatch(returning.headers.get('Content-Security-Policy'), /packeta/);
+    assert.match(returning.headers.get('Permissions-Policy'), /geolocation=\(\)/);
+
+    const untrusted = await handleRequest(new Request('https://digishot.example.workers.dev/order/'), configured);
+    assert.doesNotMatch(untrusted.headers.get('Content-Security-Policy'), /packeta/);
+    assert.match(untrusted.headers.get('Permissions-Policy'), /geolocation=\(\)/);
+
+    const invalidKey = await handleRequest(new Request('https://trydigishot.com/order/'), { ...configured, PACKETA_API_KEY: 'not-valid' });
+    assert.doesNotMatch(invalidKey.headers.get('Content-Security-Policy'), /packeta/);
+});

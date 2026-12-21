@@ -37,12 +37,22 @@ export function customerOrderMessage(order: ShopOrder, step: string): OrderEmail
         ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
         updates[step], '',
         ...(step !== 'shipped'
-            ? [en ? 'Estimated delivery: 3–4 working days after payment.' : 'Odhad doručení: 3–4 pracovní dny od přijetí platby.', ''] : []),
+            ? [en ? 'Estimated delivery: 3–4 working days after payment.' : 'Odhad doručení: 3–4 pracovní dny od přijetí platby.', '']
+            : order.packeta_barcode
+                ? [en
+                    ? `Track your parcel: https://tracking.packeta.com/en/?id=${encodeURIComponent(order.packeta_barcode)}`
+                    : `Sledování zásilky: https://tracking.packeta.com/cs/?id=${encodeURIComponent(order.packeta_barcode)}`, '']
+                : []),
         `DigiShot · ${colours[order.variant]} · 1 ${en ? 'camera' : 'kus'}`,
         `${en ? 'Camera' : 'Foťák'}: ${money(order.price_cents)}`,
         `${en ? 'Shipping' : 'Doručení'}: ${money(order.shipping_cents)}`,
         `${en ? 'Total' : 'Celkem'}: ${money(pay.total_cents)}`, '',
-        en ? 'Shipping address:' : 'Doručovací adresa:', order.name, order.street,
+        order.packeta_point_id
+            ? (en ? 'Pickup point (Packeta):' : 'Výdejní místo (Zásilkovna):')
+            : (en ? 'Shipping address:' : 'Doručovací adresa:'),
+        order.name,
+        ...(order.packeta_point_id ? [`${order.packeta_point_name} (ID ${order.packeta_point_id})`] : []),
+        order.street,
         `${order.postal_code} ${order.city}`, en ? 'Czech Republic' : 'Česká republika', order.phone,
         ...(order.note ? [`${en ? 'Delivery note' : 'Poznámka k doručení'}: ${order.note}`] : []),
     ];

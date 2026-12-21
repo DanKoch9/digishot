@@ -6,6 +6,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
 import { handleRequest } from '../src/server/request-handler.ts';
 import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
+import { processPacketaShipments, splitCustomerName } from '../src/server/lib/packeta.ts';
 import { validIban, validateSettings, paymentDetails, shopAvailability } from '../src/server/lib/shop.ts';
 import { formatShopCountdown, shopOpeningDelay, shopOpeningMessage } from '../public/shop-opening.js';
 import { QrCode } from '../public/lib/qrcodegen.js';
@@ -608,4 +609,133 @@ test('submitting an old payment draft rolls back the order and notifications if 
   for (const table of ['shop_orders', 'shop_order_notifications', 'shop_customer_notifications']) {
     assert.equal(f.sqlite.prepare(`SELECT COUNT(*) n FROM ${table}`).get().n, 1);
   }
+});
+
+test('Packeta widget config requires a valid pickup point, stores it privately, and includes it in admin and emails', async t => {
+  const f = setup(t);
+  f.env.PACKETA_API_KEY = '702e54adc2bbdef5';
+  const cfg = await (await handleRequest(new Request(`${local}/api/shop/config`), f.env)).json();
+  assert.equal(cfg.packeta_api_key, '702e54adc2bbdef5');
+
+  // When Packeta is configured, manual orders without a pickup point or malformed IDs are rejected.
+  assert.equal((await f.post(f.body())).status, 400);
+  assert.equal((await f.post(f.body({ packeta_point_id: 'abc', packeta_point_name: 'Z-BOX Praha' }))).status, 400);
+  assert.equal((await f.post(f.body({ packeta_point_id: '12345', packeta_point_name: '' }))).status, 400);
+
+  // Streets without house numbers are accepted when backed by a selected Packeta pickup point.
+  const payload = f.body({
+    street: 'Náměstí Míru', city: 'Praha 2', postal_code: '120 00',
+    packeta_point_id: '12345', packeta_point_name: 'Z-BOX Praha 2, Náměstí Míru',
+  });
+  const created = await f.post(payload);
+  assert.equal(created.status, 201);
+  const { order } = await created.json();
+  assert.equal('packeta_point_id' in order, false);
+  assert.equal('packeta_point_name' in order, false);
+  assert.doesNotMatch(JSON.stringify(order), /12345|Náměstí Míru/);
+
+  const stored = f.sqlite.prepare('SELECT packeta_point_id, packeta_point_name, street, postal_code FROM shop_orders WHERE id = 1').get();
+  assert.deepEqual({ ...stored }, {
+    packeta_point_id: '12345', packeta_point_name: 'Z-BOX Praha 2, Náměstí Míru', street: 'Náměstí Míru', postal_code: '12000',
+  });
+
+  const adminList = await (await f.admin('orders')).json();
+  assert.equal(adminList.orders[0].packeta_point_id, '12345');
+  assert.equal(adminList.orders[0].packeta_point_name, 'Z-BOX Praha 2, Náměstí Míru');
+
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  const emails = [];
+  await processOrderNotifications({ ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(msg) {
+    emails.push(msg); return { messageId: `packeta-${emails.length}` };
+  } } });
+  const owner = emails.find(e => e.to === 'jan.michalek@trydigishot.com');
+  const buyer = emails.find(e => e.to === 'jan@example.com');
+  assert.match(owner.text, /Packeta: Z-BOX Praha 2, Náměstí Míru \(ID 12345\)/);
+  assert.match(buyer.text, /Výdejní místo \(Zásilkovna\):[\s\S]*Z-BOX Praha 2, Náměstí Míru \(ID 12345\)/);
+});
+
+test('automated Packeta shipment creation is idempotent, escapes XML, downloads PDF labels, and adds tracking to shipped emails', async t => {
+  assert.deepEqual(splitCustomerName('Jan Novák'), { name: 'Jan', surname: 'Novák' });
+  assert.deepEqual(splitCustomerName('Jan Karel Novák'), { name: 'Jan Karel', surname: 'Novák' });
+  assert.deepEqual(splitCustomerName('Madonna'), { name: 'Madonna', surname: 'Madonna' });
+
+  const f = setup(t);
+  f.env.PACKETA_API_KEY = '702e54adc2bbdef5';
+  f.env.PACKETA_API_PASSWORD = 'a'.repeat(32);
+  f.env.PACKETA_ESHOP = 'DigiShot';
+
+  const packetaCalls = [];
+  let packetaMode = 'ok';
+  const pdfBase64 = Buffer.from('%PDF-1.4\n%packeta-label\n').toString('base64');
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (String(url).includes('challenges.cloudflare.com')) {
+      return Response.json({ success: true, hostname: 'localhost', action: 'camera_order' });
+    }
+    if (String(url) === 'https://www.zasilkovna.cz/api/rest') {
+      const xml = String(options.body);
+      packetaCalls.push(xml);
+      if (xml.includes('<packetLabelPdf>')) {
+        return new Response(`<response><status>ok</status><result>${pdfBase64}</result></response>`, { status: 200 });
+      }
+      if (packetaMode === 'fault') {
+        return new Response('<response><status>fault</status><fault>PacketAttributesFault</fault></response>', { status: 200 });
+      }
+      if (packetaMode === 'error') {
+        return new Response('upstream error', { status: 503 });
+      }
+      return new Response('<response><status>ok</status><result><id>4665757012</id><barcode>Z4665757012</barcode></result></response>', { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  });
+
+  const payload = f.body({
+    name: 'Jan & Novák', street: 'Náměstí Míru', city: 'Praha 2', postal_code: '120 00',
+    packeta_point_id: '79', packeta_point_name: 'Z-BOX Praha 2',
+  });
+  assert.equal((await f.post(payload)).status, 201);
+
+  // Unpaid orders are never sent to Packeta.
+  assert.deepEqual(await processPacketaShipments(f.env), { enabled: true, attempted: 0, created: 0, failed: 0, uncertain: 0 });
+  assert.equal(packetaCalls.length, 0);
+
+  // Mark paid, simulate a fault first, then an uncertain error, then explicit admin retry -> created.
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 200);
+  packetaMode = 'fault';
+  assert.deepEqual(await processPacketaShipments(f.env), { enabled: true, attempted: 1, created: 0, failed: 1, uncertain: 0 });
+  assert.equal(f.sqlite.prepare('SELECT packeta_status, packeta_error FROM shop_orders WHERE id = 1').get().packeta_error, 'PacketAttributesFault');
+
+  packetaMode = 'error';
+  t.mock.method(console, 'error', () => {});
+  assert.equal((await f.admin('orders/1/packeta', 'POST', {})).status, 502);
+  assert.equal(f.sqlite.prepare('SELECT packeta_status FROM shop_orders WHERE id = 1').get().packeta_status, 'uncertain');
+  // Uncertain requires explicit RETRY confirmation.
+  assert.equal((await f.admin('orders/1/packeta', 'POST', {})).status, 400);
+
+  packetaMode = 'ok';
+  const [r1, r2] = await Promise.all([
+    f.admin('orders/1/packeta', 'POST', { confirm: 'RETRY' }),
+    f.admin('orders/1/packeta', 'POST', { confirm: 'RETRY' }),
+  ]);
+  assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
+  assert.match(packetaCalls.at(-1), /<name>Jan &amp; <\/name>|<name>Jan &amp;<\/name>/);
+  assert.match(packetaCalls.at(-1), /<surname>Novák<\/surname>/);
+  assert.match(packetaCalls.at(-1), /<addressId>79<\/addressId>/);
+  assert.match(packetaCalls.at(-1), /<eshop>DigiShot<\/eshop>/);
+
+  // Label PDF download returns valid PDF bytes.
+  const label = await f.admin('orders/1/packeta-label', 'GET');
+  assert.equal(label.status, 200);
+  assert.equal(label.headers.get('Content-Type'), 'application/pdf');
+  assert.match(label.headers.get('Content-Disposition'), /packeta-DS-0000001\.pdf/);
+  assert.ok((await label.text()).startsWith('%PDF-1.4'));
+
+  // Marking shipped sends tracking link in customer email.
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 200);
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  const emails = [];
+  await processOrderNotifications({ ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(msg) {
+    emails.push(msg); return { messageId: `ship-${emails.length}` };
+  } } });
+  const shipped = emails.find(e => e.to === 'jan@example.com');
+  assert.match(shipped.text, /https:\/\/tracking\.packeta\.com\/cs\/\?id=Z4665757012/);
 });

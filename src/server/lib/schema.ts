@@ -139,7 +139,14 @@ CREATE TABLE IF NOT EXISTS shop_settings (
     stripe_disputed INTEGER NOT NULL DEFAULT 0,
     stripe_refund_requested_at INTEGER,
     stripe_refund_status TEXT CHECK (stripe_refund_status IN ('pending', 'succeeded', 'failed')),
-    stripe_reconcile_after INTEGER NOT NULL DEFAULT 0
+    stripe_reconcile_after INTEGER NOT NULL DEFAULT 0,
+    packeta_point_id TEXT NOT NULL DEFAULT '',
+    packeta_point_name TEXT NOT NULL DEFAULT '',
+    packeta_packet_id TEXT,
+    packeta_barcode TEXT,
+    packeta_status TEXT CHECK (packeta_status IN ('pending', 'creating', 'created', 'failed', 'uncertain')),
+    packeta_error TEXT,
+    packeta_claimed_at INTEGER
 );`,
 
     `CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);`,
@@ -239,4 +246,6 @@ WHEN OLD.payment_method = 'stripe' AND OLD.status = 'awaiting_payment' AND NEW.s
 BEGIN
     UPDATE shop_stock SET quantity = quantity + 1 WHERE variant = OLD.variant;
 END;`,
+    `CREATE UNIQUE INDEX idx_shop_orders_packeta_packet ON shop_orders(packeta_packet_id)
+    WHERE packeta_packet_id IS NOT NULL;`,
 ];

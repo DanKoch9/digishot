@@ -37,11 +37,24 @@
               <label class="full-field"><span data-text="phone">Telefon pro doručení</span><input name="phone" type="tel" autocomplete="tel" placeholder="+420 777 123 456" required minlength="9" maxlength="30"></label>
             </div>
             <h2 class="shop-section-label" data-text="shipping">02 / Doručení</h2>
-            <div class="shop-fields two-fields">
-              <label class="full-field"><span data-text="street">Ulice a číslo domu</span><input name="street" autocomplete="address-line1" required minlength="3" maxlength="160"></label>
-              <label><span data-text="city">Město</span><input name="city" autocomplete="address-level2" required minlength="2" maxlength="100"></label>
-              <label><span data-text="postal">PSČ</span><input name="postal_code" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{3}\s?[0-9]{2}" placeholder="110 00" required maxlength="6"></label>
-              <label class="full-field"><span data-text="country">Země</span><select name="country" autocomplete="country"><option value="CZ" data-text="czechia">Česká republika</option></select></label>
+            <div id="packeta-picker" class="packeta-picker" hidden>
+              <input type="hidden" id="packeta-point-id" name="packeta_point_id">
+              <input type="hidden" id="packeta-point-name" name="packeta_point_name">
+              <div id="packeta-selected" class="packeta-selected" hidden>
+                <span class="packeta-selected-label" data-text="packetaSelectedLabel">Zvolené výdejní místo</span>
+                <strong id="packeta-selected-name"></strong>
+                <span id="packeta-selected-address"></span>
+              </div>
+              <button id="packeta-pick" type="button" class="shop-secondary packeta-pick-btn" data-text="packetaPick">Vybrat Z-BOX nebo výdejní místo</button>
+              <p id="packeta-status" class="shop-fineprint" role="status" aria-live="polite" hidden></p>
+            </div>
+            <div id="manual-shipping" class="shop-fields two-fields">
+              <label class="full-field"><span data-text="street">Ulice a číslo domu</span><input id="order-street" name="street" autocomplete="address-line1" required minlength="3" maxlength="160"></label>
+              <label><span data-text="city">Město</span><input id="order-city" name="city" autocomplete="address-level2" required minlength="2" maxlength="100"></label>
+              <label><span data-text="postal">PSČ</span><input id="order-postal" name="postal_code" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{3}\s?[0-9]{2}" placeholder="110 00" required maxlength="6"></label>
+              <label class="full-field"><span data-text="country">Země</span><select id="order-country" name="country" autocomplete="country"><option value="CZ" data-text="czechia">Česká republika</option></select></label>
+            </div>
+            <div class="shop-fields shop-note-field">
               <label class="full-field"><span data-text="note">Poznámka k doručení (nepovinné)</span><textarea name="note" maxlength="500" rows="2"></textarea></label>
             </div>
             <label class="shop-consent"><input type="checkbox" name="accept_terms" required><span data-text="consent">Potvrzuji správnost údajů, souhlasím s obchodními podmínkami a odesílám objednávku s povinností platby.</span></label>

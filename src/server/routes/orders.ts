@@ -1,21 +1,28 @@
 import type { ServerEnv } from '../env.ts';
 import { checkNativeRateLimit, checkDailyRateLimit, DailyLimitExceededError, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
-import { cleanString, getShopSettings, getShopStock, hashToken, json, ORDER_PAYMENT_COLUMNS, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type OrderPayment } from '../lib/shop.ts';
+import { cleanString, getShopSettings, getShopStock, hashToken, json, ORDER_PAYMENT_COLUMNS, packetaWidgetConfigured, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type OrderPayment } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 import { verifyPaymentDraft } from '../lib/order-draft.ts';
 import { createCheckoutSession, stripeCheckoutConfigured, STRIPE_HOLD_SECONDS } from './stripe.ts';
 
-function customer(body: Record<string, unknown>) {
+function customer(body: Record<string, unknown>, requirePacketa = false) {
+    const hasPacketaId = body.packeta_point_id !== undefined && body.packeta_point_id !== '';
+    const hasPacketaName = body.packeta_point_name !== undefined && body.packeta_point_name !== '';
+    const packetaProvided = hasPacketaId || hasPacketaName;
+    if ((requirePacketa || packetaProvided) && (!hasPacketaId || !hasPacketaName)) return null;
     const fields = {
         name: cleanString(body.name, 100, 2), email: cleanString(body.email, 254, 3),
-        phone: cleanString(body.phone, 30, 9), street: cleanString(body.street, 160, 3),
+        phone: cleanString(body.phone, 30, 9), street: cleanString(body.street, 160, packetaProvided ? 2 : 3),
         city: cleanString(body.city, 100, 2), postal_code: cleanString(body.postal_code, 6, 5),
         note: cleanString(typeof body.note === 'string' ? body.note.replace(/[\r\n]+/g, ' ') : body.note ?? '', 500, 0),
+        packeta_point_id: packetaProvided ? cleanString(body.packeta_point_id, 12, 1) : '',
+        packeta_point_name: packetaProvided ? cleanString(body.packeta_point_name, 200, 2) : '',
     };
     if (Object.values(fields).some(value => value === null)
         || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(fields.email!)
         || !/^\+?[\d ()-]{9,30}$/.test(fields.phone!) || !/^\d{9,15}$/.test(fields.phone!.replace(/\D/g, ''))
-        || !/\d/.test(fields.street!) || !/^\d{3}\s?\d{2}$/.test(fields.postal_code!)
+        || (!packetaProvided && !/\d/.test(fields.street!)) || !/^\d{3}\s?\d{2}$/.test(fields.postal_code!)
+        || (packetaProvided && !/^\d{1,12}$/.test(fields.packeta_point_id!))
         || body.country !== 'CZ' || typeof body.variant !== 'string' || !VARIANTS.includes(body.variant)
         || body.accept_terms !== true || (body.language !== undefined && body.language !== 'cz' && body.language !== 'en')) return null;
     return fields as { [K in keyof typeof fields]: string };
@@ -69,11 +76,13 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         const settings = await getShopSettings(env);
         const stripeOrder = env.STRIPE_CHECKOUT_ENABLED === 'true';
         const stripeConfigured = stripeCheckoutConfigured(env);
+        const packetaConfigured = packetaWidgetConfigured(env);
         const availability = shopAvailability(!stripeOrder || stripeConfigured ? settings.enabled : 0, env.SHOP_OPENS_AT);
         if (!isPost) {
             const stock = await getShopStock(env);
             return json({ version: settings.version, ...availability,
                 ...(stripeConfigured && { stripe_publishable_key: env.VITE_STRIPE_PUBLISHABLE_KEY, stripe_checkout_enabled: stripeOrder }),
+                ...(packetaConfigured && { packeta_api_key: env.PACKETA_API_KEY!.trim() }),
                 price_cents: settings.price_cents, shipping_cents: settings.shipping_cents, currency: 'CZK',
                 country: 'CZ', sitekey: env.TURNSTILE_SITEKEY || '', test: env.ENVIRONMENT !== 'production',
                 total_stock: stock.reduce((total, { quantity }) => total + Math.max(0, quantity), 0),
@@ -91,12 +100,17 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         // A lost response can be retried after a single-use Turnstile token was spent.
         if (existing) return existing.authenticated === 1
             ? json({ order: paymentDetails(existing) }) : json({ error: 'Order reference already used' }, 409);
-        const details = customer(body);
+        const isLegacyDraft = body.payment_draft !== undefined;
+        const details = customer(body, !isLegacyDraft && packetaConfigured);
         if (!details) return json({ error: 'Please check your contact and Czech shipping details and accept the order terms.' }, 400);
         // Honor references already shown to customers using the previous checkout.
-        if (body.payment_draft !== undefined) {
+        if (isLegacyDraft) {
             if (body.payment_confirmed !== true) return json({ error: 'Confirm that you sent the payment.' }, 400);
-            const customerHash = await hashToken(JSON.stringify({ ...details, variant: body.variant, language: body.language ?? 'cz' }));
+            const customerHash = await hashToken(JSON.stringify({
+                name: details.name, email: details.email, phone: details.phone,
+                street: details.street, city: details.city, postal_code: details.postal_code,
+                note: details.note, variant: body.variant, language: body.language ?? 'cz',
+            }));
             const payment = await verifyPaymentDraft(body.payment_draft, env, requestId, tokenHash, customerHash);
             if (!payment) return json({ error: 'Payment details expired or changed. Please contact us if you already paid.' }, 409);
             const result = await env.DB.batch([
@@ -128,15 +142,17 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         const result = await env.DB.batch([
             env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
-                constant_symbol, specific_symbol, due_date, environment, language, payment_method, stripe_expires_at)
+                constant_symbol, specific_symbol, due_date, environment, language, payment_method, stripe_expires_at,
+                packeta_point_id, packeta_point_name)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, price_cents, shipping_cents, iban, recipient,
-                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?
+                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?, ?, ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
                     AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
                     env.ENVIRONMENT, body.language ?? 'cz', stripeOrder ? 'stripe' : 'bank_transfer',
-                    stripeOrder ? STRIPE_HOLD_SECONDS : null, settings.version, requestId),
+                    stripeOrder ? STRIPE_HOLD_SECONDS : null, details.packeta_point_id, details.packeta_point_name,
+                    settings.version, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
         ]);

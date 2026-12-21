@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 import type { ServerEnv } from '../env.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
+import { processPacketaShipments } from '../lib/packeta.ts';
 import { hasApprovedRequestHost } from '../lib/security.ts';
 import { hashToken, json, readBodyBytes, readJson, UUID } from '../lib/shop.ts';
 
@@ -307,9 +308,14 @@ export async function handleStripeWebhook(request: Request, env: ServerEnv, ctx?
     }
     if (event.livemode !== (env.ENVIRONMENT === 'production')) return json({ received: true });
     if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
-        if (await applyPaidSession(env, event.data.object) && ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
-            console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
-        }));
+        if (await applyPaidSession(env, event.data.object) && ctx) {
+            ctx.waitUntil(processOrderNotifications(env).catch(() => {
+                console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
+            }));
+            ctx.waitUntil(processPacketaShipments(env).catch(() => {
+                console.error(JSON.stringify({ event: 'packeta_webhook_processor_failed' }));
+            }));
+        }
     } else if (event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed') {
         const session = event.data.object;
         const orderId = session.client_reference_id;

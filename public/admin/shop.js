@@ -62,7 +62,20 @@ export function createOrders({ api, run, status, focusKey }) {
         const customer = element('div');
         customer.append(element('span', 'studio-label', 'Customer'), element('strong', '', order.name),
             element('p', '', `${order.email} · ${order.phone}`),
+            ...(order.packeta_point_id ? [element('p', '', `Packeta: ${order.packeta_point_name} (ID ${order.packeta_point_id})`)] : []),
             element('p', '', `${order.street}\n${order.postal_code} ${order.city}, CZ`));
+        if (order.packeta_barcode) {
+            const track = element('p', '');
+            track.append('Shipment: ');
+            const link = element('a', '', order.packeta_barcode);
+            link.href = `https://tracking.packeta.com/cs/?id=${encodeURIComponent(order.packeta_barcode)}`;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            track.append(link);
+            customer.append(track);
+        } else if (order.packeta_status && order.packeta_status !== 'created') {
+            customer.append(element('p', 'studio-muted', `Packeta shipment: ${order.packeta_status}${order.packeta_error ? ` (${order.packeta_error})` : ''}`));
+        }
         if (order.note) customer.append(element('p', 'studio-muted', `Delivery note: ${order.note}`));
         const payment = element('div');
         const stripe = order.payment_method === 'stripe';
@@ -112,6 +125,20 @@ export function createOrders({ api, run, status, focusKey }) {
                 result.status === 'failed' ? 'error' : 'success');
             }));
             actions.append(refund);
+        }
+        if (order.packeta_packet_id) {
+            const labelLink = element('a', 'studio-button studio-secondary', 'Download Packeta label (PDF)');
+            labelLink.href = `/api/admin/shop/orders/${order.id}/packeta-label`;
+            labelLink.target = '_blank';
+            labelLink.rel = 'noopener noreferrer';
+            actions.append(labelLink);
+        } else if (order.status === 'paid' && order.packeta_point_id && !order.stripe_refund_status && !order.stripe_refunded_cents && !order.stripe_disputed) {
+            const uncertain = order.packeta_status === 'uncertain';
+            actions.append(action(uncertain ? 'Retry Packeta shipment' : 'Create Packeta shipment', async () => {
+                const res = await api(`orders/${order.id}/packeta`, 'POST', uncertain ? { confirm: 'RETRY' } : {});
+                await loadOrders();
+                status(`Packeta shipment created (${res.packeta_barcode}).`, 'success');
+            }, uncertain ? 'Check client.packeta.com first so you do not create a duplicate shipment. Retry?' : undefined));
         }
         if (['failed', 'uncertain'].includes(order.notification_status)) actions.append(retryButton(order));
         for (const job of order.customer_emails || []) {

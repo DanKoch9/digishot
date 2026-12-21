@@ -26,8 +26,16 @@
 .shop-page fieldset:disabled { opacity: .55; }
 .shop-page legend { margin-bottom: 20px; }
 .shop-fields { display: grid; gap: 20px 16px; }
+.shop-note-field { margin-top: 20px; }
 .two-fields { grid-template-columns: 1fr 1fr; }
 .full-field { grid-column: 1 / -1; }
+.packeta-picker { display: grid; gap: 12px; }
+.packeta-selected { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid #a2b997; border-radius: 12px; background: var(--shop-panel); }
+.packeta-selected-label { font: 600 10px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--shop-muted); }
+.packeta-selected strong { font-size: .92rem; font-weight: 750; }
+.packeta-selected span:last-child { font-size: .8rem; color: var(--shop-muted); }
+.packeta-pick-btn { width: 100%; margin: 0; }
+.packeta-picker .shop-fineprint { margin: 0; }
 .shop-page label > span:first-child { display: block; font-size: .75rem; font-weight: 650; margin-bottom: 8px; }
 .shop-page input:not([type=checkbox]), .shop-page select:not(#site-preferences select), .shop-page textarea { width: 100%; border: 1px solid var(--shop-line); border-radius: 10px; padding: 12px 14px; color: inherit; background: transparent; font: inherit; font-size: 16px; transition: border-color .2s, box-shadow .2s; }
 .shop-page textarea { resize: vertical; }

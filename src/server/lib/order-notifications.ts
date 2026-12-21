@@ -18,7 +18,9 @@ function message(order: ShopOrder) {
         `Shipping: ${(order.shipping_cents / 100).toFixed(2)} CZK`, `Total: ${(pay.total_cents / 100).toFixed(2)} CZK`,
         ...(order.payment_method === 'stripe' ? ['Stripe payment']
             : [`Variable symbol: ${order.variable_symbol}`, `IBAN: ${order.iban}`, `Due: ${order.due_date}`]), '',
-        order.name, order.email, order.phone, order.street, `${order.postal_code} ${order.city}`, 'Czech Republic',
+        order.name, order.email, order.phone,
+        ...(order.packeta_point_id ? [`Packeta: ${order.packeta_point_name} (ID ${order.packeta_point_id})`] : []),
+        order.street, `${order.postal_code} ${order.city}`, 'Czech Republic',
         '', `Note: ${order.note || '—'}`, `Created: ${order.created_at} UTC`,
     ].join('\n');
     const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

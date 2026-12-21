@@ -22,6 +22,10 @@ export interface ShopOrder {
     created_at: string; language: 'cz' | 'en';
     payment_method: 'bank_transfer' | 'stripe'; stripe_session_id: string | null;
     stripe_expires_at: number | null; stripe_refunded_cents: number;
+    packeta_point_id: string; packeta_point_name: string;
+    packeta_packet_id: string | null; packeta_barcode: string | null;
+    packeta_status: 'pending' | 'creating' | 'created' | 'failed' | 'uncertain' | null;
+    packeta_error: string | null; packeta_claimed_at: number | null;
 }
 
 // Public receipt queries never need customer details or the stored credential.
@@ -36,6 +40,10 @@ export const ORDER_NOTIFICATION_CC = ['support@trydigishot.com'];
 export const VARIANTS = ['blush', 'white', 'brown', 'purple', 'black'];
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const RECEIPT_TOKEN = /^[a-f0-9]{64}$/;
+
+export function packetaWidgetConfigured(env: { PACKETA_API_KEY?: string }): boolean {
+    return /^[a-f0-9]{16}$/i.test(env.PACKETA_API_KEY?.trim() ?? '');
+}
 
 export function shopAvailability(enabled: number, opensAt?: string, now = Date.now()) {
     const opening = opensAt ? Date.parse(opensAt) : null;

@@ -53,6 +53,8 @@ VITE_STRIPE_PUBLISHABLE_KEY = "pk_live_51UjKp0IyzYXoXzAII9tki1QOJZzMrRQq8o2jgSqW
 TURNSTILE_HOSTNAMES = "trydigishot.com,www.trydigishot.com"
 # Set to the managed widget's PUBLIC key before deploying. TURNSTILE_SECRET is a secret.
 TURNSTILE_SITEKEY = "0x4AAAAAAFW_3XQvVBM5dyW1"
+PACKETA_API_KEY = "702e54adc2bbdef5"
+PACKETA_ESHOP = ""
 ORDER_SENDING_ENABLED = "true"
 
 [[send_email]]
@@ -93,6 +95,8 @@ ALLOWED_ORIGINS = "https://dev.trydigishot.com"
 TURNSTILE_HOSTNAMES = "dev.trydigishot.com"
 # Public key of the separate managed widget for dev.trydigishot.com.
 TURNSTILE_SITEKEY = "0x4AAAAAAFW_8SBe4Cc47KRk"
+PACKETA_API_KEY = "702e54adc2bbdef5"
+PACKETA_ESHOP = ""
 ORDER_SENDING_ENABLED = "true"
 
 [[previews.send_email]]
@@ -136,6 +140,8 @@ ALLOWED_ORIGINS = "http://localhost:8787,http://127.0.0.1:8787"
 TURNSTILE_HOSTNAMES = "localhost,127.0.0.1"
 TURNSTILE_SITEKEY = "1x00000000000000000000AA"
 TURNSTILE_SECRET = "1x0000000000000000000000000000000AA" # Public dummy value, not a production secret.
+PACKETA_API_KEY = "702e54adc2bbdef5"
+PACKETA_ESHOP = ""
 ORDER_SENDING_ENABLED = "false"
 
 [env.local.triggers]

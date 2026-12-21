@@ -16,7 +16,9 @@ let bankPaymentFile, bankPaymentBusy = false;
 let verificationLoading = false, verificationTimer, pendingSubmit = false;
 let confirmingPayment = false;
 let stripeScript, stripeForm, stripeLoading = false;
+let packetaScript, packetaLoading = false, selectedPacketaPoint = null, packetaStatusKey = '';
 const stripeLoadTimeout = 20000;
+const packetaLoadTimeout = 15000;
 const countdown = createShopCountdown(byId('shop-countdown'), () => lang);
 const t = key => COPY[lang][key] || key;
 const money = cents => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
@@ -48,10 +50,92 @@ function syncSubmit() {
   byId('order-submit-note').hidden = busy;
   byId('order-submit').setAttribute('aria-busy', String(busy));
   byId('order-colours').querySelectorAll('button').forEach(button => { button.disabled = busy; });
+  syncPacketaUi();
   const stock = byId('order-stock');
   const text = quantity === 0 ? t('outOfStock') : stockLabel(quantity, lang);
   stock.hidden = !text;
   if (stock.textContent !== text) stock.textContent = text;
+}
+function packetaEnabled() {
+  return Boolean(config?.packeta_api_key);
+}
+function normalizePacketaPoint(point) {
+  if (!point || typeof point !== 'object') return null;
+  if (point.country && String(point.country).trim().toLowerCase() !== 'cz') return null;
+  const id = String(point.id ?? '').trim();
+  const name = String(point.name ?? point.place ?? point.formatedValue ?? '').trim().slice(0, 200);
+  const street = String(point.street ?? point.nameStreet ?? point.address?.street ?? point.place ?? name).trim().slice(0, 160);
+  const city = String(point.city ?? point.address?.city ?? '').trim().slice(0, 100);
+  const rawZip = String(point.zip ?? point.address?.zip ?? '').replace(/\s+/g, '');
+  const postal_code = /^\d{5}$/.test(rawZip) ? `${rawZip.slice(0, 3)} ${rawZip.slice(3)}` : '';
+  if (!/^\d{1,12}$/.test(id) || name.length < 2 || street.length < 2 || city.length < 2 || !postal_code) return null;
+  return { id, name, street, city, postal_code };
+}
+function setPacketaStatus(key = '') {
+  packetaStatusKey = key;
+  const status = byId('packeta-status');
+  if (!status) return;
+  status.textContent = key ? t(key) : '';
+  status.hidden = !key;
+}
+function syncPacketaUi() {
+  const enabled = packetaEnabled();
+  const picker = byId('packeta-picker');
+  const manual = byId('manual-shipping');
+  if (picker) picker.hidden = !enabled;
+  if (manual) manual.hidden = enabled;
+  for (const id of ['order-street', 'order-city', 'order-postal']) {
+    const input = byId(id);
+    if (input) input.required = !enabled;
+  }
+  const selected = byId('packeta-selected');
+  if (selected) selected.hidden = !enabled || !selectedPacketaPoint;
+  if (selectedPacketaPoint) {
+    const nameEl = byId('packeta-selected-name');
+    const addrEl = byId('packeta-selected-address');
+    if (nameEl) nameEl.textContent = selectedPacketaPoint.name;
+    if (addrEl) addrEl.textContent = `${selectedPacketaPoint.street}, ${selectedPacketaPoint.postal_code} ${selectedPacketaPoint.city}`;
+  }
+  const pickBtn = byId('packeta-pick');
+  if (pickBtn) {
+    pickBtn.textContent = t(selectedPacketaPoint ? 'packetaChange' : 'packetaPick');
+    pickBtn.disabled = busy || packetaLoading || !config?.enabled;
+    pickBtn.setAttribute('aria-busy', String(packetaLoading));
+  }
+  setPacketaStatus(packetaStatusKey);
+}
+function applyPacketaPoint(point) {
+  selectedPacketaPoint = point;
+  if (byId('packeta-point-id')) byId('packeta-point-id').value = point ? point.id : '';
+  if (byId('packeta-point-name')) byId('packeta-point-name').value = point ? point.name : '';
+  if (byId('order-street')) byId('order-street').value = point ? point.street : '';
+  if (byId('order-city')) byId('order-city').value = point ? point.city : '';
+  if (byId('order-postal')) byId('order-postal').value = point ? point.postal_code : '';
+  syncPacketaUi();
+}
+function loadPacketa() {
+  if (window.Packeta?.Widget?.pick) return Promise.resolve(window.Packeta.Widget);
+  return packetaScript ||= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://widget.packeta.com/v6/www/js/library.js'; script.async = true;
+    script.referrerPolicy = 'no-referrer';
+    const timer = setTimeout(fail, packetaLoadTimeout);
+    function fail() {
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error());
+    }
+    script.onerror = fail;
+    script.onload = () => {
+      if (!window.Packeta?.Widget?.pick) { fail(); return; }
+      clearTimeout(timer);
+      resolve(window.Packeta.Widget);
+    };
+    document.head.append(script);
+  }).catch(err => {
+    packetaScript = undefined;
+    throw err;
+  });
 }
 function syncPaymentConfirmation() {
   const button = byId('confirm-payment');
@@ -83,6 +167,7 @@ function translate() {
     let key = el.dataset.text;
     if (config?.stripe_checkout_enabled && key === 'paymentNote') key = 'stripeNote';
     if (config?.stripe_checkout_enabled && key === 'intro') key = 'stripeIntro';
+    if (packetaEnabled() && key === 'deliveryInfo') key = 'packetaDeliveryInfo';
     el.textContent = t(key);
   });
   if (config) {
@@ -102,6 +187,7 @@ selectVariant(variant); translate();
 
 function showPayment(value, focus = true) {
   byId('order-form').reset();
+  applyPacketaPoint(null); setPacketaStatus('');
   order = value; byId('checkout-view').hidden = true; byId('payment-view').hidden = false;
   const stripe = value.payment_method === 'stripe';
   const stripeUnpaid = stripe && value.status === 'awaiting_payment';
@@ -206,6 +292,7 @@ async function loadConfig() {
   const wasEnabled = config?.enabled;
   config = await fetchConfig(); countdown.update(config); byId('test-banner').hidden = !config.test;
   if (config.enabled && config.stripe_checkout_enabled) void loadStripe().catch(() => {});
+  if (config.enabled && config.packeta_api_key) void loadPacketa().catch(() => {});
   byId('order-fields').disabled = !config.enabled;
   error(config.enabled ? '' : config.opens_at ? shopOpeningMessage(config.opens_at, lang) : t('unavailable'));
   translate(); clearTimeout(configTimer);
@@ -411,8 +498,32 @@ async function pollReturn(attempt = 0) {
 }
 byId('refresh-order').addEventListener('click', async () => { if (confirmingPayment) return; error(); try { if (!await refreshOrder()) error(t('network')); } catch (e) { error(e.message); } });
 byId('new-order').addEventListener('click', () => { forgetReceiptCredentials(); location.href = `/order?variant=${variant}`; });
+byId('packeta-pick')?.addEventListener('click', async () => {
+  if (busy || packetaLoading || !config?.enabled || !config?.packeta_api_key) return;
+  packetaLoading = true; setPacketaStatus('packetaLoading'); syncPacketaUi();
+  try {
+    const widgetApi = await loadPacketa();
+    packetaLoading = false; setPacketaStatus(''); syncPacketaUi();
+    widgetApi.pick(config.packeta_api_key, point => {
+      if (!point) return;
+      const normalized = normalizePacketaPoint(point);
+      if (!normalized) { setPacketaStatus('packetaInvalid'); return; }
+      setPacketaStatus(''); error();
+      applyPacketaPoint(normalized);
+    }, {
+      language: lang === 'en' ? 'en' : 'cs',
+      country: 'cz',
+      vendors: [
+        { country: 'cz', group: 'zbox' },
+        { country: 'cz' },
+      ],
+    });
+  } catch {
+    packetaLoading = false; setPacketaStatus('packetaLoadFailed'); syncPacketaUi();
+  }
+});
 // Prevent contact details from remaining in hidden forms or a back/forward snapshot.
-window.addEventListener('pagehide', () => { byId('order-form').reset(); });
+window.addEventListener('pagehide', () => { byId('order-form').reset(); applyPacketaPoint(null); setPacketaStatus(''); });
 // Surface invalid fields beside Order instead of relying on mobile validation popups.
 byId('order-form').noValidate = true;
 byId('order-form').addEventListener('submit', async event => {
@@ -420,6 +531,11 @@ byId('order-form').addEventListener('submit', async event => {
   if (!event.currentTarget.checkValidity()) {
     const invalid = event.currentTarget.querySelector('input:invalid, select:invalid, textarea:invalid');
     if (invalid?.name === 'accept_terms') {
+      if (packetaEnabled() && !selectedPacketaPoint) {
+        error(t('packetaRequired'));
+        byId('packeta-pick')?.focus({ preventScroll: true });
+        return;
+      }
       error(t('checkConsent'));
       invalid.focus({ preventScroll: true });
       return;
@@ -428,13 +544,26 @@ byId('order-form').addEventListener('submit', async event => {
     error([t('checkFields'), label, invalid?.validationMessage].filter(Boolean).join(' '));
     return;
   }
+  if (packetaEnabled() && !selectedPacketaPoint) {
+    error(t('packetaRequired'));
+    byId('packeta-pick')?.focus({ preventScroll: true });
+    return;
+  }
   if (!token) { pendingSubmit = true; error(t('verifyPending')); loadVerification(); return; }
   error(); busy = true; syncSubmit();
   try {
     credentials ||= newCredentials();
     if (!saveReceiptCredentials(credentials) && config.stripe_checkout_enabled) throw new Error(t('receiptStorageFailed'));
     const fields = Object.fromEntries(new FormData(event.currentTarget));
-    const payload = { ...fields, ...credentials, variant, language: lang, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token };
+    const delivery = selectedPacketaPoint ? {
+      street: selectedPacketaPoint.street,
+      city: selectedPacketaPoint.city,
+      postal_code: selectedPacketaPoint.postal_code,
+      country: 'CZ',
+      packeta_point_id: selectedPacketaPoint.id,
+      packeta_point_name: selectedPacketaPoint.name,
+    } : {};
+    const payload = { ...fields, ...delivery, ...credentials, variant, language: lang, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token };
     const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
       body: JSON.stringify(payload) });
     const data = await response.json();

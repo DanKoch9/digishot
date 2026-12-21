@@ -2,10 +2,13 @@ import type { ServerEnv } from '../env.ts';
 import { requireAdminSession } from '../lib/admin-session.ts';
 import { getShopSettings, getShopStock, json, orderNumber, readJson, validateSettings, VARIANTS, type ShopOrder, type ShopStock } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
+import { createPacketaShipment, fetchPacketaLabelPdf, packetaApiConfigured, processPacketaShipments } from '../lib/packeta.ts';
 import { cancelStripeOrder, refundStripeOrder } from './stripe.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
-    | 'postal_code' | 'note' | 'price_cents' | 'shipping_cents' | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'>
+    | 'postal_code' | 'note' | 'packeta_point_id' | 'packeta_point_name' | 'packeta_packet_id' | 'packeta_barcode'
+    | 'packeta_status' | 'packeta_error' | 'price_cents' | 'shipping_cents'
+    | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'>
     & { has_stripe_session: number; stripe_refunded_cents: number; stripe_refund_status: string | null; stripe_disputed: number;
         notification_status: string; notification_error: string | null };
 
@@ -63,7 +66,8 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             if (status !== null && !Object.hasOwn(transitions, status)) return json({ error: 'Invalid order status' }, 400);
             // Keep receipt credentials, request IDs and unrelated future columns out of the dashboard response.
             const orders = await env.DB.prepare(`SELECT o.id, o.variant, o.status, o.name, o.email, o.phone,
-                o.street, o.city, o.postal_code, o.note, o.price_cents, o.shipping_cents,
+                o.street, o.city, o.postal_code, o.note, o.packeta_point_id, o.packeta_point_name,
+                o.packeta_packet_id, o.packeta_barcode, o.packeta_status, o.packeta_error, o.price_cents, o.shipping_cents,
                 o.variable_symbol, o.due_date, o.created_at, o.payment_method, o.stripe_session_id IS NOT NULL AS has_stripe_session,
                 o.stripe_refunded_cents, o.stripe_refund_status, o.stripe_disputed,
                 n.status AS notification_status, n.error_code AS notification_error
@@ -79,10 +83,46 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 customer_emails: notifications.results.filter(job => job.order_id === order.id),
             })), next_before: orders.results.length === 50 ? orders.results.at(-1)!.id : null });
         }
-        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email|refund)$/);
+        const labelMatch = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/packeta-label$/);
+        if (labelMatch && request.method === 'GET') {
+            if (!packetaApiConfigured(env)) return json({ error: 'Packeta API is not configured' }, 503);
+            const id = Number(labelMatch[1]);
+            const order = await env.DB.prepare(`SELECT id, packeta_packet_id FROM shop_orders
+                WHERE id = ? AND environment = ?`).bind(id, env.ENVIRONMENT)
+                .first<{ id: number; packeta_packet_id: string | null }>();
+            if (!order?.packeta_packet_id) return json({ error: 'Packeta shipment not found for this order' }, 404);
+            const format = new URL(request.url).searchParams.get('format') || 'A6 on A6';
+            const pdf = await fetchPacketaLabelPdf(env, order.packeta_packet_id, format);
+            if (!pdf) return json({ error: 'Could not download Packeta label. Please try again.' }, 502);
+            return new Response(pdf, {
+                status: 200,
+                headers: {
+                    'Content-Type': 'application/pdf',
+                    'Content-Disposition': `attachment; filename="packeta-${orderNumber(order)}.pdf"`,
+                    'Cache-Control': 'no-store',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Referrer-Policy': 'no-referrer',
+                    'X-Frame-Options': 'DENY',
+                },
+            });
+        }
+        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email|refund|packeta)$/);
         if (match && request.method === 'POST') {
             const body = await readJson(request);
             const id = Number(match[1]);
+            if (match[2] === 'packeta') {
+                if (!packetaApiConfigured(env)) return json({ error: 'Packeta API password is not configured.' }, 503);
+                const retryUncertain = body.confirm === 'RETRY';
+                const current = await env.DB.prepare(`SELECT packeta_status FROM shop_orders WHERE id = ? AND environment = ?`)
+                    .bind(id, env.ENVIRONMENT).first<{ packeta_status: string | null }>();
+                if (current?.packeta_status === 'uncertain' && !retryUncertain) {
+                    return json({ error: 'Check Packeta Client Section first before retrying an uncertain shipment.' }, 400);
+                }
+                const result = await createPacketaShipment(env, id, { retryUncertain });
+                if (result.outcome === 'not_eligible') return json({ error: 'Order is not eligible for Packeta shipment creation.' }, 409);
+                if (result.outcome === 'created') return json({ success: true, ...result });
+                return json({ error: result.packeta_error || 'Packeta shipment creation failed.', ...result }, 502);
+            }
             if (match[2] === 'refund') {
                 if (body.confirm !== 'REFUND') return json({ error: 'Confirm the full Stripe refund.' }, 400);
                 return await refundStripeOrder(env, id);
@@ -102,9 +142,16 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                     return await cancelStripeOrder(env, id);
                 }
                 if (!result) return json({ error: 'Order changed. Refresh before updating.' }, 409);
-                if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
-                    console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
-                }));
+                if (ctx) {
+                    ctx.waitUntil(processOrderNotifications(env).catch(() => {
+                        console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
+                    }));
+                    if (body.status === 'paid') {
+                        ctx.waitUntil(processPacketaShipments(env).catch(() => {
+                            console.error(JSON.stringify({ event: 'packeta_status_processor_failed' }));
+                        }));
+                    }
+                }
                 return json({ success: true });
             }
             if (body.confirm !== 'RETRY') return json({ error: 'Confirm the retry after checking email delivery. It may duplicate an uncertain email.' }, 400);
