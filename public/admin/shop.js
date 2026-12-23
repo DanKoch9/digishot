@@ -12,9 +12,9 @@ function element(tag, className, text) {
 // Orders share the dashboard's connection, request cancellation and action lock.
 export function createOrders({ api, run, status, focusKey }) {
     const money = cents => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
-    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled' };
+    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled', credit_note: 'Credit note' };
     const emailStatus = value => value === 'sent' ? 'accepted by email provider' : value;
-    let settings, nextBefore, count = 0, loaded = false;
+    let settings, nextBefore, count = 0, loaded = false, preview = false;
     let orderStatus = '', viewRevision = 0;
 
     function populate(value) {
@@ -64,7 +64,10 @@ export function createOrders({ api, run, status, focusKey }) {
             element('p', '', `${order.email} · ${order.phone}`),
             ...(order.packeta_point_id ? [element('p', '', `Packeta: ${order.packeta_point_name} (ID ${order.packeta_point_id})`)] : []),
             element('p', '', `${order.street}\n${order.postal_code} ${order.city}, CZ`));
-        if (order.packeta_barcode) {
+        const simulated = order.packeta_packet_id?.startsWith('TEST-');
+        if (simulated) {
+            customer.append(element('p', '', `Simulated Packeta shipment · ${order.packeta_packet_id} · Do not ship`));
+        } else if (order.packeta_barcode) {
             const track = element('p', '');
             track.append('Shipment: ');
             const link = element('a', '', order.packeta_barcode);
@@ -89,6 +92,8 @@ export function createOrders({ api, run, status, focusKey }) {
             if (order.stripe_disputed) payment.append(element('p', '', 'Payment disputed. Review in Stripe.'));
         }
         else payment.append(element('p', '', `Variable symbol: ${order.variable_symbol}`), element('p', '', `Pay by ${order.due_date}`));
+        if (order.invoice_number) payment.append(element('p', '', `Invoice: ${order.invoice_number}${order.invoice_issued_at ? ` (${order.invoice_issued_at})` : ''}`));
+        if (order.credit_note_number) payment.append(element('p', '', `Credit note: ${order.credit_note_number}${order.credit_note_issued_at ? ` (${order.credit_note_issued_at})` : ''}`));
         details.append(customer, payment);
         const notifications = element('details', 'studio-order-emails');
         notifications.append(element('summary', '', 'Email delivery'));
@@ -99,6 +104,7 @@ export function createOrders({ api, run, status, focusKey }) {
         const actions = element('div', 'studio-order-actions');
         const transitions = { awaiting_payment: ['paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
         for (const value of transitions[order.status] || []) {
+            if (value === 'shipped' && order.credit_note_number) continue;
             if (stripe && (value === 'paid'
                 || order.status === 'paid' && (value === 'cancelled' || order.stripe_refund_status
                     || order.stripe_refunded_cents || order.stripe_disputed))) continue;
@@ -126,23 +132,43 @@ export function createOrders({ api, run, status, focusKey }) {
             }));
             actions.append(refund);
         }
-        if (order.packeta_packet_id) {
-            const labelLink = element('a', 'studio-button studio-secondary', 'Download Packeta label (PDF)');
+        if (order.invoice_number) {
+            const invoiceLink = element('a', 'studio-button studio-secondary', 'Download invoice (PDF)');
+            invoiceLink.href = `/api/admin/shop/orders/${order.id}/invoice`;
+            invoiceLink.target = '_blank';
+            invoiceLink.rel = 'noopener noreferrer';
+            actions.append(invoiceLink);
+        }
+        if (order.credit_note_number) {
+            const creditLink = element('a', 'studio-button studio-secondary', 'Download credit note (PDF)');
+            creditLink.href = `/api/admin/shop/orders/${order.id}/invoice?type=credit_note`;
+            creditLink.target = '_blank';
+            creditLink.rel = 'noopener noreferrer';
+            actions.append(creditLink);
+        } else if (!stripe && order.invoice_number) {
+            actions.append(action('Issue credit note', async () => {
+                const res = await api(`orders/${order.id}/credit-note`, 'POST', { confirm: 'CREDIT_NOTE' });
+                await loadOrders();
+                status(`Credit note ${res.credit_note_number} issued and queued for customer.`, 'success');
+            }, `Issue credit note (dobropis) for ${order.payment.number} after returning the bank transfer? This cannot be undone.`));
+        }
+        if (order.packeta_packet_id && !order.credit_note_number) {
+            const labelLink = element('a', 'studio-button studio-secondary', simulated ? 'Download test label (PDF)' : 'Download Packeta label (PDF)');
             labelLink.href = `/api/admin/shop/orders/${order.id}/packeta-label`;
             labelLink.target = '_blank';
             labelLink.rel = 'noopener noreferrer';
             actions.append(labelLink);
-        } else if (order.status === 'paid' && order.packeta_point_id && !order.stripe_refund_status && !order.stripe_refunded_cents && !order.stripe_disputed) {
+        } else if (order.status === 'paid' && !order.credit_note_number && order.packeta_point_id && !order.stripe_refund_status && !order.stripe_refunded_cents && !order.stripe_disputed) {
             const uncertain = order.packeta_status === 'uncertain';
-            actions.append(action(uncertain ? 'Retry Packeta shipment' : 'Create Packeta shipment', async () => {
+            actions.append(action(preview ? 'Simulate Packeta shipment' : uncertain ? 'Retry Packeta shipment' : 'Create Packeta shipment', async () => {
                 const res = await api(`orders/${order.id}/packeta`, 'POST', uncertain ? { confirm: 'RETRY' } : {});
                 await loadOrders();
-                status(`Packeta shipment created (${res.packeta_barcode}).`, 'success');
+                status(preview ? 'Test label created. No shipment sent to Packeta.' : `Packeta shipment created (${res.packeta_barcode}).`, 'success');
             }, uncertain ? 'Check client.packeta.com first so you do not create a duplicate shipment. Retry?' : undefined));
         }
         if (['failed', 'uncertain'].includes(order.notification_status)) actions.append(retryButton(order));
         for (const job of order.customer_emails || []) {
-            if (job.step === order.status && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
+            if ([order.status, 'paid', 'credit_note'].includes(job.step) && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
         }
         article.append(top, details, notifications);
         if (actions.children.length) {
@@ -189,6 +215,7 @@ export function createOrders({ api, run, status, focusKey }) {
         const revision = viewRevision;
         const data = await api('settings');
         if (revision !== viewRevision) return;
+        preview = data.environment === 'preview';
         // Preserve unsaved payment settings when refreshing the order list.
         if (!settings) populate(data.settings);
         byId('sending-status').hidden = false;
@@ -196,6 +223,7 @@ export function createOrders({ api, run, status, focusKey }) {
             ? 'Owner and customer emails are sent when an order is placed or updated. In dev, use “Process pending emails” for retries. Provider acceptance does not confirm inbox delivery.'
             : 'Email delivery is disabled or unavailable in this environment. Emails remain queued.';
         byId('process-emails').hidden = !data.sending_available;
+        if (preview) byId('sending-status').textContent += ' Packeta shipments and labels are simulated.';
         loaded = await loadOrders();
     }
 
@@ -218,6 +246,7 @@ export function createOrders({ api, run, status, focusKey }) {
 
     function updateControls({ connected, busy }) {
         for (const id of ['payment-settings-toggle', 'orders-refresh', 'process-emails', 'older']) byId(id).disabled = !connected || busy;
+        byId('export-invoices').hidden = !connected;
         byId('save-settings').disabled = !connected || busy || !settings;
         for (const field of byId('settings-form').elements) field.disabled = !connected || busy || !settings;
         document.querySelectorAll('[data-order-action]').forEach(button => { button.disabled = !connected || busy; });

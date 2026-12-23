@@ -1,6 +1,7 @@
 import { PASSWORD_HASH, seedAdminSession } from './helpers/admin-session.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
 import { handleShopAdmin } from '../src/server/routes/shop-admin.ts';
 import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
@@ -10,7 +11,9 @@ function setup(t) {
     const db = createDatabase();
     t.after(() => db.close());
     db.sqlite.exec("UPDATE shop_stock SET quantity = 10 WHERE variant = 'black'");
-    const env = { DB: db.DB, ENVIRONMENT: 'preview', EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH };
+    const env = { DB: db.DB, ASSETS: { async fetch(url) {
+        return new Response(readFileSync(new URL('../public' + new URL(url).pathname, import.meta.url)));
+    } }, ENVIRONMENT: 'preview', EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH };
     const cookie = seedAdminSession(db, env, origin);
     function insert(environment, overrides = {}) {
         const values = { request_id: crypto.randomUUID(), receipt_hash: 'a'.repeat(64), name: `${environment} customer`,
@@ -52,6 +55,7 @@ test('shop admin lists only its environment and explicitly limits returned order
         'id', 'variant', 'status', 'name', 'email', 'phone', 'street', 'city', 'postal_code', 'note',
         'packeta_point_id', 'packeta_point_name', 'packeta_packet_id', 'packeta_barcode', 'packeta_status', 'packeta_error',
         'price_cents', 'shipping_cents', 'variable_symbol', 'due_date', 'created_at',
+        'invoice_number', 'invoice_issued_at', 'credit_note_number', 'credit_note_issued_at',
         'notification_status', 'notification_error', 'payment', 'customer_emails', 'payment_method', 'has_stripe_session', 'stripe_refunded_cents', 'stripe_refund_status', 'stripe_disputed',
     ].sort());
     assert.doesNotMatch(JSON.stringify(data), /production customer|production@example|private-future-data/);
@@ -63,7 +67,9 @@ test('Stripe test orders use gateway confirmation and omit bank details from the
     f.sqlite.prepare("UPDATE shop_orders SET payment_method = 'stripe', stripe_session_id = 'cs_test_existing' WHERE id = ?").run(id);
     for (const status of ['paid', 'cancelled']) {
         const response = await f.admin(`orders/${id}/status`, { method: 'POST', body: { previous: 'awaiting_payment', status } });
-        assert.equal(response.status, 409);
+        // A live session requires Stripe to confirm cancellation. This fixture has no gateway credentials.
+        assert.equal(response.status, status === 'cancelled' ? 503 : 409);
+        assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders WHERE id = ?').get(id).status, 'awaiting_payment');
     }
     const messages = [];
     Object.assign(f.env, { ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {

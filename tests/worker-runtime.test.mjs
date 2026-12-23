@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
@@ -43,6 +44,9 @@ const fixture = `
                 if (!raw?.includes('Reply-To: <jan.michalek@trydigishot.com>') ||
                     !raw.includes('charset=UTF-8') || !raw.includes('Content-Transfer-Encoding: base64')) {
                     throw new Error('Expected encoded MIME alternatives');
+                }
+                if (!isCampaign && !raw.includes('filename="obchodni-podminky-2026-12-07.pdf"')) {
+                    throw new Error('Missing customer terms');
                 }
                 calls++;
                 if (isCampaign && !raw.includes('List-Unsubscribe-Post: List-Unsubscribe=One-Click')) {
@@ -112,6 +116,10 @@ test('actual entrypoint sends order notifications and campaign emails through th
             ],
             compatibilityDate: '2025-02-04', compatibilityFlags: ['nodejs_compat'],
             d1Databases: ['DB'],
+            serviceBindings: { ASSETS(request) {
+                assert.equal(new URL(request.url).pathname, '/terms/2026-12-07-cz.pdf');
+                return new Response(readFileSync(new URL('../public/terms/2026-12-07-cz.pdf', import.meta.url)));
+            } },
             durableObjects: { SHOP_RATE_LIMITER: { className: 'WaitlistRateLimiter', useSQLite: true } },
             outboundService: async request => {
                 assert.equal(request.url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');

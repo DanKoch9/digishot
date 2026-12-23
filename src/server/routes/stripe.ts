@@ -221,7 +221,7 @@ async function syncRefunds(env: ServerEnv, order: RefundOrder, stripe: Stripe, i
     return status;
 }
 
-export async function refundStripeOrder(env: ServerEnv, id: number) {
+export async function refundStripeOrder(env: ServerEnv, id: number, ctx?: ExecutionContext) {
     if (!stripeServerConfigured(env)) return json({ error: 'Stripe is unavailable' }, 503);
     const stripe = stripeClient(env);
     try {
@@ -244,7 +244,13 @@ export async function refundStripeOrder(env: ServerEnv, id: number) {
             RETURNING id, stripe_payment_intent_id, stripe_refund_requested_at, stripe_refund_status, price_cents + shipping_cents AS total`)
             .bind(Date.now(), id, env.ENVIRONMENT).first<RefundOrder>();
         if (!pending) return json({ error: 'This order cannot be refunded here' }, 409);
-        return json({ status: await syncRefunds(env, pending, stripe, true) });
+        const status = await syncRefunds(env, pending, stripe, true);
+        if (status === 'succeeded' && ctx) {
+            ctx.waitUntil(processOrderNotifications(env).catch(() => {
+                console.error(JSON.stringify({ event: 'credit_note_email_processor_failed' }));
+            }));
+        }
+        return json({ status });
     } catch (error) {
         logStripeError('stripe_refund_request_failed', error);
         return json({ error: 'Stripe refund could not be confirmed. Refresh the order before retrying.' }, 503);
@@ -329,7 +335,14 @@ export async function handleStripeWebhook(request: Request, env: ServerEnv, ctx?
             const order = await env.DB.prepare(`SELECT id, stripe_payment_intent_id, stripe_refund_status,
                 stripe_refund_requested_at, price_cents + shipping_cents AS total FROM shop_orders
                 WHERE environment = ? AND stripe_payment_intent_id = ?`).bind(env.ENVIRONMENT, intent).first<RefundOrder>();
-            if (order) await syncRefunds(env, order, stripeClient(env));
+            if (order) {
+                const status = await syncRefunds(env, order, stripeClient(env));
+                if (status === 'succeeded' && ctx) {
+                    ctx.waitUntil(processOrderNotifications(env).catch(() => {
+                        console.error(JSON.stringify({ event: 'credit_note_email_processor_failed' }));
+                    }));
+                }
+            }
         }
     } else if (event.type === 'charge.dispute.created') {
         const intent = event.data.object.payment_intent;

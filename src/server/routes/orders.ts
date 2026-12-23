@@ -5,6 +5,9 @@ import { processOrderNotifications } from '../lib/order-notifications.ts';
 import { verifyPaymentDraft } from '../lib/order-draft.ts';
 import { createCheckoutSession, stripeCheckoutConfigured, STRIPE_HOLD_SECONDS } from './stripe.ts';
 
+// Keep previous public/terms PDFs available for delayed confirmations and retries.
+const TERMS_VERSION = '2026-12-07';
+
 function customer(body: Record<string, unknown>, requirePacketa = false) {
     const hasPacketaId = body.packeta_point_id !== undefined && body.packeta_point_id !== '';
     const hasPacketaName = body.packeta_point_name !== undefined && body.packeta_point_name !== '';
@@ -116,14 +119,14 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             const result = await env.DB.batch([
                 env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                     postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
-                    variable_symbol, constant_symbol, specific_symbol, due_date, environment, language, status)
-                    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, 'claimed_payment'
+                    variable_symbol, constant_symbol, specific_symbol, due_date, environment, language, terms_version, status)
+                    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'claimed_payment'
                     WHERE NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                     .bind(requestId, tokenHash, payment.variant, details.name, details.email.toLowerCase(), details.phone,
                         details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
                         payment.price_cents, payment.shipping_cents, payment.iban, payment.recipient, payment.message_template,
                         payment.variable_symbol, payment.constant_symbol, payment.specific_symbol, payment.due_date,
-                        env.ENVIRONMENT, body.language ?? 'cz', requestId),
+                        env.ENVIRONMENT, body.language ?? 'cz', TERMS_VERSION, requestId),
                 env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                     WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
             ]);
@@ -143,16 +146,16 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
                 constant_symbol, specific_symbol, due_date, environment, language, payment_method, stripe_expires_at,
-                packeta_point_id, packeta_point_name)
+                packeta_point_id, packeta_point_name, terms_version)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, price_cents, shipping_cents, iban, recipient,
-                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?, ?, ?
+                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?, ?, ?, ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
                     AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
                     env.ENVIRONMENT, body.language ?? 'cz', stripeOrder ? 'stripe' : 'bank_transfer',
                     stripeOrder ? STRIPE_HOLD_SECONDS : null, details.packeta_point_id, details.packeta_point_name,
-                    settings.version, requestId),
+                    TERMS_VERSION, settings.version, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
         ]);

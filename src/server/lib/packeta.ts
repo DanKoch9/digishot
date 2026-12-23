@@ -1,12 +1,13 @@
 import type { ServerEnv } from '../env.ts';
-import { orderNumber, type ShopOrder } from './shop.ts';
+import { orderNumber, packetaWidgetConfigured, type ShopOrder } from './shop.ts';
 
 const PACKETA_API_URL = 'https://www.zasilkovna.cz/api/rest';
 const PACKETA_WEIGHT_KG = '0.3';
 const LABEL_FORMATS = new Set(['A6 on A6', 'A6 on A4', 'A7 on A4']);
 
-export function packetaApiConfigured(env: Pick<ServerEnv, 'ENVIRONMENT' | 'PACKETA_API_PASSWORD'>): boolean {
-    return ['production', 'preview', 'local'].includes(env.ENVIRONMENT)
+export function packetaFulfillmentEnabled(env: ServerEnv): boolean {
+    if (env.ENVIRONMENT === 'preview') return packetaWidgetConfigured(env);
+    return ['production', 'local'].includes(env.ENVIRONMENT)
         && /^\S{16,128}$/.test(env.PACKETA_API_PASSWORD?.trim() ?? '');
 }
 
@@ -68,11 +69,11 @@ export async function createPacketaShipment(
     orderId: number,
     { retryUncertain = false }: { retryUncertain?: boolean } = {},
 ): Promise<PacketaShipmentResult> {
-    if (!packetaApiConfigured(env)) return { outcome: 'unconfigured' };
+    if (!packetaFulfillmentEnabled(env)) return { outcome: 'unconfigured' };
     const allowed = retryUncertain ? "('pending', 'failed', 'uncertain')" : "('pending', 'failed')";
     const order = await env.DB.prepare(`UPDATE shop_orders
         SET packeta_status = 'creating', packeta_claimed_at = ?, packeta_error = NULL
-        WHERE id = ? AND environment = ? AND status = 'paid'
+        WHERE id = ? AND environment = ? AND status = 'paid' AND credit_note_number IS NULL
           AND packeta_point_id != '' AND packeta_packet_id IS NULL
           AND (packeta_status IS NULL OR packeta_status IN ${allowed})
           AND stripe_refund_requested_at IS NULL AND stripe_refunded_cents = 0 AND stripe_disputed = 0
@@ -80,6 +81,16 @@ export async function createPacketaShipment(
         .bind(Date.now(), orderId, env.ENVIRONMENT)
         .first<Pick<ShopOrder, 'id' | 'name' | 'email' | 'phone' | 'packeta_point_id' | 'price_cents' | 'shipping_cents'>>();
     if (!order) return { outcome: 'not_eligible' };
+
+    // Packeta has no sandbox. Never submit preview orders, even if a real secret is present.
+    if (env.ENVIRONMENT === 'preview') {
+        const packetId = `TEST-${orderNumber(order)}`;
+        await env.DB.prepare(`UPDATE shop_orders SET packeta_packet_id = ?, packeta_status = 'created',
+            packeta_barcode = NULL, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND environment = 'preview' AND packeta_status = 'creating'`)
+            .bind(packetId, order.id).run();
+        return { outcome: 'created', packeta_packet_id: packetId };
+    }
 
     try {
         const xml = buildCreatePacketXml(order, env.PACKETA_API_PASSWORD!.trim(), env.PACKETA_ESHOP);
@@ -129,10 +140,10 @@ export async function processPacketaShipments(env: ServerEnv): Promise<{
         SET packeta_status = 'uncertain', packeta_error = 'CLAIM_EXPIRED'
         WHERE environment = ? AND packeta_status = 'creating' AND packeta_claimed_at < ?`)
         .bind(env.ENVIRONMENT, Date.now() - 10 * 60_000).run();
-    const result = { enabled: packetaApiConfigured(env), attempted: 0, created: 0, failed: 0, uncertain: 0 };
+    const result = { enabled: packetaFulfillmentEnabled(env), attempted: 0, created: 0, failed: 0, uncertain: 0 };
     if (!result.enabled) return result;
     const due = await env.DB.prepare(`SELECT id FROM shop_orders
-        WHERE environment = ? AND status = 'paid'
+        WHERE environment = ? AND status = 'paid' AND credit_note_number IS NULL
           AND packeta_point_id != '' AND packeta_packet_id IS NULL
           AND (packeta_status IS NULL OR packeta_status = 'pending')
           AND stripe_refund_requested_at IS NULL AND stripe_refunded_cents = 0 AND stripe_disputed = 0
@@ -153,7 +164,8 @@ export async function fetchPacketaLabelPdf(
     packetId: string,
     format = 'A6 on A6',
 ): Promise<Uint8Array | null> {
-    if (!packetaApiConfigured(env) || !/^\d{1,20}$/.test(packetId) || !LABEL_FORMATS.has(format)) return null;
+    if (env.ENVIRONMENT === 'preview' || !packetaFulfillmentEnabled(env)
+        || !/^\d{1,20}$/.test(packetId) || !LABEL_FORMATS.has(format)) return null;
     const xml = [
         '<packetLabelPdf>',
         `  <apiPassword>${xmlEscape(env.PACKETA_API_PASSWORD!.trim())}</apiPassword>`,

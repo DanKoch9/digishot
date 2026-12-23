@@ -2,15 +2,22 @@ import type { ServerEnv } from '../env.ts';
 import { requireAdminSession } from '../lib/admin-session.ts';
 import { getShopSettings, getShopStock, json, orderNumber, readJson, validateSettings, VARIANTS, type ShopOrder, type ShopStock } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
-import { createPacketaShipment, fetchPacketaLabelPdf, packetaApiConfigured, processPacketaShipments } from '../lib/packeta.ts';
+import { createPacketaShipment, fetchPacketaLabelPdf, packetaFulfillmentEnabled, processPacketaShipments } from '../lib/packeta.ts';
+import { invoicePdf, buildInvoicesCsv, invoiceFilename, packetaPreviewLabel, type InvoiceOrder } from '../lib/invoice.ts';
 import { cancelStripeOrder, refundStripeOrder } from './stripe.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
     | 'postal_code' | 'note' | 'packeta_point_id' | 'packeta_point_name' | 'packeta_packet_id' | 'packeta_barcode'
     | 'packeta_status' | 'packeta_error' | 'price_cents' | 'shipping_cents'
-    | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'>
+    | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'
+    | 'invoice_number' | 'invoice_issued_at' | 'credit_note_number' | 'credit_note_issued_at'>
     & { has_stripe_session: number; stripe_refunded_cents: number; stripe_refund_status: string | null; stripe_disputed: number;
         notification_status: string; notification_error: string | null };
+
+const INVOICE_ORDER_COLUMNS = `id, variant, name, email, phone, street, city, postal_code,
+    price_cents, shipping_cents, variable_symbol, payment_method, environment, language,
+    packeta_point_id, packeta_point_name, invoice_number, invoice_issued_at,
+    credit_note_number, credit_note_issued_at`;
 
 const transitions: Record<string, string[]> = {
     awaiting_payment: ['paid', 'cancelled'],
@@ -70,6 +77,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 o.packeta_packet_id, o.packeta_barcode, o.packeta_status, o.packeta_error, o.price_cents, o.shipping_cents,
                 o.variable_symbol, o.due_date, o.created_at, o.payment_method, o.stripe_session_id IS NOT NULL AS has_stripe_session,
                 o.stripe_refunded_cents, o.stripe_refund_status, o.stripe_disputed,
+                o.invoice_number, o.invoice_issued_at, o.credit_note_number, o.credit_note_issued_at,
                 n.status AS notification_status, n.error_code AS notification_error
                 FROM shop_orders o JOIN shop_order_notifications n ON n.order_id = o.id
                 WHERE o.environment = ? AND o.id < ? AND o.status ${status === null ? '!=' : '='} ?
@@ -83,22 +91,29 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 customer_emails: notifications.results.filter(job => job.order_id === order.id),
             })), next_before: orders.results.length === 50 ? orders.results.at(-1)!.id : null });
         }
-        const labelMatch = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/packeta-label$/);
-        if (labelMatch && request.method === 'GET') {
-            if (!packetaApiConfigured(env)) return json({ error: 'Packeta API is not configured' }, 503);
-            const id = Number(labelMatch[1]);
-            const order = await env.DB.prepare(`SELECT id, packeta_packet_id FROM shop_orders
-                WHERE id = ? AND environment = ?`).bind(id, env.ENVIRONMENT)
-                .first<{ id: number; packeta_packet_id: string | null }>();
-            if (!order?.packeta_packet_id) return json({ error: 'Packeta shipment not found for this order' }, 404);
-            const format = new URL(request.url).searchParams.get('format') || 'A6 on A6';
-            const pdf = await fetchPacketaLabelPdf(env, order.packeta_packet_id, format);
-            if (!pdf) return json({ error: 'Could not download Packeta label. Please try again.' }, 502);
-            return new Response(pdf, {
+        if (path === '/api/admin/shop/invoices/export' && request.method === 'GET') {
+            const url = new URL(request.url);
+            const month = url.searchParams.get('month');
+            const year = url.searchParams.get('year');
+            if (month !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return json({ error: 'Invalid month (use YYYY-MM)' }, 400);
+            if (year !== null && !/^\d{4}$/.test(year)) return json({ error: 'Invalid year (use YYYY)' }, 400);
+            const period = month ?? year ?? undefined;
+            const rows = period
+                ? await env.DB.prepare(`SELECT ${INVOICE_ORDER_COLUMNS} FROM shop_orders
+                    WHERE environment = ? AND invoice_number IS NOT NULL
+                      AND (substr(invoice_issued_at, 1, ?) = ? OR substr(credit_note_issued_at, 1, ?) = ?)
+                    ORDER BY invoice_number ASC`)
+                    .bind(env.ENVIRONMENT, period.length, period, period.length, period).all<InvoiceOrder>()
+                : await env.DB.prepare(`SELECT ${INVOICE_ORDER_COLUMNS} FROM shop_orders
+                    WHERE environment = ? AND invoice_number IS NOT NULL
+                    ORDER BY invoice_number ASC`)
+                    .bind(env.ENVIRONMENT).all<InvoiceOrder>();
+            const csv = buildInvoicesCsv(rows.results, period);
+            return new Response(csv, {
                 status: 200,
                 headers: {
-                    'Content-Type': 'application/pdf',
-                    'Content-Disposition': `attachment; filename="packeta-${orderNumber(order)}.pdf"`,
+                    'Content-Type': 'text/csv; charset=utf-8',
+                    'Content-Disposition': `attachment; filename="digishot-faktury-${period ?? 'all'}.csv"`,
                     'Cache-Control': 'no-store',
                     'X-Content-Type-Options': 'nosniff',
                     'Referrer-Policy': 'no-referrer',
@@ -106,12 +121,78 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 },
             });
         }
-        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email|refund|packeta)$/);
+        const invoiceMatch = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/invoice$/);
+        if (invoiceMatch && request.method === 'GET') {
+            const id = Number(invoiceMatch[1]);
+            const kind = new URL(request.url).searchParams.get('type') === 'credit_note' ? 'credit_note' : 'invoice';
+            const order = await env.DB.prepare(`SELECT ${INVOICE_ORDER_COLUMNS} FROM shop_orders
+                WHERE id = ? AND environment = ?`).bind(id, env.ENVIRONMENT).first<InvoiceOrder>();
+            if (!order || (kind === 'invoice' ? !order.invoice_number : !order.credit_note_number)) {
+                return json({ error: kind === 'credit_note' ? 'Credit note not found for this order' : 'Invoice not found for this order' }, 404);
+            }
+            return new Response(await invoicePdf(env.DB, order, kind), {
+                status: 200,
+                headers: {
+                    'Content-Type': 'application/pdf',
+                    'Content-Disposition': `attachment; filename="${invoiceFilename(order, kind)}"`,
+                    'Cache-Control': 'no-store',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Referrer-Policy': 'no-referrer',
+                    'X-Frame-Options': 'DENY',
+                },
+            });
+        }
+        const labelMatch = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/packeta-label$/);
+        if (labelMatch && request.method === 'GET') {
+            if (!packetaFulfillmentEnabled(env)) return json({ error: 'Packeta API is not configured' }, 503);
+            const id = Number(labelMatch[1]);
+            const order = await env.DB.prepare(`SELECT id, packeta_packet_id, packeta_point_id, packeta_point_name FROM shop_orders
+                WHERE id = ? AND environment = ? AND credit_note_number IS NULL`).bind(id, env.ENVIRONMENT)
+                .first<Pick<ShopOrder, 'id' | 'packeta_packet_id' | 'packeta_point_id' | 'packeta_point_name'>>();
+            if (!order?.packeta_packet_id) return json({ error: 'Packeta shipment not found for this order' }, 404);
+            const format = new URL(request.url).searchParams.get('format') || 'A6 on A6';
+            const simulated = env.ENVIRONMENT === 'preview' && order.packeta_packet_id.startsWith('TEST-');
+            const pdf = simulated ? packetaPreviewLabel(order) : await fetchPacketaLabelPdf(env, order.packeta_packet_id, format);
+            if (!pdf) return json({ error: 'Could not download Packeta label. Please try again.' }, 502);
+            return new Response(pdf, {
+                status: 200,
+                headers: {
+                    'Content-Type': 'application/pdf',
+                    'Content-Disposition': `attachment; filename="${simulated ? 'TEST-' : ''}packeta-${orderNumber(order)}.pdf"`,
+                    'Cache-Control': 'no-store',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Referrer-Policy': 'no-referrer',
+                    'X-Frame-Options': 'DENY',
+                },
+            });
+        }
+        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email|refund|packeta|credit-note)$/);
         if (match && request.method === 'POST') {
             const body = await readJson(request);
             const id = Number(match[1]);
+            if (match[2] === 'credit-note') {
+                if (body.confirm !== 'CREDIT_NOTE') return json({ error: 'Confirm issuing a credit note.' }, 400);
+                // RETURNING precedes AFTER triggers, so read the generated number in the same batch.
+                const [updated, document] = await env.DB.batch([
+                    env.DB.prepare(`UPDATE shop_orders SET credit_note_issued_at = (SELECT today FROM shop_business_date),
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ? AND environment = ? AND payment_method = 'bank_transfer'
+                          AND invoice_number IS NOT NULL AND credit_note_number IS NULL`)
+                        .bind(id, env.ENVIRONMENT),
+                    env.DB.prepare(`SELECT credit_note_number, credit_note_issued_at FROM shop_orders
+                        WHERE id = ? AND environment = ?`).bind(id, env.ENVIRONMENT),
+                ]);
+                const issued = updated.meta.changes ? document.results[0] : null;
+                if (!issued) return json({ error: 'Credit note cannot be issued for this order.' }, 409);
+                if (ctx) {
+                    ctx.waitUntil(processOrderNotifications(env).catch(() => {
+                        console.error(JSON.stringify({ event: 'credit_note_email_processor_failed' }));
+                    }));
+                }
+                return json({ success: true, ...issued });
+            }
             if (match[2] === 'packeta') {
-                if (!packetaApiConfigured(env)) return json({ error: 'Packeta API password is not configured.' }, 503);
+                if (!packetaFulfillmentEnabled(env)) return json({ error: 'Packeta API password is not configured.' }, 503);
                 const retryUncertain = body.confirm === 'RETRY';
                 const current = await env.DB.prepare(`SELECT packeta_status FROM shop_orders WHERE id = ? AND environment = ?`)
                     .bind(id, env.ENVIRONMENT).first<{ packeta_status: string | null }>();
@@ -125,7 +206,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             }
             if (match[2] === 'refund') {
                 if (body.confirm !== 'REFUND') return json({ error: 'Confirm the full Stripe refund.' }, 400);
-                return await refundStripeOrder(env, id);
+                return await refundStripeOrder(env, id, ctx);
             }
             if (match[2] === 'status') {
                 if (typeof body.previous !== 'string' || typeof body.status !== 'string'
@@ -133,11 +214,12 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                     || !transitions[body.previous].includes(body.status)) return json({ error: 'Invalid status transition' }, 400);
                 const result = await env.DB.prepare(`UPDATE shop_orders SET status = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE id = ? AND status = ? AND environment = ?
+                    AND (? != 'shipped' OR credit_note_number IS NULL)
                     AND (payment_method = 'bank_transfer'
                         OR (status = 'paid' AND ? = 'shipped' AND stripe_refund_requested_at IS NULL
                             AND stripe_refunded_cents = 0 AND stripe_disputed = 0)
                         OR (status = 'awaiting_payment' AND ? = 'cancelled' AND stripe_session_id IS NULL)) RETURNING id`)
-                    .bind(body.status, id, body.previous, env.ENVIRONMENT, body.status, body.status).first();
+                    .bind(body.status, id, body.previous, env.ENVIRONMENT, body.status, body.status, body.status).first();
                 if (!result && body.previous === 'awaiting_payment' && body.status === 'cancelled') {
                     return await cancelStripeOrder(env, id);
                 }
@@ -155,13 +237,13 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 return json({ success: true });
             }
             if (body.confirm !== 'RETRY') return json({ error: 'Confirm the retry after checking email delivery. It may duplicate an uncertain email.' }, 400);
-            if (body.step !== undefined && (typeof body.step !== 'string' || !['awaiting_payment', 'claimed_payment', 'paid', 'shipped'].includes(body.step))) return json({ error: 'Invalid email step' }, 400);
+            if (body.step !== undefined && (typeof body.step !== 'string' || !['awaiting_payment', 'claimed_payment', 'paid', 'shipped', 'credit_note'].includes(body.step))) return json({ error: 'Invalid email step' }, 400);
             const customer = body.step !== undefined;
             const result = await env.DB.prepare(`UPDATE ${customer ? 'shop_customer_notifications' : 'shop_order_notifications'} SET status = 'pending', attempts = 0,
                 next_attempt_at = 0, claim_token = NULL, claimed_at = NULL, error_code = NULL
                 WHERE order_id = ? AND status IN ('failed', 'uncertain')
                 AND order_id IN (SELECT id FROM shop_orders WHERE environment = ?)
-                ${customer ? 'AND step = ? AND step = (SELECT status FROM shop_orders WHERE id = ?)' : ''} RETURNING order_id`)
+                ${customer ? `AND step = ? AND (step IN ('paid', 'credit_note') OR step = (SELECT status FROM shop_orders WHERE id = ?))` : ''} RETURNING order_id`)
                 .bind(...(customer ? [id, env.ENVIRONMENT, body.step, id] : [id, env.ENVIRONMENT])).first();
             if (!result) return json({ error: 'Notification cannot be retried' }, 409);
             if (ctx) ctx.waitUntil(processOrderNotifications(env));

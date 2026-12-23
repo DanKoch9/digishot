@@ -7,6 +7,8 @@ import { createDatabase } from './helpers/sqlite-d1.mjs';
 import { handleRequest } from '../src/server/request-handler.ts';
 import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
 import { processPacketaShipments, splitCustomerName } from '../src/server/lib/packeta.ts';
+import { buildInvoicePdf, buildInvoicesCsv } from '../src/server/lib/invoice.ts';
+import { buildOrderMime } from '../src/server/lib/order-mime.ts';
 import { validIban, validateSettings, paymentDetails, shopAvailability } from '../src/server/lib/shop.ts';
 import { formatShopCountdown, shopOpeningDelay, shopOpeningMessage } from '../public/shop-opening.js';
 import { QrCode } from '../public/lib/qrcodegen.js';
@@ -21,7 +23,9 @@ function setup(t, databaseOptions) {
   db.sqlite.prepare(`UPDATE shop_settings SET enabled = 1, iban = ?, recipient = 'DigiShot',
     shipping_cents = 7900, vs_prefix = '26' WHERE id = 1`).run(iban);
   db.sqlite.exec('UPDATE shop_stock SET quantity = 100');
-  const env = { DB: db.DB, ENVIRONMENT: 'local', ALLOWED_ORIGINS: local, TURNSTILE_HOSTNAMES: 'localhost',
+  const env = { DB: db.DB, ASSETS: { async fetch(url) {
+    return new Response(readFileSync(new URL('../public' + new URL(url).pathname, import.meta.url)));
+  } }, ENVIRONMENT: 'local', ALLOWED_ORIGINS: local, TURNSTILE_HOSTNAMES: 'localhost',
     TURNSTILE_SECRET: 'fixture-secret', TURNSTILE_SITEKEY: 'fixture-sitekey', EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH };
   const cookie = seedAdminSession(db, env, local);
   const previewCookie = seedAdminSession(db, { ...env, ENVIRONMENT: 'preview' }, 'https://dev.admin.trydigishot.com', DEV_SESSION_TOKEN);
@@ -368,6 +372,9 @@ test('owner email goes to Jan with support CC; concurrent processors send each o
   assert.match(owner.text, /Jan Novák[\s\S]*Dlouhá 12[\s\S]*11000 Praha/);
   assert.match(owner.text, /1569\.00 CZK/); assert.doesNotMatch(owner.html, /<script>/);
   const customer = emails.find(email => email.to === 'jan@example.com');
+  assert.deepEqual(Buffer.from(customer.attachments[0].content), readFileSync(new URL('../public/terms/2026-12-07-cz.pdf', import.meta.url)));
+  assert.equal(customer.attachments[0].filename, 'obchodni-podminky-2026-12-07.pdf');
+  assert.equal(owner.attachments, undefined);
   assert.equal(customer.cc, undefined); assert.equal(customer.language, 'cs');
   assert.match(customer.text, /Platební údaje:[\s\S]*0000001/);
   assert.match(customer.text, /TESTOVACÍ OBJEDNÁVKA — Neposílej peníze/);
@@ -405,7 +412,7 @@ test('customer receives distinct awaiting, paid and shipped emails in their chec
   ]);
 });
 
-test('delayed processing skips stale payment requests and sends only the current customer update', async t => {
+test('delayed processing skips stale payment requests but preserves invoices after shipping', async t => {
   const f = setup(t); await f.post(f.body());
   await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' });
   await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' });
@@ -414,10 +421,13 @@ test('delayed processing skips stale payment requests and sends only the current
     emails.push(message); return { messageId: 'accepted' };
   } } };
   await processOrderNotifications(env);
-  assert.equal(emails.filter(email => email.to === 'jan@example.com').length, 1);
-  assert.match(emails.find(email => email.to === 'jan@example.com').subject, /Foťák je na cestě/);
+  const buyer = emails.filter(email => email.to === 'jan@example.com');
+  assert.equal(buyer.length, 2);
+  assert.match(buyer[0].attachments[0].filename, /^faktura-/);
+  assert.doesNotMatch(buyer[0].text, /Připravujeme|Odhad doručení|Platební údaje/);
+  assert.match(buyer[1].subject, /Foťák je na cestě/);
   assert.deepEqual(f.sqlite.prepare('SELECT step, status FROM shop_customer_notifications ORDER BY id').all().map(row => [row.step, row.status]), [
-    ['awaiting_payment', 'skipped'], ['paid', 'skipped'], ['shipped', 'sent'],
+    ['awaiting_payment', 'skipped'], ['paid', 'sent'], ['shipped', 'sent'],
   ]);
   assert.equal((await f.previewAdmin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'awaiting_payment' })).status, 409);
 });
@@ -736,6 +746,209 @@ test('automated Packeta shipment creation is idempotent, escapes XML, downloads 
   await processOrderNotifications({ ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(msg) {
     emails.push(msg); return { messageId: `ship-${emails.length}` };
   } } });
-  const shipped = emails.find(e => e.to === 'jan@example.com');
+  const shipped = emails.find(e => e.to === 'jan@example.com' && e.subject.includes('Foťák je na cestě'));
   assert.match(shipped.text, /https:\/\/tracking\.packeta\.com\/cs\/\?id=Z4665757012/);
+});
+
+test('preview simulates Packeta after payment without contacting the carrier or sending tracking links', async t => {
+  const f = setup(t);
+  f.env.PACKETA_API_KEY = '702e54adc2bbdef5';
+  await f.post(f.body({ packeta_point_id: '12345', packeta_point_name: 'Z-BOX Náměstí Míru' }));
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview', status = 'paid'");
+  const emails = [];
+  const env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
+    emails.push(message);
+    return { messageId: 'ok' };
+  } } };
+  const requests = f.verifications();
+  assert.equal((await processPacketaShipments({ ...env, PACKETA_API_PASSWORD: 'a'.repeat(32) })).created, 1);
+  assert.equal((await processPacketaShipments(env)).attempted, 0);
+  const order = (await (await f.previewAdmin('orders')).json()).orders[0];
+  assert.equal(order.packeta_packet_id, 'TEST-DS-0000001');
+  assert.equal(order.packeta_barcode, null);
+  assert.ok(order.invoice_number);
+  const label = await f.previewAdmin('orders/1/packeta-label');
+  assert.equal(label.status, 200);
+  assert.match(label.headers.get('Content-Disposition'), /TEST-packeta-DS-0000001.pdf/);
+  assert.match(await label.text(), /^%PDF-1.4/);
+  assert.equal((await f.previewAdmin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 200);
+  await processOrderNotifications(env);
+  const shipped = emails.find(m => m.subject.includes('Simulace odeslání'));
+  assert.match(shipped.text, /Zásilka nebyla předána/);
+  assert.doesNotMatch(shipped.text, /tracking\.packeta/);
+  assert.equal(f.verifications(), requests);
+});
+
+test('a bank credit blocks fulfillment and uses the leased customer email queue', async t => {
+  const f = setup(t);
+  f.env.PACKETA_API_KEY = '702e54adc2bbdef5';
+  f.env.PACKETA_API_PASSWORD = 'a'.repeat(32);
+  assert.equal((await f.post(f.body({ packeta_point_id: '12345', packeta_point_name: 'Z-BOX Praha' }))).status, 201);
+  await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' });
+  assert.equal((await f.admin('orders/1/credit-note', 'POST', { confirm: 'CREDIT_NOTE' })).status, 200);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 409);
+  assert.equal((await f.admin('orders/1/packeta', 'POST', {})).status, 409);
+  assert.equal((await processPacketaShipments(f.env)).attempted, 0);
+
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  const credits = [];
+  const env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
+    if (message.subject.includes('Dobropis')) {
+      credits.push(message.attachments[0].content);
+      if (credits.length === 1) throw Object.assign(new Error(), { code: 'E_RATE_LIMIT_EXCEEDED' });
+    }
+    return { messageId: 'accepted' };
+  } } };
+  await processOrderNotifications(env);
+  await processOrderNotifications(env);
+  assert.equal(credits.length, 1);
+  const job = f.sqlite.prepare("SELECT * FROM shop_customer_notifications WHERE step = 'credit_note'");
+  assert.equal(job.get().status, 'pending');
+  assert.ok(job.get().next_attempt_at > Date.now());
+  f.sqlite.exec("UPDATE shop_customer_notifications SET status = 'sending', claimed_at = 0 WHERE step = 'credit_note'");
+  await processOrderNotifications(env);
+  assert.equal(job.get().status, 'uncertain');
+  assert.equal((await f.previewAdmin('orders/1/retry-email', 'POST', { step: 'credit_note', confirm: 'RETRY' })).status, 200);
+  await Promise.all([processOrderNotifications(env), processOrderNotifications(env)]);
+  assert.equal(job.get().status, 'sent');
+  assert.equal(credits.length, 2);
+  assert.deepEqual(credits[0], credits[1]);
+});
+
+test('missing terms defer the confirmation and retry with the accepted version', async t => {
+  const f = setup(t);
+  await f.post(f.body());
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  const messages = [];
+  const env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true',
+    ASSETS: { fetch: async () => new Response('missing', { status: 404 }) },
+    EMAIL: { async send(message) { messages.push(message); return { messageId: 'ok' }; } } };
+  await processOrderNotifications(env);
+  assert.equal(messages.length, 1);
+  assert.equal(f.sqlite.prepare('SELECT error_code FROM shop_customer_notifications').get().error_code, 'DOCUMENT_PREPARATION_FAILED');
+  f.sqlite.exec('UPDATE shop_customer_notifications SET next_attempt_at = 0');
+  await processOrderNotifications({ ...env, ASSETS: f.env.ASSETS });
+  assert.equal(messages[1].attachments[0].filename, 'obchodni-podminky-2026-12-07.pdf');
+});
+
+test('invoicing assigns gap-free sequential numbers, attaches Czech/EN PDFs, handles credit notes, and exports CSV', async t => {
+  const f = setup(t);
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague' }).format(new Date());
+  const year = today.slice(0, 4);
+
+  // Order 1 (CZ), Order 2 (cancelled - must not advance sequence), Order 3 (EN).
+  assert.equal((await f.post(f.body({ name: 'Příliš Žluťoučký', language: 'cz', email: 'cz@example.com' }))).status, 201);
+  assert.equal((await f.post(f.body({ name: '=EVIL()', language: 'cz', email: 'cancel@example.com' }))).status, 201);
+  assert.equal((await f.post(f.body({ name: '=SUM(A1)', language: 'en', email: 'en@example.com' }))).status, 201);
+
+  f.sqlite.exec("UPDATE shop_orders SET payment_method = 'stripe' WHERE id = 3");
+  // Unpaid orders have no invoice and cannot download PDFs.
+  assert.equal((await f.admin('orders/1/invoice', 'GET')).status, 404);
+  assert.equal((await f.admin('orders/2/status', 'POST', { previous: 'awaiting_payment', status: 'cancelled' })).status, 200);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 200);
+  f.sqlite.exec("UPDATE shop_orders SET status = 'paid' WHERE id = 3");
+
+  const rows = f.sqlite.prepare('SELECT id, invoice_number, invoice_issued_at FROM shop_orders ORDER BY id').all();
+  assert.equal(rows[0].invoice_number, `${year}00001`);
+  assert.equal(rows[0].invoice_issued_at, today);
+  assert.equal(rows[1].invoice_number, null);
+  assert.equal(rows[2].invoice_number, `${year}00002`);
+
+  // Marking shipped never re-issues or alters invoice_number.
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 200);
+  assert.equal(f.sqlite.prepare('SELECT invoice_number FROM shop_orders WHERE id = 1').get().invoice_number, `${year}00001`);
+
+  // Admin PDF download returns valid PDF 1.4 with embedded CID fonts & ToUnicode CMap.
+  const invPdfResp = await f.admin('orders/1/invoice', 'GET');
+  assert.equal(invPdfResp.status, 200);
+  assert.equal(invPdfResp.headers.get('Content-Type'), 'application/pdf');
+  assert.equal(invPdfResp.headers.get('Cache-Control'), 'no-store');
+  assert.match(invPdfResp.headers.get('Content-Disposition'), new RegExp(`faktura-${year}00001\\.pdf`));
+  const invPdfText = Buffer.from(await invPdfResp.arrayBuffer()).toString('latin1');
+  assert.ok(invPdfText.startsWith('%PDF-1.4'));
+  assert.match(invPdfText, /\/Subtype \/Type0/);
+  assert.match(invPdfText, /\/ToUnicode /);
+  assert.match(invPdfText, /%%EOF/);
+
+  const enPdfResp = await f.admin('orders/3/invoice', 'GET');
+  assert.equal(enPdfResp.status, 200);
+  assert.match(enPdfResp.headers.get('Content-Disposition'), new RegExp(`invoice-${year}00002\\.pdf`));
+
+  // Paid customer email attaches the invoice PDF and MIME wraps in multipart/mixed.
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  const sent = [];
+  const previewEnv = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: {
+    async send(msg) { sent.push(msg); return { messageId: `inv-${sent.length}` }; },
+  } };
+  await processOrderNotifications(previewEnv);
+  const enPaid = sent.find(m => m.to === 'en@example.com');
+  assert.ok(enPaid, 'paid email sent for order 3');
+  assert.match(enPaid.text, new RegExp(`Invoice No\\. ${year}00002 is attached`));
+  assert.equal(enPaid.attachments?.length, 2);
+  assert.deepEqual(Buffer.from(enPaid.attachments[1].content), readFileSync(new URL('../public/terms/2026-12-07-en.pdf', import.meta.url)));
+  assert.deepEqual(Buffer.from(enPaid.attachments[0].content), Buffer.from(await enPdfResp.arrayBuffer()));
+  assert.equal(enPaid.attachments[0].filename, `invoice-${year}00002.pdf`);
+  assert.equal(enPaid.attachments[0].contentType, 'application/pdf');
+  const rawMime = buildOrderMime(enPaid);
+  assert.match(rawMime, /filename="terms-and-conditions-2026-12-07.pdf"/);
+  assert.match(rawMime, /Content-Type: multipart\/mixed;/);
+  assert.match(rawMime, new RegExp(`Content-Disposition: attachment; filename="invoice-${year}00002\\.pdf"`));
+  assert.match(rawMime, /Content-Type: application\/pdf; name=/);
+
+  // Manual credit note for bank-transfer order requires confirmation, is atomic/idempotent, and queues PDF email.
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'local'");
+  assert.equal((await f.admin('orders/1/credit-note', 'POST', {})).status, 400);
+  const [cn1, cn2] = await Promise.all([
+    f.admin('orders/1/credit-note', 'POST', { confirm: 'CREDIT_NOTE' }),
+    f.admin('orders/1/credit-note', 'POST', { confirm: 'CREDIT_NOTE' }),
+  ]);
+  assert.deepEqual([cn1.status, cn2.status].sort(), [200, 409]);
+  const cnRow = f.sqlite.prepare(`SELECT credit_note_number, n.status AS credit_note_email_status FROM shop_orders o
+    JOIN shop_customer_notifications n ON n.order_id = o.id WHERE o.id = 1 AND step = 'credit_note'`).get();
+  assert.equal(cnRow.credit_note_number, `D${year}00001`);
+  assert.equal(cnRow.credit_note_email_status, 'pending');
+
+  // Credit note PDF download works and Stripe refund trigger also assigns next sequential credit note.
+  const cnPdfResp = await f.admin('orders/1/invoice?type=credit_note', 'GET');
+  assert.equal(cnPdfResp.status, 200);
+  assert.match(cnPdfResp.headers.get('Content-Disposition'), new RegExp(`dobropis-D${year}00001\\.pdf`));
+
+  f.sqlite.prepare("UPDATE shop_orders SET stripe_refund_status = 'succeeded' WHERE id = 3").run();
+  assert.equal(f.sqlite.prepare('SELECT credit_note_number FROM shop_orders WHERE id = 3').get().credit_note_number, `D${year}00002`);
+
+  // Sending credit note emails marks them sent and attaches PDF.
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  sent.length = 0;
+  await processOrderNotifications(previewEnv);
+  const czCnEmail = sent.find(m => m.to === 'cz@example.com' && m.subject.includes('Dobropis'));
+  assert.ok(czCnEmail);
+  assert.equal(czCnEmail.attachments?.[0].filename, `dobropis-D${year}00001.pdf`);
+  assert.equal(f.sqlite.prepare("SELECT status FROM shop_customer_notifications WHERE order_id = 1 AND step = 'credit_note'").get().status, 'sent');
+
+  // Accountant CSV export returns UTF-8 BOM semicolon CSV with negative credit note numbers and formula safety.
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'local'");
+  assert.throws(() => f.sqlite.exec("UPDATE shop_orders SET name = 'Changed' WHERE id = 3"), /ISSUED_INVOICE_IMMUTABLE/);
+  assert.equal((await f.admin('invoices/export?month=bad', 'GET')).status, 400);
+  const csvResp = await f.admin(`invoices/export?month=${today.slice(0, 7)}`, 'GET');
+  assert.equal(csvResp.status, 200);
+  assert.match(csvResp.headers.get('Content-Type'), /text\/csv; charset=utf-8/);
+  const csvBytes = new Uint8Array(await csvResp.arrayBuffer());
+  assert.deepEqual([...csvBytes.slice(0, 3)], [0xef, 0xbb, 0xbf]);
+  const csv = new TextDecoder('utf-8', { ignoreBOM: true }).decode(csvBytes);
+  assert.ok(csv.startsWith('\uFEFF"Typ dokladu";"Číslo dokladu"'));
+  assert.match(csv, new RegExp(`"Faktura";"${year}00001"`));
+  assert.match(csv, new RegExp(`"Dobropis";"D${year}00001".*"-1569\\.00"`));
+  assert.match(csv, /"'=SUM\(A1\)"/);
+
+  // Direct PDF + CSV helper smoke check for production mode (no watermark).
+  const prodOrder = {
+    id: 42, variant: 'blush', name: 'Jan Novák', email: 'jan@example.cz', phone: '+420777123456',
+    street: 'Václavská 12', city: 'Praha 1', postal_code: '11000', price_cents: 149000, shipping_cents: 7900,
+    variable_symbol: '260000042', payment_method: 'stripe', environment: 'production', language: 'cz',
+    packeta_point_id: '79', packeta_point_name: 'Z-BOX Praha 1',
+    invoice_number: `${year}00042`, invoice_issued_at: today, credit_note_number: null, credit_note_issued_at: null,
+  };
+  assert.ok(Buffer.from(buildInvoicePdf(prodOrder, 'invoice')).toString('latin1').startsWith('%PDF-1.4'));
+  assert.doesNotMatch(buildInvoicesCsv([prodOrder]), /Václavská|11000|Praha 1/);
+  assert.match(buildInvoicesCsv([prodOrder], '2099-01'), /^\uFEFF"Typ dokladu"[^\r\n]+\r\n$/);
 });

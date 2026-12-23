@@ -1,7 +1,9 @@
 import { ORDER_NOTIFICATION_TO, orderNumber, paymentDetails, type ShopOrder } from './shop.ts';
-import type { OrderEmailMessage } from './order-email-message.ts';
+import type { OrderEmailAttachment, OrderEmailMessage } from './order-email-message.ts';
+import { invoicePdf, invoiceFilename } from './invoice.ts';
+import type { ServerEnv } from '../env.ts';
 
-export function customerOrderMessage(order: ShopOrder, step: string): OrderEmailMessage {
+export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, step: string): Promise<OrderEmailMessage> {
     const en = order.language === 'en';
     const pay = paymentDetails(order);
     const stripe = order.payment_method === 'stripe';
@@ -31,12 +33,21 @@ export function customerOrderMessage(order: ShopOrder, step: string): OrderEmail
                 : 'Platbu jsme přijali. Připravujeme tvůj foťák k odeslání. Znovu už nic neplať.',
             shipped: stripe ? 'Tvůj DigiShot jsme odeslali.'
                 : 'Tvůj DigiShot jsme odeslali na adresu níže. Děkujeme za objednávku.' };
+    const lateInvoice = step === 'paid' && (order.status !== 'paid' || !!order.credit_note_number);
+    if (lateInvoice) {
+        updates.paid = en ? 'Here is the invoice for your original payment.' : 'Posíláme fakturu za původní platbu.';
+    }
+    if (order.packeta_packet_id?.startsWith('TEST-')) {
+        subjects.shipped = en ? 'Simulated shipment' : 'Simulace odeslání';
+        updates.shipped = en ? 'This is a test. No parcel was sent to Packeta.'
+            : 'Toto je test. Zásilka nebyla předána Zásilkovně.';
+    }
     const test = order.environment !== 'production' ? '[TEST] ' : '';
     const lines = [
         `${test}DigiShot / ${orderNumber(order)}`, '',
         ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
         updates[step], '',
-        ...(step !== 'shipped'
+        ...(lateInvoice ? [] : step !== 'shipped'
             ? [en ? 'Estimated delivery: 3–4 working days after payment.' : 'Odhad doručení: 3–4 pracovní dny od přijetí platby.', '']
             : order.packeta_barcode
                 ? [en
@@ -65,10 +76,70 @@ export function customerOrderMessage(order: ShopOrder, step: string): OrderEmail
         ...(order.specific_symbol ? [`${en ? 'Specific symbol' : 'Specifický symbol'}: ${order.specific_symbol}`] : []),
         `${en ? 'Pay by' : 'Zaplatit do'}: ${order.due_date}`,
         `${en ? 'Payment message' : 'Zpráva pro příjemce'}: ${pay.message}`);
+    const attachments: OrderEmailAttachment[] = [];
+    if (step === 'paid' && order.invoice_number) {
+        attachments.push({ filename: invoiceFilename(order, 'invoice'), contentType: 'application/pdf',
+            content: await invoicePdf(env.DB, order, 'invoice') });
+        lines.push('', en
+            ? `Invoice No. ${order.invoice_number} is attached as a PDF.`
+            : `Faktura č. ${order.invoice_number} je přiložena v PDF.`);
+    }
+    const terms = await env.ASSETS.fetch(`https://trydigishot.com/terms/${order.terms_version}-${order.language}.pdf`);
+    if (!terms.ok) throw new Error('Terms unavailable');
+    const content = new Uint8Array(await terms.arrayBuffer());
+    if (new TextDecoder().decode(content.subarray(0, 5)) !== '%PDF-') throw new Error('Invalid terms PDF');
+    attachments.push({ filename: `${en ? 'terms-and-conditions' : 'obchodni-podminky'}-${order.terms_version}.pdf`,
+        contentType: 'application/pdf', content });
+    lines.push('', en ? 'The terms and conditions, including the withdrawal form, are attached as a PDF.'
+        : 'V příloze najdete obchodní podmínky včetně formuláře pro odstoupení od smlouvy v PDF.');
     lines.push('', `${en ? 'Questions about your order? Reply to this email.' : 'Dotazy k objednávce? Odpověz na tento e-mail.'}`);
     const text = lines.join('\n');
     const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     return { from: { email: ORDER_NOTIFICATION_TO, name: 'DigiShot' }, to: order.email, language: en ? 'en' : 'cs',
         replyTo: ORDER_NOTIFICATION_TO, subject: `${test}DigiShot ${orderNumber(order)} — ${subjects[step]}`,
-        text, html: `<div style="max-width:600px;margin:auto;padding:32px;background:#eef2eb;color:#17211a;font:15px/1.7 Arial,sans-serif;white-space:pre-wrap">${escaped}</div>` };
+        text, html: `<div style="max-width:600px;margin:auto;padding:32px;background:#eef2eb;color:#17211a;font:15px/1.7 Arial,sans-serif;white-space:pre-wrap">${escaped}</div>`,
+        attachments };
+}
+
+export async function customerCreditNoteMessage(env: ServerEnv, order: ShopOrder): Promise<OrderEmailMessage> {
+    const en = order.language === 'en';
+    const money = (cents: number) => new Intl.NumberFormat(en ? 'en-GB' : 'cs-CZ', {
+        style: 'currency', currency: 'CZK',
+    }).format(cents / 100);
+    const total = order.price_cents + order.shipping_cents;
+    const test = order.environment !== 'production' ? '[TEST] ' : '';
+    const lines = [
+        `${test}DigiShot / ${orderNumber(order)}`, '',
+        ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
+        en
+            ? `We have issued credit note No. ${order.credit_note_number} for your refunded order ${orderNumber(order)}.`
+            : `K vrácené objednávce ${orderNumber(order)} jsme vystavili opravný doklad (dobropis) č. ${order.credit_note_number}.`,
+        '',
+        ...(order.invoice_number ? [
+            en ? `Original invoice: ${order.invoice_number}` : `K původní faktuře č.: ${order.invoice_number}`,
+        ] : []),
+        `${en ? 'Refunded amount' : 'Vrácená částka'}: ${money(total)}`,
+        '',
+        en
+            ? `Credit note No. ${order.credit_note_number} is attached as a PDF.`
+            : `Dobropis č. ${order.credit_note_number} je přiložen v PDF.`,
+        '',
+        en ? 'Questions about your order? Reply to this email.' : 'Dotazy k objednávce? Odpověz na tento e-mail.',
+    ];
+    const text = lines.join('\n');
+    const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    return {
+        from: { email: ORDER_NOTIFICATION_TO, name: 'DigiShot' },
+        to: order.email,
+        language: en ? 'en' : 'cs',
+        replyTo: ORDER_NOTIFICATION_TO,
+        subject: `${test}DigiShot ${orderNumber(order)} — ${en ? `Credit note ${order.credit_note_number}` : `Dobropis ${order.credit_note_number}`}`,
+        text,
+        html: `<div style="max-width:600px;margin:auto;padding:32px;background:#eef2eb;color:#17211a;font:15px/1.7 Arial,sans-serif;white-space:pre-wrap">${escaped}</div>`,
+        attachments: [{
+            filename: invoiceFilename(order, 'credit_note'),
+            contentType: 'application/pdf',
+            content: await invoicePdf(env.DB, order, 'credit_note'),
+        }],
+    };
 }

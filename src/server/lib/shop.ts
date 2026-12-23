@@ -26,6 +26,9 @@ export interface ShopOrder {
     packeta_packet_id: string | null; packeta_barcode: string | null;
     packeta_status: 'pending' | 'creating' | 'created' | 'failed' | 'uncertain' | null;
     packeta_error: string | null; packeta_claimed_at: number | null;
+    invoice_number: string | null; invoice_issued_at: string | null;
+    credit_note_number: string | null; credit_note_issued_at: string | null;
+    terms_version: string;
 }
 
 // Public receipt queries never need customer details or the stored credential.
