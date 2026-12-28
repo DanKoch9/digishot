@@ -48,7 +48,7 @@ export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, ste
         ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
         updates[step], '',
         ...(lateInvoice ? [] : step !== 'shipped'
-            ? [en ? 'Estimated delivery: 3–4 working days after payment.' : 'Odhad doručení: 3–4 pracovní dny od přijetí platby.', '']
+            ? [en ? 'Estimated delivery: 3–5 working days after payment.' : 'Odhad doručení: 3–5 pracovních dnů od přijetí platby.', '']
             : order.packeta_barcode
                 ? [en
                     ? `Track your parcel: https://tracking.packeta.com/en/?id=${encodeURIComponent(order.packeta_barcode)}`

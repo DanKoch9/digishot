@@ -149,11 +149,13 @@ test('checkout handles a stale stock count and lets the customer select another 
   await app.submit();
   assert.equal(app.element('order-submit').disabled, true);
   assert.equal(app.element('order-stock').textContent, COPY.cz.outOfStock);
+  assert.equal(app.element('order-delivery').hidden, true);
   await app.submit();
   assert.equal(app.requests.filter(({ url }) => url === '/api/orders').length, 1);
   app.element('order-colours').children.find(button => button.dataset.variant === 'black').events.click();
   assert.equal(app.element('order-submit').disabled, false);
   assert.equal(app.element('order-stock').textContent, '5 kusů skladem');
+  assert.equal(app.element('order-delivery').hidden, false);
 });
 
 test('checkout sends PII only in a same-origin POST body, rejects redirects and clears confirmed contact fields', async () => {

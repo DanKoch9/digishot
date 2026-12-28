@@ -53,7 +53,8 @@ function syncSubmit() {
   syncPacketaUi();
   const stock = byId('order-stock');
   const text = quantity === 0 ? t('outOfStock') : stockLabel(quantity, lang);
-  stock.hidden = !text;
+  stock.hidden = !config?.enabled || !text;
+  byId('order-delivery').hidden = !config?.enabled || !(quantity > 0);
   if (stock.textContent !== text) stock.textContent = text;
 }
 function packetaEnabled() {

@@ -45,6 +45,7 @@
 .shop-consent { display: flex; align-items: flex-start; gap: 10px; margin: 26px 0 10px; font-size: .75rem; color: var(--shop-muted); }
 .shop-consent input { accent-color: #92a987; margin-top: 3px; flex-shrink: 0; width: 17px; height: 17px; }
 .shop-fineprint { font-size: .72rem; line-height: 1.7; color: var(--shop-muted); margin: 12px 0; }
+#order-stock { font-size: .875rem; font-weight: 700; color: inherit; }
 .shop-fineprint a { text-decoration: underline; text-underline-offset: 3px; }
 .shop-primary, .shop-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; padding: 14px 20px; font-weight: 750; font-size: .8rem; cursor: pointer; transition: background .2s, transform .2s; text-align: center; }
 .shop-primary { background: #a2b997; color: #0b180d; width: 100%; margin-top: 18px; }

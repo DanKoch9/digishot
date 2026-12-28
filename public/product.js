@@ -33,6 +33,18 @@ export const VARIANTS = {
   }
 };
 
+export function deliveryLabel(language) {
+  return language === 'en' ? 'Delivery in 3–5 working days' : 'Doručení za 3–5 pracovních dnů';
+}
+
+export function stockAnnouncement(settings, language) {
+  const total = settings?.total_stock;
+  if (!settings?.enabled || !Number.isInteger(total)) return '';
+  if (total === 0) return language === 'en' ? 'Sold out' : 'Vyprodáno';
+  const stock = language === 'en' ? `${total} in stock` : `Skladem ${total} ks`;
+  return `${stock} · ${deliveryLabel(language)}`;
+}
+
 export function stockLabel(quantity, language) {
   if (!Number.isInteger(quantity)) return '';
   if (language === 'en') {
@@ -105,7 +117,7 @@ export function renderVariant(variantId) {
 let shopPriceCents = 149000;
 export function setShopPrice(cents) { if (Number.isSafeInteger(cents) && cents > 0) shopPriceCents = cents; }
 
-const LIST_PRICE_CENTS = 189000; // regular price after pre-orders end
+const LIST_PRICE_CENTS = 189000;
 
 export function renderPricing(currency) {
   const en = document.documentElement?.lang === 'en';
@@ -113,7 +125,7 @@ export function renderPricing(currency) {
   const active = fmt(shopPriceCents);
   const saving = LIST_PRICE_CENTS - shopPriceCents;
   const save = saving > 0 ? `−${fmt(saving)}` : '';
-  const note = saving > 0 ? (en ? `pre-order · then ${fmt(LIST_PRICE_CENTS)}` : `předprodej · pak ${fmt(LIST_PRICE_CENTS)}`) : '';
+  const note = saving > 0 ? `${en ? 'Later' : 'Později'} ${fmt(LIST_PRICE_CENTS)}` : '';
 
   for (const id of ['hero-discount-price', 'variant-active-price']) {
     const el = document.getElementById(id);

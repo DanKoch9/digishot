@@ -402,7 +402,7 @@ test('customer receives distinct awaiting, paid and shipped emails in their chec
   await processOrderNotifications(env);
   const updates = emails.filter(email => email.to === body.email);
   assert.equal(updates.length, 3); assert.ok(updates.every(email => email.language === 'en' && !email.cc));
-  assert.match(updates[1].text, /Estimated delivery: 3–4 working days after payment/);
+  assert.match(updates[1].text, /Estimated delivery: 3–5 working days after payment/);
   assert.match(updates[0].subject, /awaiting payment/); assert.match(updates[0].text, /Payment details:/);
   assert.match(updates[1].text, /received your payment/); assert.doesNotMatch(updates[1].text, /Payment details:|Pay by:/);
   assert.match(updates[2].text, /has been shipped/); assert.doesNotMatch(updates[2].text, /Payment details:|Pay by:/);

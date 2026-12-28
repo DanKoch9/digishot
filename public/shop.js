@@ -1,4 +1,4 @@
-import { renderPricing, setShopPrice, stockLabel } from './product.js';
+import { deliveryLabel, renderPricing, setShopPrice, stockAnnouncement, stockLabel } from './product.js';
 import { createShopCountdown, shopOpeningDelay, shopOpeningMessage } from './shop-opening.js';
 
 export function createShop({ getLanguage, getVariant }) {
@@ -10,30 +10,29 @@ export function createShop({ getLanguage, getVariant }) {
     });
     const en = getLanguage() === 'en';
     const banner = document.getElementById('stock-banner');
-    const total = settings?.total_stock;
     if (banner) {
-      banner.hidden = !settings?.enabled || !Number.isInteger(total);
-      if (!banner.hidden) {
-        let label;
-        if (total === 0) label = en ? 'Sold out' : 'Vyprodáno';
-        else if (en) label = `Only ${total} ${total === 1 ? 'camera' : 'cameras'} left`;
-        else if (total === 1) label = 'Zbývá už jen 1 kamera';
-        else if (total < 5) label = `Zbývají už jen ${total} kamery`;
-        else label = `Zbývá už jen ${total} kamer`;
-        banner.classList.toggle('sold-out', total === 0);
-        if (banner.textContent !== label) banner.textContent = label;
-      }
+      const label = stockAnnouncement(settings, getLanguage());
+      banner.hidden = !label;
+      banner.classList.toggle('sold-out', settings?.total_stock === 0);
+      if (banner.textContent !== label) banner.textContent = label;
     }
     const filmTitle = document.getElementById('film-title');
     if (filmTitle) filmTitle.textContent = en ? 'Straight out of the camera' : 'Fotky přímo z foťáku';
     const microcopy = document.getElementById('hero-microcopy');
     if (microcopy) microcopy.textContent = settings?.opens_at
       ? shopOpeningMessage(settings.opens_at, getLanguage()) : '';
-    const stockText = stockLabel(settings?.stock?.[getVariant()], getLanguage());
+    const quantity = settings?.enabled ? settings.stock?.[getVariant()] : undefined;
+    const stockText = stockLabel(quantity, getLanguage());
     document.querySelectorAll('[data-stock-status]').forEach(element => {
       element.hidden = !stockText;
+      element.classList.toggle('sold-out', quantity === 0);
       if (element.textContent !== stockText) element.textContent = stockText;
     });
+    const delivery = document.getElementById('variant-delivery');
+    if (delivery) {
+      delivery.hidden = !(quantity > 0);
+      delivery.textContent = deliveryLabel(getLanguage());
+    }
     countdown.render();
   }
   async function refresh() {
