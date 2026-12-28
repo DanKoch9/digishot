@@ -6,10 +6,11 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../public/analytics.js', import.meta.url), 'utf8');
 const measurementId = 'G-Q3JYTK9CNQ';
 
-function browser({ origin = 'https://trydigishot.com', cookie, cmp, dataLayer } = {}) {
+function browser({ origin = 'https://trydigishot.com', pathname = '/', cookie, cmp, dataLayer } = {}) {
   const scripts = [];
+  const listeners = new Map();
   const window = {
-    location: { origin, search: '?email=private@example.com&vip=123&utm_term=private', hash: '#private-phone' },
+    location: { origin, pathname, search: '?email=private@example.com&vip=123&utm_term=private', hash: '#private-phone' },
     Cookiebot: cmp,
     dataLayer,
   };
@@ -20,6 +21,13 @@ function browser({ origin = 'https://trydigishot.com', cookie, cmp, dataLayer } 
     getElementById: id => scripts.find(script => script.id === id) || null,
     head: { appendChild: script => { script.commandsAtLoad = commands(); scripts.push(script); } },
     createElement: tag => { assert.equal(tag, 'script'); return {}; },
+    addEventListener: (type, handler) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(handler);
+    },
+  };
+  const click = target => {
+    for (const handler of listeners.get('click') || []) handler({ target });
   };
   Object.defineProperty(document, 'cookie', {
     get() {
@@ -34,7 +42,7 @@ function browser({ origin = 'https://trydigishot.com', cookie, cmp, dataLayer } 
   const context = vm.createContext({ window, document });
   const run = () => vm.runInContext(source, context);
   run();
-  return { window, scripts, commands, run };
+  return { window, scripts, commands, run, click };
 }
 
 test('GA4 starts on both production origins without consent events or cookie/storage access', () => {
@@ -112,10 +120,74 @@ test('GA metadata stays fixed and existing advertising and cookie restrictions a
   assert.doesNotMatch(JSON.stringify(commands), /private|user_id|user_properties|phone|email/);
 });
 
+test('landing page reports its own sanitized path and title while checkout and return paths stay excluded', () => {
+  for (const pathname of ['/landing', '/landing/', '/LANDING/']) {
+    const app = browser({ pathname });
+    assert.equal(app.scripts.length, 1, pathname);
+    const commands = app.commands();
+    const config = commands.find(command => command[0] === 'config')[2];
+    assert.equal(config.page_location, 'https://trydigishot.com/landing/', pathname);
+    assert.equal(config.page_title, 'DigiShot | Landing', pathname);
+    assert.equal(config.page_referrer, '', pathname);
+    assert.doesNotMatch(JSON.stringify(commands), /private|user_id|user_properties|phone|email/);
+  }
+  for (const pathname of ['/order', '/order/', '/order/confirm', '/return', '/return/']) {
+    const app = browser({ pathname });
+    assert.equal(app.scripts.length, 0, pathname);
+    assert.equal(app.window.gtag, undefined, pathname);
+    assert.equal(app.window.dataLayer, undefined, pathname);
+  }
+});
+
+test('funnel events track view_item, select_item, and begin_checkout without leaking PII', () => {
+  const home = browser({ pathname: '/' });
+  assert.deepEqual(
+    home.commands().find(command => command[0] === 'event' && command[1] === 'view_item'),
+    ['event', 'view_item', { page_type: 'home', items: [{ item_id: 'digishot', item_name: 'DigiShot' }] }],
+  );
+
+  home.click({
+    closest: selector => selector === '[data-variant]' ? { getAttribute: attr => attr === 'data-variant' ? 'noir' : null } : null,
+  });
+  assert.deepEqual(home.commands().at(-1), ['event', 'select_item', {
+    item_list_name: 'home_variants',
+    items: [{ item_id: 'digishot', item_name: 'DigiShot', item_variant: 'noir' }],
+  }]);
+
+  home.click({
+    closest: selector => selector === 'a[href^="/order"]' ? {
+      getAttribute: attr => ({ href: '/order?variant=noir&email=private@example.com', 'data-cta': 'hero' }[attr] || null),
+    } : null,
+  });
+  assert.deepEqual(home.commands().at(-1), ['event', 'begin_checkout', {
+    cta_location: 'hero',
+    page_type: 'home',
+    items: [{ item_id: 'digishot', item_name: 'DigiShot', item_variant: 'noir' }],
+    transport_type: 'beacon',
+  }]);
+
+  const landing = browser({ pathname: '/landing/' });
+  landing.click({
+    closest: selector => selector === 'a[href^="/order"]' ? {
+      getAttribute: attr => ({ href: '/order', 'data-cta': 'landing' }[attr] || null),
+    } : null,
+  });
+  assert.deepEqual(landing.commands().at(-1), ['event', 'begin_checkout', {
+    cta_location: 'landing',
+    page_type: 'landing',
+    items: [{ item_id: 'digishot', item_name: 'DigiShot' }],
+    transport_type: 'beacon',
+  }]);
+  assert.doesNotMatch(JSON.stringify(home.commands()), /private|email/);
+  assert.doesNotMatch(JSON.stringify(landing.commands()), /private|email/);
+});
+
 test('markup loads analytics independently and has no Cookiebot banner or consent controls', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const landingHtml = readFileSync(new URL('../public/landing/index.html', import.meta.url), 'utf8');
   const translations = readFileSync(new URL('../public/i18n.js', import.meta.url), 'utf8');
   assert.equal((html.match(/<script src="analytics\.js" defer><\/script>/g) || []).length, 1);
+  assert.equal((landingHtml.match(/<script src="\/analytics\.js" defer><\/script>/g) || []).length, 1);
   assert.doesNotMatch(html, /\son(?:load|click|error)\s*=/i);
   assert.doesNotMatch(html, /cookiebot|cookieconsent|cookie-(?:consent-banner|settings-btn|withdraw-btn|controls-status)/i);
   assert.doesNotMatch(translations, /cookieSettings|cookieWithdraw|cookie-controls-status|analyticsUnavailable/);
