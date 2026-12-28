@@ -13,16 +13,16 @@ export function createShop({ getLanguage, getVariant }) {
     if (banner) {
       const label = stockAnnouncement(settings, getLanguage());
       banner.hidden = !label;
-      banner.classList.toggle('sold-out', settings?.total_stock === 0);
       if (banner.textContent !== label) banner.textContent = label;
     }
     const filmTitle = document.getElementById('film-title');
     if (filmTitle) filmTitle.textContent = en ? 'Straight out of the camera' : 'Fotky přímo z foťáku';
-    const microcopy = document.getElementById('hero-microcopy');
-    if (microcopy) microcopy.textContent = settings?.opens_at
-      ? shopOpeningMessage(settings.opens_at, getLanguage()) : '';
     const quantity = settings?.enabled ? settings.stock?.[getVariant()] : undefined;
     const stockText = stockLabel(quantity, getLanguage());
+    const deliveryText = quantity > 0 ? deliveryLabel(getLanguage()) : '';
+    const microcopy = document.getElementById('hero-microcopy');
+    if (microcopy) microcopy.textContent = settings?.opens_at
+      ? shopOpeningMessage(settings.opens_at, getLanguage()) : deliveryText || stockText;
     document.querySelectorAll('[data-stock-status]').forEach(element => {
       element.hidden = !stockText;
       element.classList.toggle('sold-out', quantity === 0);
@@ -30,8 +30,8 @@ export function createShop({ getLanguage, getVariant }) {
     });
     const delivery = document.getElementById('variant-delivery');
     if (delivery) {
-      delivery.hidden = !(quantity > 0);
-      delivery.textContent = deliveryLabel(getLanguage());
+      delivery.hidden = !deliveryText;
+      delivery.textContent = deliveryText;
     }
     countdown.render();
   }

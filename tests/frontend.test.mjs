@@ -81,8 +81,8 @@ test('delivery is advertised only when the shop is open and cameras are availabl
 test('storefront keeps purchase links and stock labels in sync with the selected colour', async t => {
   const original = globalThis.document;
   const links = [new Element('header-order'), new Element('hero-order'), new Element('mobile-order')];
-  const stockLabels = [new Element('hero-stock'), new Element('variant-stock')];
-  const elements = new Map(['film-title', 'hero-discount-price', 'variant-active-price', 'stock-banner', 'variant-delivery'].map(id => [id, new Element(id)]));
+  const stockLabels = [new Element('variant-stock')];
+  const elements = new Map(['film-title', 'hero-discount-price', 'hero-microcopy', 'variant-active-price', 'stock-banner', 'variant-delivery'].map(id => [id, new Element(id)]));
   globalThis.document = {
     querySelectorAll: selector => ({ '[data-order-link]': links, '[data-stock-status]': stockLabels }[selector] || []),
     getElementById: id => elements.get(id),
@@ -104,6 +104,7 @@ test('storefront keeps purchase links and stock labels in sync with the selected
     shop.render();
     assert.equal(elements.get('stock-banner').textContent, 'Skladem 19 ks · Doručení za 3–5 pracovních dnů');
     assert.equal(elements.get('variant-delivery').hidden, variant === 'brown');
+    assert.equal(elements.get('hero-microcopy').textContent, variant === 'brown' ? 'Vyprodáno' : 'Doručení za 3–5 pracovních dnů');
     for (const status of stockLabels) {
       assert.equal(status.textContent, label);
       assert.equal(status.hidden, false);
@@ -115,6 +116,7 @@ test('storefront keeps purchase links and stock labels in sync with the selected
   assert.equal(stockLabels[0].textContent, '5 in stock');
   assert.equal(elements.get('stock-banner').textContent, '19 in stock · Delivery in 3–5 working days');
   assert.equal(elements.get('variant-delivery').textContent, 'Delivery in 3–5 working days');
+  assert.equal(elements.get('hero-microcopy').textContent, 'Delivery in 3–5 working days');
 });
 
 test('privacy page uses the requested or saved language even when browser storage is unavailable', () => {

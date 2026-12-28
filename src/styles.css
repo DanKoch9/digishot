@@ -304,18 +304,6 @@ button:active {
     text-wrap: balance;
     font-variant-numeric: tabular-nums;
   }
-  .home-stock-banner::before {
-    content: "";
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    margin-right: 10px;
-    vertical-align: 1px;
-    border-radius: 50%;
-    background: #76efba;
-    box-shadow: 0 0 0 4px rgb(118 239 186 / 14%);
-  }
-  .home-stock-banner.sold-out::before { background: #ced6d2; box-shadow: none; }
 
   .home-header {
     position: sticky;
@@ -382,19 +370,8 @@ button:active {
   }
   .home-purchase-info [data-stock-status] { color: #096644; font-weight: 700; }
   .dark .home-purchase-info [data-stock-status] { color: #76efba; }
-  .home-purchase-info [data-stock-status]::before {
-    content: "";
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    margin-right: 8px;
-    border-radius: 50%;
-    background: #10b981;
-    vertical-align: 1px;
-  }
   .home-purchase-info [data-stock-status].sold-out { color: inherit; }
-  .home-purchase-info .sold-out::before { background: currentColor; }
-  .home-pay-methods { display: flex; gap: 6px; color-scheme: light; }
+  .home-pay-methods { display: flex; gap: 6px; margin-top: 14px; color-scheme: light; }
   .home-pay-methods > li {
     display: grid;
     place-items: center;
@@ -479,8 +456,6 @@ button:active {
   .home-box ul { list-style: disc; padding-inline-start: 1rem; margin-top: 6px; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .home-stock-banner::before { animation: stock-enter .4s ease-out; }
-    @keyframes stock-enter { from { opacity: 0; transform: scale(.5); } }
     .home-hero-image { animation: home-camera-enter 420ms ease-out both; }
     @keyframes home-camera-enter {
       from { transform: translateY(8px); opacity: .7; }
