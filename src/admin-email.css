@@ -159,6 +159,20 @@
 .email-admin .studio-send-summary p { font-size: 12px; color: var(--studio-muted); margin-top: 6px; }
 .email-admin .studio-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .email-admin .studio-order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#shipping-panel select { background: white; border: 1px solid var(--studio-line); border-radius: 7px; padding: 9px 12px; font-size: 12px; }
+#shipping-panel .studio-list-heading { flex-wrap: wrap; padding: 20px 0 8px; }
+#shipping-panel .studio-checkbox { margin: 0; }
+#shipping-view .studio-page-heading a { text-decoration: underline; }
+#shipping-sync { margin-bottom: 20px; }
+#shipping-code { max-width: 290px; font-size: 12px; }
+#shipping-orders { margin-top: 16px; }
+#shipping-orders label { display: grid; grid-template-columns: auto 1.2fr 1fr 1.5fr 1fr; gap: 14px; align-items: center; padding: 14px; background: white; border-bottom: 1px solid var(--studio-line); cursor: pointer; overflow-wrap: anywhere; }
+#shipping-orders label:has(:checked) { background: #edf4e8; }
+#shipping-orders small { display: block; font-size: 10px; font-weight: 400; color: var(--studio-muted); margin-top: 4px; }
+@media (max-width: 760px) {
+  #shipping-orders label { grid-template-columns: auto 1fr 1fr; }
+  #shipping-orders input { grid-row: span 2; }
+}
 .email-admin .studio-orders-heading { border-top: 1px solid var(--studio-line); padding-top: 24px; }
 .email-admin #sending-status { text-align: left; margin: 0 0 18px; max-width: 760px; line-height: 1.8; }
 .email-admin .studio-order-details { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; margin: 24px 0; }
@@ -167,6 +181,8 @@
 .email-admin .studio-order-emails { padding-top: 14px; border-top: 1px solid var(--studio-line); font-size: 10px; color: var(--studio-muted); overflow-wrap: anywhere; }
 .email-admin .studio-order-emails summary { cursor: pointer; width: fit-content; color: var(--studio-ink); font-weight: 500; }
 .email-admin .studio-order-emails p { margin-top: 8px; }
+.email-admin .studio-order-emails form { margin-top: 12px; align-items: flex-end; }
+.email-admin .studio-order-emails input { display: block; margin-top: 4px; padding: 8px; font-size: 12px; }
 .email-admin .studio-badge[data-status="awaiting_payment"] { background: #f6eedc; color: #8b6c30; }
 .email-admin .studio-badge[data-status="paid"], .email-admin .studio-badge[data-status="shipped"] { background: #e9f1e3; color: #4f7040; }
 .email-admin .studio-badge[data-status="cancelled"] { background: #eff1ed; color: var(--studio-muted); }

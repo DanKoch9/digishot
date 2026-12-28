@@ -1,3 +1,9 @@
+export interface OrderEmailAttachment {
+    filename: string;
+    contentType: string;
+    content: Uint8Array;
+}
+
 export interface OrderEmailMessage {
     language?: 'cs' | 'en';
     unsubscribeUrl?: string;
@@ -8,4 +14,5 @@ export interface OrderEmailMessage {
     subject: string;
     html: string;
     text: string;
+    attachments?: OrderEmailAttachment[];
 }

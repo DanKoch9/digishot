@@ -136,7 +136,23 @@ CREATE TABLE IF NOT EXISTS shop_orders (
     stripe_disputed INTEGER NOT NULL DEFAULT 0,
     stripe_refund_requested_at INTEGER,
     stripe_refund_status TEXT CHECK (stripe_refund_status IN ('pending', 'succeeded', 'failed')),
-    stripe_reconcile_after INTEGER NOT NULL DEFAULT 0
+    stripe_reconcile_after INTEGER NOT NULL DEFAULT 0,
+    packeta_point_id TEXT NOT NULL DEFAULT '',
+    packeta_point_name TEXT NOT NULL DEFAULT '',
+    packeta_packet_id TEXT,
+    packeta_barcode TEXT,
+    packeta_status TEXT CHECK (packeta_status IN ('pending', 'creating', 'created', 'failed', 'uncertain')),
+    packeta_error TEXT,
+    packeta_claimed_at INTEGER,
+    invoice_number TEXT,
+    invoice_issued_at TEXT,
+    credit_note_number TEXT,
+    credit_note_issued_at TEXT,
+    terms_version TEXT NOT NULL DEFAULT '2026-12-07',
+    packeta_exported_at TEXT,
+    sale_date TEXT,
+    delivery_date TEXT,
+    proof_issued_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_orders_stripe_session ON shop_orders(stripe_session_id)
@@ -165,7 +181,7 @@ END;
 CREATE TABLE IF NOT EXISTS shop_customer_notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id INTEGER NOT NULL REFERENCES shop_orders(id),
-    step TEXT NOT NULL CHECK (step IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped')),
+    step TEXT NOT NULL CHECK (step IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped', 'invoice', 'credit_note', 'proof')),
     status TEXT NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'sending', 'sent', 'uncertain', 'failed', 'skipped')),
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
@@ -188,7 +204,7 @@ CREATE TRIGGER IF NOT EXISTS trg_shop_customer_status_changed AFTER UPDATE OF st
 WHEN NEW.status != OLD.status
 BEGIN
     UPDATE shop_customer_notifications SET status = 'skipped', error_code = 'STATUS_SUPERSEDED'
-        WHERE order_id = NEW.id AND step != NEW.status AND status = 'pending';
+        WHERE order_id = NEW.id AND step != NEW.status AND step NOT IN ('paid', 'invoice', 'credit_note', 'proof') AND status = 'pending';
     INSERT INTO shop_customer_notifications (order_id, step)
         SELECT NEW.id, NEW.status WHERE NEW.status IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped')
         ON CONFLICT(order_id, step) DO NOTHING;
@@ -213,6 +229,28 @@ CREATE TABLE IF NOT EXISTS shop_stock (
 INSERT INTO shop_stock (variant) VALUES ('blush'), ('white'), ('brown'), ('purple'), ('black')
     ON CONFLICT(variant) DO NOTHING;
 
+CREATE TABLE IF NOT EXISTS shop_stock_history (
+    id INTEGER PRIMARY KEY,
+    variant TEXT NOT NULL REFERENCES shop_stock(variant),
+    reason TEXT NOT NULL CHECK (reason IN ('opening', 'order', 'cancelled', 'restock', 'set')),
+    quantity_before INTEGER,
+    quantity_after INTEGER NOT NULL,
+    order_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO shop_stock_history (variant, reason, quantity_after)
+    SELECT variant, 'opening', quantity FROM shop_stock
+    WHERE NOT EXISTS (SELECT 1 FROM shop_stock_history);
+
+CREATE TRIGGER trg_shop_apply_stock_change AFTER INSERT ON shop_stock_history
+WHEN NEW.reason != 'opening'
+BEGIN
+    UPDATE shop_stock SET quantity = NEW.quantity_after,
+        version = version + (NEW.reason IN ('restock', 'set'))
+    WHERE variant = NEW.variant;
+END;
+
 -- Previously issued payment drafts may already be paid and can take stock below zero.
 CREATE TRIGGER IF NOT EXISTS trg_shop_order_stock AFTER INSERT ON shop_orders
 BEGIN
@@ -220,7 +258,8 @@ BEGIN
     WHERE NEW.status != 'claimed_payment' AND NOT EXISTS (
         SELECT 1 FROM shop_stock WHERE variant = NEW.variant AND quantity > 0
     );
-    UPDATE shop_stock SET quantity = quantity - 1 WHERE variant = NEW.variant;
+    INSERT INTO shop_stock_history (variant, reason, quantity_before, quantity_after, order_id)
+        SELECT variant, 'order', quantity, quantity - 1, NEW.id FROM shop_stock WHERE variant = NEW.variant;
 END;
 
 CREATE INDEX idx_shop_orders_stripe_refund_pending ON shop_orders(environment, stripe_reconcile_after, id)
@@ -235,5 +274,99 @@ CREATE INDEX idx_shop_orders_stripe_expiry ON shop_orders(environment, stripe_ex
 CREATE TRIGGER trg_shop_release_stripe_stock AFTER UPDATE OF status ON shop_orders
 WHEN OLD.payment_method = 'stripe' AND OLD.status = 'awaiting_payment' AND NEW.status = 'cancelled'
 BEGIN
-    UPDATE shop_stock SET quantity = quantity + 1 WHERE variant = OLD.variant;
+    INSERT INTO shop_stock_history (variant, reason, quantity_before, quantity_after, order_id)
+        SELECT variant, 'cancelled', quantity, quantity + 1, OLD.id FROM shop_stock WHERE variant = OLD.variant;
+END;
+
+CREATE UNIQUE INDEX idx_shop_orders_packeta_packet ON shop_orders(packeta_packet_id)
+    WHERE packeta_packet_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS shop_invoice_sequences (
+    environment TEXT NOT NULL CHECK (environment IN ('production', 'preview', 'local')),
+    kind TEXT NOT NULL CHECK (kind IN ('invoice', 'credit_note')),
+    year INTEGER NOT NULL CHECK (typeof(year) = 'integer' AND year BETWEEN 2025 AND 2100),
+    last_number INTEGER NOT NULL DEFAULT 0 CHECK (typeof(last_number) = 'integer' AND last_number >= 0),
+    PRIMARY KEY (environment, kind, year)
+);
+
+CREATE UNIQUE INDEX idx_shop_orders_invoice_number ON shop_orders(environment, invoice_number)
+    WHERE invoice_number IS NOT NULL;
+CREATE UNIQUE INDEX idx_shop_orders_credit_note_number ON shop_orders(environment, credit_note_number)
+    WHERE credit_note_number IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS shop_invoice_files (
+    order_id INTEGER NOT NULL REFERENCES shop_orders(id),
+    kind TEXT NOT NULL CHECK (kind IN ('invoice', 'credit_note', 'proof')),
+    pdf BLOB NOT NULL,
+    PRIMARY KEY (order_id, kind)
+);
+
+-- Prague changes between CET and CEST at 01:00 UTC on the last Sundays of March and October.
+CREATE VIEW IF NOT EXISTS shop_business_date AS
+SELECT date('now', CASE WHEN datetime('now') >= datetime('now','start of year','+3 months','-7 days','weekday 0','+1 hour')
+                         AND datetime('now') < datetime('now','start of year','+10 months','-7 days','weekday 0','+1 hour')
+                    THEN '+2 hours' ELSE '+1 hour' END) AS today;
+
+CREATE TRIGGER trg_shop_purchase_proof AFTER UPDATE OF proof_issued_at ON shop_orders
+WHEN OLD.proof_issued_at IS NULL AND NEW.proof_issued_at IS NOT NULL
+BEGIN
+    INSERT INTO shop_customer_notifications (order_id, step) VALUES (NEW.id, 'proof');
+END;
+
+CREATE TRIGGER trg_shop_purchase_dates_immutable BEFORE UPDATE OF sale_date, delivery_date, proof_issued_at ON shop_orders
+WHEN (OLD.sale_date IS NOT NULL AND NEW.sale_date IS NOT OLD.sale_date) OR OLD.delivery_date IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'ISSUED_PURCHASE_DATES_IMMUTABLE');
+END;
+
+CREATE TRIGGER trg_shop_order_invoice AFTER UPDATE OF status, invoice_issued_at ON shop_orders
+WHEN NEW.invoice_number IS NULL AND (
+    (NEW.status = 'paid' AND OLD.status != 'paid') OR
+    (NEW.status IN ('paid', 'shipped') AND NEW.status = OLD.status AND NEW.invoice_issued_at IS NOT NULL))
+BEGIN
+    INSERT INTO shop_invoice_sequences (environment, kind, year, last_number)
+    SELECT NEW.environment, 'invoice', CAST(substr(today, 1, 4) AS INTEGER), 1 FROM shop_business_date WHERE true
+    ON CONFLICT(environment, kind, year) DO UPDATE SET last_number = last_number + 1;
+    UPDATE shop_orders
+    SET (invoice_number, invoice_issued_at) = (
+        SELECT printf('%04d%05d', year, last_number), today
+        FROM shop_invoice_sequences, shop_business_date
+        WHERE environment = NEW.environment AND kind = 'invoice' AND year = substr(today, 1, 4))
+    WHERE id = NEW.id;
+    -- Normal payment emails already include the invoice.
+    INSERT INTO shop_customer_notifications (order_id, step)
+        SELECT NEW.id, 'invoice' WHERE NEW.status = OLD.status;
+END;
+
+CREATE TRIGGER trg_shop_order_credit_note AFTER UPDATE OF stripe_refund_status, credit_note_issued_at ON shop_orders
+WHEN NEW.invoice_number IS NOT NULL AND NEW.credit_note_number IS NULL AND
+    ((NEW.payment_method = 'stripe' AND NEW.stripe_refund_status = 'succeeded') OR
+     (NEW.payment_method = 'bank_transfer' AND NEW.credit_note_issued_at IS NOT NULL))
+BEGIN
+    INSERT INTO shop_invoice_sequences (environment, kind, year, last_number)
+    SELECT NEW.environment, 'credit_note', CAST(substr(today, 1, 4) AS INTEGER), 1 FROM shop_business_date WHERE true
+    ON CONFLICT(environment, kind, year) DO UPDATE SET last_number = last_number + 1;
+    UPDATE shop_orders
+    SET (credit_note_number, credit_note_issued_at) = (
+        SELECT printf('D%04d%05d', year, last_number), today
+        FROM shop_invoice_sequences, shop_business_date
+        WHERE environment = NEW.environment AND kind = 'credit_note' AND year = substr(today, 1, 4))
+    WHERE id = NEW.id;
+    INSERT INTO shop_customer_notifications (order_id, step) VALUES (NEW.id, 'credit_note');
+END;
+
+-- The source of an issued document and its CSV row must remain stable.
+CREATE TRIGGER trg_shop_invoice_immutable BEFORE UPDATE OF
+    invoice_number, invoice_issued_at, name, email, phone, street, city, postal_code,
+    variant, price_cents, shipping_cents, payment_method, variable_symbol, language,
+    packeta_point_id, packeta_point_name ON shop_orders
+WHEN OLD.invoice_number IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'ISSUED_INVOICE_IMMUTABLE');
+END;
+
+CREATE TRIGGER trg_shop_credit_note_immutable BEFORE UPDATE OF credit_note_number, credit_note_issued_at ON shop_orders
+WHEN OLD.credit_note_number IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'ISSUED_CREDIT_NOTE_IMMUTABLE');
 END;

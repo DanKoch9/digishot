@@ -7,6 +7,7 @@ import { handleOrderRequest } from './routes/orders.ts';
 import { handleStripeWebhook, stripeCheckoutConfigured } from './routes/stripe.ts';
 import { handleAdminAuth } from './routes/admin-auth.ts';
 import { handleShopAdmin } from './routes/shop-admin.ts';
+import { packetaWidgetConfigured } from './lib/shop.ts';
 
 const DOCUMENT_PATHS = new Set([
     '/', '/index.html', '/privacy', '/privacy.html', '/privacy/',
@@ -15,19 +16,23 @@ const DOCUMENT_PATHS = new Set([
     '/return', '/return/',
 ]);
 
-function checkoutCsp(stripe: boolean, wallets = false) {
+function checkoutCsp(stripe: boolean, wallets = false, packeta = false) {
     const js = stripe ? ' https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com' : '';
     const link = stripe ? ' https://link.com https://*.link.com' : '';
     const walletJs = wallets ? ' https://pay.google.com https://applepay.cdn-apple.com' : '';
     const walletConnect = wallets
         ? ' https://pay.google.com https://applepay.cdn-apple.com https://merchant-ui-api.stripe.com https://r.stripe.com https://m.stripe.network'
         : '';
+    const packetaJs = packeta ? ' https://widget.packeta.com' : '';
+    const packetaStyle = packeta ? ' https://widget.packeta.com' : '';
+    const packetaData = packeta ? ' https://widget.packeta.com https://*.packeta.com' : '';
+    const packetaFrame = packeta ? ' https://widget.packeta.com https://*.widget.packeta.com' : '';
     return [
-        "default-src 'self'", `script-src 'self' https://challenges.cloudflare.com${js}${walletJs}`, "script-src-attr 'none'",
-        "style-src 'self' 'unsafe-inline'", "font-src 'self'",
-        `img-src 'self' data:${stripe ? ' https://*.stripe.com https://*.link.com' : ''}${wallets ? ' https://pay.google.com https://*.gstatic.com https://applepay.cdn-apple.com' : ''}`,
-        `connect-src 'self' https://challenges.cloudflare.com${stripe ? ' https://api.stripe.com https://checkout.stripe.com' + link : ''}${walletConnect}`,
-        `frame-src https://challenges.cloudflare.com${js}${stripe ? ' https://hooks.stripe.com' + link : ''}${wallets ? ' https://pay.google.com https://applepay.cdn-apple.com https://m.stripe.network' : ''}`,
+        "default-src 'self'", `script-src 'self' https://challenges.cloudflare.com${js}${walletJs}${packetaJs}`, "script-src-attr 'none'",
+        `style-src 'self' 'unsafe-inline'${packetaStyle}`, "font-src 'self'",
+        `img-src 'self' data:${stripe ? ' https://*.stripe.com https://*.link.com' : ''}${wallets ? ' https://pay.google.com https://*.gstatic.com https://applepay.cdn-apple.com' : ''}${packetaData}`,
+        `connect-src 'self' https://challenges.cloudflare.com${stripe ? ' https://api.stripe.com https://checkout.stripe.com' + link : ''}${walletConnect}${packetaData}`,
+        `frame-src https://challenges.cloudflare.com${js}${stripe ? ' https://hooks.stripe.com' + link : ''}${wallets ? ' https://pay.google.com https://applepay.cdn-apple.com https://m.stripe.network' : ''}${packetaFrame}`,
         ...(wallets ? ["worker-src 'self' blob: https://m.stripe.network"] : []),
         "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
     ].join('; ');
@@ -41,21 +46,23 @@ async function serveDocument(request: Request, env: ServerEnv): Promise<Response
     requestHeaders.delete('If-Modified-Since');
     const url = new URL(request.url);
     const returning = url.pathname === '/return' || url.pathname === '/return/';
-    const stripeAvailable = hasApprovedRequestHost(request, env) && stripeCheckoutConfigured(env);
+    const approvedHost = hasApprovedRequestHost(request, env);
+    const stripeAvailable = approvedHost && stripeCheckoutConfigured(env);
     if (returning && !stripeAvailable) return new Response('Not Found', { status: 404 });
     const checkout = returning || url.pathname === '/order' || url.pathname.startsWith('/order/');
     const stripe = checkout && !returning && stripeAvailable;
     const stripeWallets = stripe && (env.ENVIRONMENT === 'preview' || env.ENVIRONMENT === 'production');
+    const packeta = checkout && !returning && approvedHost && packetaWidgetConfigured(env);
     const assetRequest = returning ? new Request(new URL('/order/', url), request) : request;
     const response = await env.ASSETS.fetch(new Request(assetRequest, { headers: requestHeaders }));
     const headers = new Headers(response.headers);
     if (checkout) {
-        headers.set('Content-Security-Policy', checkoutCsp(stripe, stripeWallets));
+        headers.set('Content-Security-Policy', checkoutCsp(stripe, stripeWallets, packeta));
         headers.set('Cache-Control', 'no-store');
         headers.set('Referrer-Policy', stripeWallets ? 'strict-origin' : 'no-referrer');
         headers.set('X-Content-Type-Options', 'nosniff');
         headers.set('X-Frame-Options', 'DENY');
-        headers.set('Permissions-Policy', `camera=(), microphone=(), geolocation=(), browsing-topics=()${stripe ? '' : ', payment=()'}`);
+        headers.set('Permissions-Policy', `camera=(), microphone=(), geolocation=${packeta ? '(self "https://widget.packeta.com")' : '()'}, browsing-topics=()${stripe ? '' : ', payment=()'}`);
     }
     if (response.status !== 200 || !response.headers.get('Content-Type')?.startsWith('text/html')) {
         return checkout ? new Response(response.body, { status: response.status, headers }) : response;

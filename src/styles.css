@@ -293,6 +293,18 @@ button:active {
     padding-inline: clamp(20px, 4vw, 48px);
   }
 
+  .home-stock-banner {
+    background: #193b30;
+    color: #f8faf7;
+    text-align: center;
+    padding: 9px 10px;
+    font-size: clamp(.75rem, 3.35vw, .9375rem);
+    font-weight: 700;
+    line-height: 1.4;
+    text-wrap: balance;
+    font-variant-numeric: tabular-nums;
+  }
+
   .home-header {
     position: sticky;
     top: 0;
@@ -319,7 +331,7 @@ button:active {
     grid-template-rows: 1fr 1fr;
     align-items: center;
     gap: 28px 12px;
-    min-height: min(700px, calc(100svh - 96px));
+    min-height: min(700px, calc(100svh - 106px));
     padding-block: 24px;
   }
 
@@ -347,6 +359,18 @@ button:active {
     font-weight: 800;
   }
   .home-button:hover { background: #34d399; }
+  .home-purchase-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 18px;
+    margin-top: 14px;
+    font-size: .875rem;
+    font-weight: 600;
+  }
+  .home-purchase-info [data-stock-status] { color: #096644; font-weight: 700; }
+  .dark .home-purchase-info [data-stock-status] { color: #76efba; }
+  .home-purchase-info [data-stock-status].sold-out { color: inherit; }
   .home-pay-methods { display: flex; gap: 6px; margin-top: 14px; color-scheme: light; }
   .home-pay-methods > li {
     display: grid;
@@ -369,11 +393,9 @@ button:active {
   .home-price { font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .home-hero-purchase p, .home-product-details > p { margin-top: 10px; font-size: .8125rem; }
   .home-hero-purchase p{color:#3d423e}.dark .home-hero-purchase p{color:#dedfda}
-  .home-hero-purchase [data-stock-status], .home-product-details > [data-stock-status] { font-size: .6875rem; color: #556259; }
-  .dark .home-hero-purchase [data-stock-status], .dark .home-product-details > [data-stock-status]{color:#a3ada7}
   .home-hero-purchase p:empty { display: none; }
 
-  /* Pre-order price: big number, saving chip, future regular price as a small note */
+  /* Current price, savings and future regular price */
   .home-price-block{display:inline-flex;flex-direction:column;gap:2px}
   .home-price-main{display:inline-flex;align-items:center;gap:8px}
   .home-price-block .home-price{font-size:1.5rem;font-weight:800;line-height:1.1;letter-spacing:-.01em}
@@ -461,6 +483,10 @@ button:active {
     .home-hero-copy h1 { font-size: clamp(3.625rem, 13.5vw, 5.75rem); }
     .home-hero-copy p { margin-top: 10px; }
     .home-hero-image { width: min(76vw, 320px); }
+    .home-buy-row, .home-purchase-info { column-gap: 10px; }
+    .home-buy-row .home-button { padding-inline: 12px; }
+    .home-price-block .home-price { font-size: 1.25rem; }
+    .home-purchase-info { font-size: .8125rem; }
     .home-section { scroll-margin-top: 56px; }
     .home-gallery-grid, .home-product-layout { grid-template-columns: 1fr; }
     .home-gallery-secondary { grid-template-columns: minmax(0, 16fr) minmax(0, 16fr) minmax(0, 9fr); }

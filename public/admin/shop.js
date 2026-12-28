@@ -12,7 +12,7 @@ function element(tag, className, text) {
 // Orders share the dashboard's connection, request cancellation and action lock.
 export function createOrders({ api, run, status, focusKey }) {
     const money = cents => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
-    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled' };
+    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled', invoice: 'Invoice', credit_note: 'Credit note', proof: 'Proof of purchase' };
     const emailStatus = value => value === 'sent' ? 'accepted by email provider' : value;
     let settings, nextBefore, count = 0, loaded = false;
     let orderStatus = '', viewRevision = 0;
@@ -47,6 +47,55 @@ export function createOrders({ api, run, status, focusKey }) {
         }, 'Check provider delivery logs first. Retrying an uncertain email may send a duplicate. Retry?');
     }
 
+    function purchaseDocument(order) {
+        const proof = !!order.invoice_number;
+        const panel = element('details', 'studio-order-emails');
+        const form = element('form', 'studio-order-actions');
+        const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague' }).format(new Date());
+        const sale = element('input');
+        sale.type = 'date';
+        sale.required = true;
+        sale.max = today;
+        sale.value = order.sale_date || '';
+        sale.readOnly = !!order.sale_date;
+        const saleLabel = element('label', '', 'Sale date');
+        saleLabel.append(sale);
+        form.append(saleLabel);
+        const delivery = element('input');
+        if (order.status === 'shipped') {
+            delivery.type = 'date';
+            delivery.required = proof;
+            delivery.min = sale.value;
+            delivery.max = today;
+            sale.addEventListener('change', () => { delivery.min = sale.value; });
+            const deliveryLabel = element('label', '', proof ? 'Delivery date' : 'Delivery date if delivered');
+            deliveryLabel.append(delivery);
+            form.append(deliveryLabel);
+        }
+        const submit = element('button', 'studio-button studio-secondary', proof ? 'Email proof of purchase' : 'Issue and email invoice');
+        submit.type = 'submit';
+        submit.dataset.orderAction = '';
+        form.append(submit);
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            const destination = order.packeta_point_id ? order.packeta_point_name : `${order.street}, ${order.postal_code} ${order.city}`;
+            if (!confirm([`${submit.textContent} for ${order.payment.number} to ${order.email}?`,
+                `Sale date: ${sale.value}`, `Delivery date: ${delivery.value || 'pending'}`, `Destination: ${destination}`,
+                proof ? 'The original invoice will stay unchanged.' : 'Check that no invoice was issued elsewhere.',
+                'The document will be dated today. This cannot be undone.'].join('\n'))) return;
+            run(async () => {
+                const res = await api(`orders/${order.id}/${proof ? 'proof' : 'invoice'}`, 'POST', {
+                    confirm: proof ? 'ISSUE_PROOF' : 'ISSUE_INVOICE', sale_date: sale.value, delivery_date: delivery.value || null,
+                });
+                await loadOrders();
+                status(proof ? 'Proof of purchase queued for email.' : `Invoice ${res.invoice_number} issued and queued for email.`, 'success');
+            });
+        });
+        panel.append(element('summary', '', proof ? 'Proof of purchase' : 'Issue missing invoice'),
+            element('p', '', 'Use the confirmed sale date. For delivered orders, use the actual delivery or pickup date, not the shipping date.'), form);
+        return panel;
+    }
+
     function renderOrder(order) {
         const article = element('article', 'studio-campaign studio-order');
         const heading = element('h3', '', order.payment.number);
@@ -62,7 +111,23 @@ export function createOrders({ api, run, status, focusKey }) {
         const customer = element('div');
         customer.append(element('span', 'studio-label', 'Customer'), element('strong', '', order.name),
             element('p', '', `${order.email} · ${order.phone}`),
+            ...(order.packeta_point_id ? [element('p', '', `Packeta: ${order.packeta_point_name} (ID ${order.packeta_point_id})`)] : []),
             element('p', '', `${order.street}\n${order.postal_code} ${order.city}, CZ`));
+        const simulated = order.packeta_packet_id?.startsWith('TEST-');
+        if (simulated) {
+            customer.append(element('p', '', `Simulated Packeta shipment · ${order.packeta_packet_id} · Do not ship`));
+        } else if (order.packeta_barcode) {
+            const track = element('p', '');
+            track.append('Shipment: ');
+            const link = element('a', '', order.packeta_barcode);
+            link.href = `https://tracking.packeta.com/cs/?id=${encodeURIComponent(order.packeta_barcode)}`;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            track.append(link);
+            customer.append(track);
+        } else if (order.packeta_status && order.packeta_status !== 'created') {
+            customer.append(element('p', 'studio-muted', `Packeta shipment: ${order.packeta_status}${order.packeta_error ? ` (${order.packeta_error})` : ''}`));
+        }
         if (order.note) customer.append(element('p', 'studio-muted', `Delivery note: ${order.note}`));
         const payment = element('div');
         const stripe = order.payment_method === 'stripe';
@@ -76,6 +141,9 @@ export function createOrders({ api, run, status, focusKey }) {
             if (order.stripe_disputed) payment.append(element('p', '', 'Payment disputed. Review in Stripe.'));
         }
         else payment.append(element('p', '', `Variable symbol: ${order.variable_symbol}`), element('p', '', `Pay by ${order.due_date}`));
+        if (order.invoice_number) payment.append(element('p', '', `Invoice: ${order.invoice_number}${order.invoice_issued_at ? ` (${order.invoice_issued_at})` : ''}`));
+        if (order.sale_date) payment.append(element('p', '', `Sale: ${order.sale_date}${order.delivery_date ? ` · Delivered: ${order.delivery_date}` : ''}`));
+        if (order.credit_note_number) payment.append(element('p', '', `Credit note: ${order.credit_note_number}${order.credit_note_issued_at ? ` (${order.credit_note_issued_at})` : ''}`));
         details.append(customer, payment);
         const notifications = element('details', 'studio-order-emails');
         notifications.append(element('summary', '', 'Email delivery'));
@@ -86,6 +154,7 @@ export function createOrders({ api, run, status, focusKey }) {
         const actions = element('div', 'studio-order-actions');
         const transitions = { awaiting_payment: ['paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
         for (const value of transitions[order.status] || []) {
+            if (value === 'shipped' && order.credit_note_number) continue;
             if (stripe && (value === 'paid'
                 || order.status === 'paid' && (value === 'cancelled' || order.stripe_refund_status
                     || order.stripe_refunded_cents || order.stripe_disputed))) continue;
@@ -113,11 +182,39 @@ export function createOrders({ api, run, status, focusKey }) {
             }));
             actions.append(refund);
         }
+        if (order.invoice_number) {
+            const invoiceLink = element('a', 'studio-button studio-secondary', 'Download invoice (PDF)');
+            invoiceLink.href = `/api/admin/shop/orders/${order.id}/invoice`;
+            invoiceLink.target = '_blank';
+            invoiceLink.rel = 'noopener noreferrer';
+            actions.append(invoiceLink);
+        }
+        if (order.proof_issued_at) {
+            const link = element('a', 'studio-button studio-secondary', 'Download proof of purchase (PDF)');
+            link.href = `/api/admin/shop/orders/${order.id}/invoice?type=proof`;
+            actions.append(link);
+        }
+        if (order.credit_note_number) {
+            const creditLink = element('a', 'studio-button studio-secondary', 'Download credit note (PDF)');
+            creditLink.href = `/api/admin/shop/orders/${order.id}/invoice?type=credit_note`;
+            creditLink.target = '_blank';
+            creditLink.rel = 'noopener noreferrer';
+            actions.append(creditLink);
+        } else if (!stripe && order.invoice_number) {
+            actions.append(action('Issue credit note', async () => {
+                const res = await api(`orders/${order.id}/credit-note`, 'POST', { confirm: 'CREDIT_NOTE' });
+                await loadOrders();
+                status(`Credit note ${res.credit_note_number} issued and queued for customer.`, 'success');
+            }, `Issue credit note (dobropis) for ${order.payment.number} after returning the bank transfer? This cannot be undone.`));
+        }
         if (['failed', 'uncertain'].includes(order.notification_status)) actions.append(retryButton(order));
         for (const job of order.customer_emails || []) {
-            if (job.step === order.status && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
+            if ([order.status, 'paid', 'invoice', 'credit_note', 'proof'].includes(job.step) && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
         }
         article.append(top, details, notifications);
+        if (order.can_issue_invoice || (order.invoice_number && order.status === 'shipped' && !order.delivery_date)) {
+            article.append(purchaseDocument(order));
+        }
         if (actions.children.length) {
             const footer = element('div', 'studio-campaign-bottom');
             footer.append(actions);
@@ -191,6 +288,7 @@ export function createOrders({ api, run, status, focusKey }) {
 
     function updateControls({ connected, busy }) {
         for (const id of ['payment-settings-toggle', 'orders-refresh', 'process-emails', 'older']) byId(id).disabled = !connected || busy;
+        byId('export-invoices').hidden = !connected;
         byId('save-settings').disabled = !connected || busy || !settings;
         for (const field of byId('settings-form').elements) field.disabled = !connected || busy || !settings;
         document.querySelectorAll('[data-order-action]').forEach(button => { button.disabled = !connected || busy; });
@@ -250,71 +348,254 @@ export function createOrders({ api, run, status, focusKey }) {
         await loadOrders();
     }));
 
-    return { refresh, updateControls, reset, setView, get loaded() { return loaded; } };
+    return { refresh, updateControls, reset, setView, invalidate() { loaded = false; }, get loaded() { return loaded; } };
+}
+
+export function createShipping({ api, run, status, invalidateOrders }) {
+    const list = byId('shipping-orders');
+    const all = byId('shipping-all');
+    const filters = ['status', 'exported', 'tracked'];
+    const rows = new Map();
+    let before, environment, locked = true;
+
+    function selected() {
+        return [...rows].filter(([, input]) => input.checked).map(([order]) => order);
+    }
+
+    function updateSelection() {
+        const orders = selected();
+        const missingPoint = orders.some(order => !order.packeta_point_id);
+        const cannotShip = orders.some(order => !order.can_ship);
+        all.checked = orders.length > 0 && orders.length === rows.size;
+        all.indeterminate = orders.length > 0 && !all.checked;
+        all.disabled = locked || !rows.size;
+        byId('shipping-count').textContent = `Select all loaded (${orders.length} of ${rows.size} selected)`;
+        byId('shipping-export').disabled = locked || !orders.length || missingPoint;
+        byId('shipping-ship').disabled = locked || !orders.length || cannotShip;
+        byId('shipping-hint').textContent = [
+            missingPoint ? 'CSV export requires a pickup point on every selected order.' : '',
+            cannotShip ? 'Only paid orders without a credit, refund or dispute can be marked shipped.' : '',
+        ].filter(Boolean).join(' ');
+    }
+
+    function render(order) {
+        const row = element('label', 'studio-checkbox');
+        const input = element('input');
+        input.type = 'checkbox';
+        input.addEventListener('change', updateSelection);
+        rows.set(order, input);
+        const customer = element('span', '', order.number);
+        customer.append(element('small', '', order.name));
+        const state = element('span', '', order.status.replaceAll('_', ' '));
+        state.append(element('small', '', order.status === 'paid' && !order.can_ship ? 'Shipping blocked' : order.created_at.slice(0, 10)));
+        const point = element('span', '', order.packeta_point_name || 'No pickup point');
+        point.append(element('small', '', VARIANTS[order.variant]?.name || order.variant));
+        const shipment = element('span', '', order.packeta_exported_at ? 'Exported' : 'Not exported');
+        if (order.packeta_exported_at) shipment.title = `${order.packeta_exported_at} UTC`;
+        shipment.append(element('small', '', order.packeta_barcode || (order.previous_packet ? 'Check Packeta' : 'No tracking')));
+        row.append(input, customer, state, point, shipment);
+        list.append(row);
+    }
+
+    async function refresh(older = false) {
+        const params = new URLSearchParams();
+        for (const key of filters) {
+            const value = byId('shipping-' + key).value;
+            if (value) params.set(key, value);
+        }
+        if (older) params.set('before', before);
+        else {
+            rows.clear();
+            list.replaceChildren();
+            byId('shipping-older').hidden = true;
+        }
+        const data = await api('shipping' + (params.size ? '?' + params : ''));
+        environment = data.environment;
+        byId('shipping-sync').hidden = environment === 'preview';
+        before = data.next_before;
+        byId('shipping-older').hidden = !before;
+        data.orders.forEach(render);
+        if (!rows.size) list.append(element('p', 'studio-muted', 'No orders match these filters.'));
+    }
+
+    function updateControls({ connected, busy }) {
+        locked = !connected || busy;
+        byId('shipping-offline').hidden = connected;
+        byId('shipping-panel').hidden = !connected;
+        for (const key of [...filters, 'refresh', 'older', 'code', 'import']) byId('shipping-' + key).disabled = locked;
+        for (const input of rows.values()) input.disabled = locked;
+        updateSelection();
+    }
+
+    function reset() {
+        rows.clear();
+        list.replaceChildren();
+        for (const key of filters) byId('shipping-' + key).value = '';
+        byId('shipping-code').value = '';
+        byId('shipping-older').hidden = true;
+    }
+
+    all.addEventListener('change', () => {
+        for (const input of rows.values()) input.checked = all.checked;
+        updateSelection();
+    });
+    for (const key of filters) byId('shipping-' + key).addEventListener('change', () => run(refresh));
+    byId('shipping-refresh').addEventListener('click', () => run(refresh));
+    byId('shipping-older').addEventListener('click', () => run(() => refresh(true)));
+    byId('shipping-sync').addEventListener('submit', event => {
+        event.preventDefault();
+        const code = byId('shipping-code');
+        const shipment = code.value.trim().toUpperCase();
+        run(async () => {
+            status('Reading tracking numbers from Packeta…');
+            const { imported, skipped } = await api('shipping/sync', 'POST', { shipment });
+            invalidateOrders();
+            code.value = '';
+            await refresh();
+            const details = skipped ? ` Skipped ${skipped} existing, unmatched or ambiguous parcels.` : '';
+            status(`Imported ${imported} tracking numbers.${details} Shipping status unchanged.`, imported ? 'success' : 'error');
+        });
+    });
+    byId('shipping-export').addEventListener('click', () => run(async () => {
+        const orders = selected();
+        const warnings = [];
+        if (environment !== 'production') warnings.push('Test orders. Do not upload this file to Packeta.');
+        const repeated = orders.filter(order => order.packeta_exported_at || order.previous_packet);
+        const risky = orders.filter(order => !order.can_ship);
+        if (repeated.length) warnings.push(`${repeated.length} already exported or possibly registered with Packeta. Check for duplicates.`);
+        if (risky.length) warnings.push(`${risky.length} not eligible to ship. The CSV collects no payment on delivery.`);
+        if (warnings.length && !confirm(warnings.join('\n') + `\nExport all ${orders.length} orders anyway?`)) return;
+        const file = await api('shipping/export', 'POST', {
+            ids: orders.map(order => order.id), confirm: repeated.length || risky.length ? 'EXPORT_RISKY' : undefined,
+        });
+        const link = element('a');
+        link.download = `${environment === 'production' ? '' : 'TEST-'}digishot-packeta-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.href = URL.createObjectURL(file);
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        await refresh();
+        status(environment === 'production' ? `Exported ${orders.length} orders. Upload the CSV manually in Packeta.`
+            : 'Test CSV downloaded. Do not upload it to Packeta.', 'success');
+    }));
+    byId('shipping-ship').addEventListener('click', () => run(async () => {
+        const orders = selected();
+        const missing = orders.filter(order => !order.packeta_barcode).length;
+        const warning = missing ? `\n${missing} will have no tracking link.` : '';
+        if (!confirm(`Mark ${orders.length} orders shipped and queue customer emails?${warning}`)) return;
+        const { shipped } = await api('shipping/ship', 'POST', { ids: orders.map(order => order.id), confirm: 'SHIP' });
+        invalidateOrders();
+        await refresh();
+        status(`Marked ${shipped} orders shipped.`, 'success');
+    }));
+    return { refresh, updateControls, reset };
 }
 
 export function createStock({ api, run, status }) {
     const list = byId('stock-items');
+    const changes = byId('stock-changes');
+    const older = byId('stock-older');
+    const reasons = { opening: 'Opening balance', order: 'Order reserved', cancelled: 'Reservation released', restock: 'Restock', set: 'Stock set manually' };
     const rows = new Map();
+    let nextBefore;
+
+    async function loadHistory(before) {
+        const { history, next_before } = await api(before ? `stock/history?before=${before}` : 'stock/history');
+        if (!before) changes.replaceChildren();
+        for (const entry of history) {
+            const row = element('li', 'studio-campaign-bottom text-sm');
+            const details = element('div');
+            const reason = reasons[entry.reason] + (entry.order_number ? ` · ${entry.order_number}` : '');
+            details.append(element('strong', '', VARIANTS[entry.variant].name),
+                element('p', 'studio-field-help', `${reason} · ${entry.created_at} UTC`));
+            const balance = entry.quantity_before === null ? String(entry.quantity_after)
+                : `${entry.quantity_before} → ${entry.quantity_after}`;
+            row.append(details, element('span', 'font-semibold', balance));
+            changes.append(row);
+        }
+        nextBefore = next_before;
+        older.hidden = !nextBefore;
+    }
 
     function renderItem({ variant, quantity, version }) {
         let row = rows.get(variant);
         if (!row) {
             const name = VARIANTS[variant].name;
             const form = element('form', 'studio-campaign studio-campaign-top flex-wrap');
-            form.setAttribute('aria-label', `Restock ${name}`);
+            form.setAttribute('aria-label', `Manage ${name} stock`);
             const details = element('div');
             const count = element('p', 'studio-campaign-date');
             details.append(element('h2', 'text-sm font-semibold', name), count);
             const controls = element('div', 'studio-order-actions items-center max-w-full');
-            const label = element('label', 'studio-label', 'Units to add');
+            const label = element('label', 'studio-label', 'Units');
             const input = element('input');
             input.type = 'number';
-            input.min = '1';
+            input.min = '0';
             input.step = '1';
             input.required = input.disabled = true;
-            const button = element('button', 'studio-button studio-primary', 'Restocked');
-            button.type = 'submit';
-            button.disabled = true;
+            const button = element('button', 'studio-button studio-primary', 'Restock (+)');
+            const setButton = element('button', 'studio-button studio-secondary', 'Set stock to');
+            button.type = setButton.type = 'submit';
+            button.disabled = setButton.disabled = true;
             label.append(input);
-            controls.append(label, button);
+            controls.append(label, button, setButton);
             form.append(details, controls);
             list.append(form);
-            row = { count, input, button, version };
+            row = { count, input, button, setButton };
             rows.set(variant, row);
             form.addEventListener('submit', event => {
                 event.preventDefault();
+                const set = event.submitter === setButton;
                 const body = { variant, quantity: Number(input.value), version: row.version };
+                if (set) {
+                    if (body.quantity === row.quantity) return status(`${name} already has ${row.quantity} in stock.`);
+                    if (!confirm(`Set ${name} available stock from ${row.quantity} to ${body.quantity}?`)) return;
+                    body.expected_quantity = row.quantity;
+                } else if (body.quantity < 1) {
+                    return status('Enter at least one unit to restock.', 'error');
+                }
                 run(async () => {
-                    const { item } = await api('stock/restock', 'POST', body);
+                    const { item } = await api(set ? 'stock/set' : 'stock/restock', 'POST', body);
                     renderItem(item);
                     input.value = '';
+                    try {
+                        await loadHistory();
+                    } catch {
+                        throw new Error(`${name} stock was updated. Refresh to reload history.`);
+                    }
                     status(`${name} stock updated.`, 'success');
                 });
             });
         }
         row.count.textContent = `${quantity} in stock`;
+        row.quantity = quantity;
         row.version = version;
     }
 
     async function refresh() {
         const { stock } = await api('stock');
         stock.forEach(renderItem);
+        await loadHistory();
     }
 
     function updateControls({ connected, busy }) {
         byId('stock-refresh').disabled = !connected || busy;
         byId('stock-offline').hidden = connected;
+        byId('stock-history').hidden = !connected;
+        older.disabled = !connected || busy;
         list.hidden = !connected;
         list.setAttribute('aria-busy', String(connected && busy));
-        for (const { input, button } of rows.values()) input.disabled = button.disabled = !connected || busy;
+        for (const { input, button, setButton } of rows.values()) input.disabled = button.disabled = setButton.disabled = !connected || busy;
     }
 
     function reset() {
         rows.clear();
         list.replaceChildren();
+        changes.replaceChildren();
+        nextBefore = null;
+        older.hidden = true;
     }
 
+    older.addEventListener('click', () => run(() => loadHistory(nextBefore)));
     byId('stock-refresh').addEventListener('click', () => run(async () => {
         await refresh();
         status('Stock updated.', 'success');

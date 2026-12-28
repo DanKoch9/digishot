@@ -1,6 +1,6 @@
 import type { ServerEnv } from '../env.ts';
 import { ORDER_NOTIFICATION_TO, ORDER_NOTIFICATION_CC, orderNumber, paymentDetails, type ShopOrder } from './shop.ts';
-import { customerOrderMessage } from './order-email-template.ts';
+import { customerDocumentMessage, customerOrderMessage } from './order-email-template.ts';
 
 interface Notification { id: number; order_id: number; step: string; attempts: number; claim_token: string }
 
@@ -18,7 +18,9 @@ function message(order: ShopOrder) {
         `Shipping: ${(order.shipping_cents / 100).toFixed(2)} CZK`, `Total: ${(pay.total_cents / 100).toFixed(2)} CZK`,
         ...(order.payment_method === 'stripe' ? ['Stripe payment']
             : [`Variable symbol: ${order.variable_symbol}`, `IBAN: ${order.iban}`, `Due: ${order.due_date}`]), '',
-        order.name, order.email, order.phone, order.street, `${order.postal_code} ${order.city}`, 'Czech Republic',
+        order.name, order.email, order.phone,
+        ...(order.packeta_point_id ? [`Packeta: ${order.packeta_point_name} (ID ${order.packeta_point_id})`] : []),
+        order.street, `${order.postal_code} ${order.city}`, 'Czech Republic',
         '', `Note: ${order.note || '—'}`, `Created: ${order.created_at} UTC`,
     ].join('\n');
     const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -78,16 +80,22 @@ async function processQueue(env: ServerEnv, customer: boolean, result: Processin
             continue;
         }
         // Never ask for payment after it was received, including delayed/manual retries.
-        if (customer && order.status !== job.step) {
+        const documentKind = job.step === 'invoice' || job.step === 'credit_note' || job.step === 'proof' ? job.step : null;
+        if (customer && order.status !== job.step && job.step !== 'paid' && !documentKind) {
             await env.DB.prepare(`UPDATE ${table} SET status = 'skipped', error_code = 'STATUS_SUPERSEDED'
                 WHERE ${key} = ? AND claim_token = ?`).bind(job.id, claim).run();
             result.skipped++;
             continue;
         }
+        let sending = false;
         let accepted = false;
         try {
             result.attempted++;
-            const delivery = await env.EMAIL!.send(customer ? customerOrderMessage(order, job.step) : message(order));
+            const email = !customer ? message(order) : documentKind
+                ? await customerDocumentMessage(env, order, documentKind)
+                : await customerOrderMessage(env, order, job.step);
+            sending = true;
+            const delivery = await env.EMAIL!.send(email);
             if (!delivery?.messageId) throw new Error('SEND_OUTCOME_UNCERTAIN');
             accepted = true;
             result.accepted++;
@@ -96,14 +104,14 @@ async function processQueue(env: ServerEnv, customer: boolean, result: Processin
                 .bind(delivery.messageId, job.id, claim).run();
         } catch (error) {
             const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : '';
-            const retry = !accepted && ['E_RATE_LIMIT_EXCEEDED', 'E_DAILY_LIMIT_EXCEEDED'].includes(code);
+            const retry = !sending || !accepted && ['E_RATE_LIMIT_EXCEEDED', 'E_DAILY_LIMIT_EXCEEDED'].includes(code);
             const permanent = !accepted && ['E_VALIDATION_ERROR', 'E_RECIPIENT_NOT_ALLOWED', 'E_RECIPIENT_SUPPRESSED', 'E_SENDER_NOT_VERIFIED',
                 'E_SENDER_DOMAIN_NOT_CONFIGURED', 'E_SENDER_DOMAIN_NOT_AVAILABLE', 'E_RECIPIENT_PLAN_RESTRICTED'].includes(code);
             await env.DB.prepare(`UPDATE ${table} SET status = ?, next_attempt_at = ?, error_code = ?
                 WHERE ${key} = ? AND claim_token = ? AND status = 'sending'`)
                 .bind(retry && job.attempts < 5 ? 'pending' : retry || permanent ? 'failed' : 'uncertain',
                     Date.now() + (code === 'E_DAILY_LIMIT_EXCEEDED' ? 86400000 : 60000),
-                    retry || permanent ? code : 'SEND_OUTCOME_UNCERTAIN', job.id, claim).run();
+                    !sending ? 'DOCUMENT_PREPARATION_FAILED' : retry || permanent ? code : 'SEND_OUTCOME_UNCERTAIN', job.id, claim).run();
         }
     }
 }

@@ -42,6 +42,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
         removeAttribute(name) { delete this[name]; }
         toggleAttribute(name, value) { if (value) this[name] = ''; else delete this[name]; }
         append(...children) { this.children.push(...children); }
+        click() { this.emit('click'); }
         replaceChildren(...children) { this.children = children; }
         close() { this.open = false; }
         focus() { document.activeElement = this; }
@@ -53,7 +54,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
     for (const match of readFileSync(new URL('../public/admin/email.html', import.meta.url), 'utf8').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
         document.getElementById(match[1]).hidden = /\shidden[\s>]/.test(match[0]);
     }
-    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'shipped-orders', 'cancelled-orders', 'stock']) {
+    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'shipped-orders', 'cancelled-orders', 'shipping', 'stock']) {
         const node = new Element(`nav-${view}`); node.dataset.view = view; views.push(node); nodes.set(node.id, node);
     }
     const fields = ['enabled', 'price_cents', 'shipping_cents', 'iban', 'recipient', 'message_template', 'due_days', 'vs_prefix', 'constant_symbol', 'specific_symbol']
@@ -92,7 +93,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
         FormData: class { constructor(form) { this.fields = form.elements; } *[Symbol.iterator]() {
             for (const field of this.fields) if (!field.disabled && field.name !== 'enabled') yield [field.name, field.value];
         } },
-        confirm: () => true, AbortController, setTimeout, clearTimeout, Intl, crypto, URLSearchParams,
+        confirm: () => true, AbortController, setTimeout, clearTimeout, Intl, crypto, URLSearchParams, URL,
     });
     const model = new vm.SourceTextModule(readFileSync(new URL('../public/admin/email-model.js', import.meta.url), 'utf8'), { context });
     const shop = new vm.SourceTextModule(readFileSync(new URL('../public/admin/shop.js', import.meta.url), 'utf8'), { context });
@@ -193,14 +194,77 @@ const shopReply = (path, options) => path.endsWith('/settings') ? json({ setting
     : path.includes('/orders') ? json({ orders: [order], next_before: null }) : reply();
 const textOf = node => [node.textContent || '', ...node.children.map(textOf)].join(' ');
 
-test('Stock tab shows each count, submits a restock and clears the view after sign-out', async () => {
+test('Shipping filters orders, warns on re-export, syncs a delivery note and ships only on demand', async () => {
+    const pickup = { ...order, number: order.payment.number, packeta_point_id: '79', packeta_point_name: 'Praha',
+        status: 'paid', can_ship: 1, packeta_exported_at: '2026-11-20 12:00:00' };
+    const app = await browser({ session: { authenticated: true }, fetcher: path => {
+        if (path.endsWith('/shipping/export')) return new Response('version 8', { headers: { 'Content-Type': 'text/csv' } });
+        if (path.endsWith('/shipping/sync')) return json({ imported: 1, skipped: 0 });
+        if (path.endsWith('/shipping/ship')) return json({ shipped: 1 });
+        if (path.includes('/shipping')) return json({ orders: path.endsWith('status=paid') ? [pickup] : [pickup, { ...order, id: 2 }],
+            environment: 'production', next_before: null });
+        return reply();
+    } });
+    const { nodes, calls } = app;
+    nodes.get('nav-shipping').emit('click');
+    await flush();
+    assert.equal(app.location.hash, '#shipping');
+    const list = nodes.get('shipping-orders');
+    assert.match(textOf(list), /Exported/);
+    const all = nodes.get('shipping-all');
+    all.checked = true;
+    all.emit('change');
+    assert.equal(nodes.get('shipping-export').disabled, true);
+    assert.equal(nodes.get('shipping-ship').disabled, true);
+    nodes.get('shipping-status').value = 'paid';
+    nodes.get('shipping-status').emit('change');
+    await flush();
+    assert.equal(list.children.length, 1);
+    assert.equal(all.checked, false);
+    all.checked = true;
+    all.emit('change');
+    assert.equal(nodes.get('shipping-export').disabled, false);
+    nodes.get('shipping-export').emit('click');
+    await flush();
+    const body = action => JSON.parse(calls.find(([path]) => path.endsWith('/shipping/' + action))[1].body);
+    assert.deepEqual(body('export'), { ids: [1], confirm: 'EXPORT_RISKY' });
+    assert.equal(all.checked, false);
+    nodes.get('shipping-code').value = ' d-abc-xm-12345678 ';
+    nodes.get('shipping-sync').emit('submit');
+    await flush();
+    assert.deepEqual(body('sync'), { shipment: 'D-ABC-XM-12345678' });
+    assert.ok(!calls.some(([path]) => path.endsWith('/shipping/ship')));
+    all.checked = true;
+    all.emit('change');
+    nodes.get('shipping-ship').emit('click');
+    await flush();
+    assert.deepEqual(body('ship'), { ids: [1], confirm: 'SHIP' });
+    nodes.get('wipe-key').emit('click');
+    await flush();
+    assert.equal(list.children.length, 0);
+    assert.equal(nodes.get('shipping-panel').hidden, true);
+});
+
+test('Stock tab restocks, sets zero, pages through history and clears on sign-out', async () => {
     const item = { variant: 'black', quantity: 3, version: 4 };
+    const change = { variant: 'black', created_at: '2026-12-28 10:00:00', reason: 'order',
+        order_number: 'DS-0000001', quantity_before: 4, quantity_after: 3 };
     const app = await browser({ session: { authenticated: true }, fetcher: (path, options) => {
         if (path.endsWith('/stock')) return json({ stock: [item] });
+        if (path.endsWith('/stock/history')) return json({ history: [change], next_before: 2 });
+        if (path.endsWith('/stock/history?before=2')) return json({ history: [{ ...change, reason: 'opening',
+            order_number: null, quantity_before: null, quantity_after: 4 }], next_before: null });
         if (path.endsWith('/restock')) {
             assert.equal(options.method, 'POST');
             assert.deepEqual(JSON.parse(options.body), { variant: 'black', quantity: 5, version: 4 });
+            Object.assign(change, { reason: 'restock', order_number: null, quantity_before: 3, quantity_after: 8 });
             return json({ item: { ...item, quantity: 8, version: 5 } });
+        }
+        if (path.endsWith('/stock/set')) {
+            assert.equal(options.method, 'POST');
+            assert.deepEqual(JSON.parse(options.body), { variant: 'black', quantity: 0, version: 5, expected_quantity: 8 });
+            Object.assign(change, { reason: 'set', quantity_before: 8, quantity_after: 0 });
+            return json({ item: { ...item, quantity: 0, version: 6 } });
         }
         return reply();
     } });
@@ -210,17 +274,56 @@ test('Stock tab shows each count, submits a restock and clears the view after si
     assert.equal(app.nodes.get('stock-view').hidden, false);
     const list = app.nodes.get('stock-items');
     assert.match(textOf(list), /DigiShot Noir 3 in stock/);
+    const changes = app.nodes.get('stock-changes');
+    assert.match(textOf(changes), /Order reserved · DS-0000001 .*4 → 3/);
+    const older = app.nodes.get('stock-older');
+    older.emit('click');
+    await flush();
+    assert.match(textOf(changes), /Order reserved .*Opening balance/);
+    assert.equal(older.hidden, true);
     const [form] = list.children;
     const input = form.children[1].children[0].children[0];
     input.value = '5';
     form.emit('submit');
     await flush();
     assert.match(textOf(list), /8 in stock/);
+    assert.match(textOf(changes), /Restock .*3 → 8/);
     assert.equal(input.value, '');
+    input.value = '0';
+    form.emit('submit', { submitter: form.children[1].children[2] });
+    await flush();
+    assert.match(textOf(list), /0 in stock/);
+    assert.match(textOf(changes), /Stock set manually .*8 → 0/);
+    assert.equal(changes.children.length, 1);
     app.nodes.get('wipe-key').emit('click');
     await flush();
     assert.equal(list.hidden, true);
     assert.equal(list.children.length, 0);
+    assert.equal(changes.children.length, 0);
+});
+
+test('a failed history refresh leaves the successful restock visible', async () => {
+    let updated = false;
+    const app = await browser({ session: { authenticated: true }, fetcher: path => {
+        if (path.endsWith('/stock')) return json({ stock: [{ variant: 'black', quantity: 3, version: 1 }] });
+        if (path.endsWith('/restock')) {
+            updated = true;
+            return json({ item: { variant: 'black', quantity: 5, version: 2 } });
+        }
+        if (path.endsWith('/stock/history')) {
+            if (updated) throw new Error('Offline');
+            return json({ history: [], next_before: null });
+        }
+        return reply();
+    } });
+    app.nodes.get('nav-stock').emit('click');
+    await flush();
+    const [form] = app.nodes.get('stock-items').children;
+    form.children[1].children[0].children[0].value = '2';
+    form.emit('submit');
+    await flush();
+    assert.match(textOf(form), /5 in stock/);
+    assert.match(app.nodes.get('status').textContent, /stock was updated. Refresh to reload history/);
 });
 
 test('dashboard switches between newsletter and orders with one connection and supports history', async () => {
@@ -282,6 +385,57 @@ test('orders deep link auto-connects; settings and status actions use the shared
     await flush();
     const retry = app.calls.find(([path]) => path.endsWith('/orders/1/retry-email'));
     assert.deepEqual(JSON.parse(retry[1].body), { confirm: 'RETRY', step: 'awaiting_payment' });
+});
+
+test('orders offer one confirmed invoice action for an eligible historical order', async () => {
+    let issued = false;
+    const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) => {
+        if (path.endsWith('/orders/1/invoice') && options.method === 'POST') {
+            issued = true;
+            return json({ invoice_number: '202600001' });
+        }
+        if (path.includes('/orders')) return json({ orders: [{ ...order, status: 'shipped',
+            can_issue_invoice: !issued, invoice_number: issued ? '202600001' : null }], next_before: null });
+        return shopReply(path, options);
+    } });
+    const buttons = node => [node, ...node.children.flatMap(buttons)];
+    const list = app.nodes.get('orders');
+    const form = buttons(list).find(node => node.children.some(child => child.textContent === 'Issue and email invoice'));
+    const dates = buttons(form).filter(node => node.type === 'date');
+    dates[0].value = '2026-11-19';
+    dates[1].value = '2026-11-23';
+    form.emit('submit');
+    await flush();
+    const request = app.calls.find(([path]) => path.endsWith('/orders/1/invoice'));
+    assert.deepEqual(JSON.parse(request[1].body), { confirm: 'ISSUE_INVOICE', sale_date: '2026-11-19', delivery_date: '2026-11-23' });
+    assert.doesNotMatch(textOf(list), /Issue and email invoice/);
+    assert.match(textOf(list), /Download invoice/);
+});
+
+test('shipped orders can complete proof of purchase without changing the invoice sale date', async () => {
+    let delivery = null;
+    const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) => {
+        if (path.endsWith('/orders/1/proof') && options.method === 'POST') {
+            delivery = JSON.parse(options.body).delivery_date;
+            return json({ success: true });
+        }
+        if (path.includes('/orders')) return json({ orders: [{ ...order, status: 'shipped', invoice_number: '202600001',
+            sale_date: '2026-11-19', delivery_date: delivery, proof_issued_at: delivery }], next_before: null });
+        return shopReply(path, options);
+    } });
+    const nodes = node => [node, ...node.children.flatMap(nodes)];
+    const list = app.nodes.get('orders');
+    const form = nodes(list).find(node => node.children.some(child => child.textContent === 'Email proof of purchase'));
+    const [sale, delivered] = nodes(form).filter(node => node.type === 'date');
+    assert.equal(sale.readOnly, true);
+    assert.equal(delivered.required, true);
+    delivered.value = '2026-11-23';
+    form.emit('submit');
+    await flush();
+    const request = app.calls.find(([path]) => path.endsWith('/orders/1/proof'));
+    assert.deepEqual(JSON.parse(request[1].body), { confirm: 'ISSUE_PROOF', sale_date: '2026-11-19', delivery_date: '2026-11-23' });
+    assert.doesNotMatch(textOf(list), /Email proof of purchase/);
+    assert.match(textOf(list), /Download proof of purchase/);
 });
 
 test('wiping while orders load prevents late responses from restoring customer data', async () => {
