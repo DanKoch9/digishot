@@ -244,6 +244,8 @@ test('authenticated full refunds are idempotent and prevent shipping', async t =
     assert.ok(responses.some(response => response.ok));
     assert.equal(f.refunds.size, 1);
     assert.equal(f.sqlite.prepare('SELECT stripe_refunded_cents FROM shop_orders').get().stripe_refunded_cents, 156900);
+    assert.match(f.sqlite.prepare('SELECT credit_note_number FROM shop_orders').get().credit_note_number, /^D\d{9}$/);
+    assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS n FROM shop_customer_notifications WHERE step = 'credit_note'").get().n, 1);
     assert.equal((await f.post('/api/admin/shop/orders/1/status', { status: 'shipped', previous: 'paid' },
         { Cookie: f.cookie })).status, 409);
 });

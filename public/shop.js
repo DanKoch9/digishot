@@ -1,4 +1,4 @@
-import { renderPricing, setShopPrice, stockLabel } from './product.js';
+import { deliveryLabel, renderPricing, setShopPrice, stockAnnouncement, stockLabel } from './product.js';
 import { createShopCountdown, shopOpeningDelay, shopOpeningMessage } from './shop-opening.js';
 
 export function createShop({ getLanguage, getVariant }) {
@@ -9,16 +9,30 @@ export function createShop({ getLanguage, getVariant }) {
       link.setAttribute('href', `/order?variant=${encodeURIComponent(getVariant())}`);
     });
     const en = getLanguage() === 'en';
+    const banner = document.getElementById('stock-banner');
+    if (banner) {
+      const label = stockAnnouncement(settings, getLanguage());
+      banner.hidden = !label;
+      if (banner.textContent !== label) banner.textContent = label;
+    }
     const filmTitle = document.getElementById('film-title');
     if (filmTitle) filmTitle.textContent = en ? 'Straight out of the camera' : 'Fotky přímo z foťáku';
+    const quantity = settings?.enabled ? settings.stock?.[getVariant()] : undefined;
+    const stockText = stockLabel(quantity, getLanguage());
+    const deliveryText = quantity > 0 ? deliveryLabel(getLanguage()) : '';
     const microcopy = document.getElementById('hero-microcopy');
     if (microcopy) microcopy.textContent = settings?.opens_at
-      ? shopOpeningMessage(settings.opens_at, getLanguage()) : '';
-    const stockText = stockLabel(settings?.stock?.[getVariant()], getLanguage());
+      ? shopOpeningMessage(settings.opens_at, getLanguage()) : deliveryText || stockText;
     document.querySelectorAll('[data-stock-status]').forEach(element => {
       element.hidden = !stockText;
+      element.classList.toggle('sold-out', quantity === 0);
       if (element.textContent !== stockText) element.textContent = stockText;
     });
+    const delivery = document.getElementById('variant-delivery');
+    if (delivery) {
+      delivery.hidden = !deliveryText;
+      delivery.textContent = deliveryText;
+    }
     countdown.render();
   }
   async function refresh() {

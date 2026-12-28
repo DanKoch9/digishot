@@ -12,7 +12,7 @@ function element(tag, className, text) {
 // Orders share the dashboard's connection, request cancellation and action lock.
 export function createOrders({ api, run, status, focusKey }) {
     const money = cents => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
-    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled' };
+    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled', credit_note: 'Credit note' };
     const emailStatus = value => value === 'sent' ? 'accepted by email provider' : value;
     let settings, nextBefore, count = 0, loaded = false;
     let orderStatus = '', viewRevision = 0;
@@ -62,7 +62,23 @@ export function createOrders({ api, run, status, focusKey }) {
         const customer = element('div');
         customer.append(element('span', 'studio-label', 'Customer'), element('strong', '', order.name),
             element('p', '', `${order.email} · ${order.phone}`),
+            ...(order.packeta_point_id ? [element('p', '', `Packeta: ${order.packeta_point_name} (ID ${order.packeta_point_id})`)] : []),
             element('p', '', `${order.street}\n${order.postal_code} ${order.city}, CZ`));
+        const simulated = order.packeta_packet_id?.startsWith('TEST-');
+        if (simulated) {
+            customer.append(element('p', '', `Simulated Packeta shipment · ${order.packeta_packet_id} · Do not ship`));
+        } else if (order.packeta_barcode) {
+            const track = element('p', '');
+            track.append('Shipment: ');
+            const link = element('a', '', order.packeta_barcode);
+            link.href = `https://tracking.packeta.com/cs/?id=${encodeURIComponent(order.packeta_barcode)}`;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            track.append(link);
+            customer.append(track);
+        } else if (order.packeta_status && order.packeta_status !== 'created') {
+            customer.append(element('p', 'studio-muted', `Packeta shipment: ${order.packeta_status}${order.packeta_error ? ` (${order.packeta_error})` : ''}`));
+        }
         if (order.note) customer.append(element('p', 'studio-muted', `Delivery note: ${order.note}`));
         const payment = element('div');
         const stripe = order.payment_method === 'stripe';
@@ -76,6 +92,8 @@ export function createOrders({ api, run, status, focusKey }) {
             if (order.stripe_disputed) payment.append(element('p', '', 'Payment disputed. Review in Stripe.'));
         }
         else payment.append(element('p', '', `Variable symbol: ${order.variable_symbol}`), element('p', '', `Pay by ${order.due_date}`));
+        if (order.invoice_number) payment.append(element('p', '', `Invoice: ${order.invoice_number}${order.invoice_issued_at ? ` (${order.invoice_issued_at})` : ''}`));
+        if (order.credit_note_number) payment.append(element('p', '', `Credit note: ${order.credit_note_number}${order.credit_note_issued_at ? ` (${order.credit_note_issued_at})` : ''}`));
         details.append(customer, payment);
         const notifications = element('details', 'studio-order-emails');
         notifications.append(element('summary', '', 'Email delivery'));
@@ -86,6 +104,7 @@ export function createOrders({ api, run, status, focusKey }) {
         const actions = element('div', 'studio-order-actions');
         const transitions = { awaiting_payment: ['paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
         for (const value of transitions[order.status] || []) {
+            if (value === 'shipped' && order.credit_note_number) continue;
             if (stripe && (value === 'paid'
                 || order.status === 'paid' && (value === 'cancelled' || order.stripe_refund_status
                     || order.stripe_refunded_cents || order.stripe_disputed))) continue;
@@ -113,9 +132,29 @@ export function createOrders({ api, run, status, focusKey }) {
             }));
             actions.append(refund);
         }
+        if (order.invoice_number) {
+            const invoiceLink = element('a', 'studio-button studio-secondary', 'Download invoice (PDF)');
+            invoiceLink.href = `/api/admin/shop/orders/${order.id}/invoice`;
+            invoiceLink.target = '_blank';
+            invoiceLink.rel = 'noopener noreferrer';
+            actions.append(invoiceLink);
+        }
+        if (order.credit_note_number) {
+            const creditLink = element('a', 'studio-button studio-secondary', 'Download credit note (PDF)');
+            creditLink.href = `/api/admin/shop/orders/${order.id}/invoice?type=credit_note`;
+            creditLink.target = '_blank';
+            creditLink.rel = 'noopener noreferrer';
+            actions.append(creditLink);
+        } else if (!stripe && order.invoice_number) {
+            actions.append(action('Issue credit note', async () => {
+                const res = await api(`orders/${order.id}/credit-note`, 'POST', { confirm: 'CREDIT_NOTE' });
+                await loadOrders();
+                status(`Credit note ${res.credit_note_number} issued and queued for customer.`, 'success');
+            }, `Issue credit note (dobropis) for ${order.payment.number} after returning the bank transfer? This cannot be undone.`));
+        }
         if (['failed', 'uncertain'].includes(order.notification_status)) actions.append(retryButton(order));
         for (const job of order.customer_emails || []) {
-            if (job.step === order.status && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
+            if ([order.status, 'paid', 'credit_note'].includes(job.step) && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
         }
         article.append(top, details, notifications);
         if (actions.children.length) {
@@ -191,6 +230,7 @@ export function createOrders({ api, run, status, focusKey }) {
 
     function updateControls({ connected, busy }) {
         for (const id of ['payment-settings-toggle', 'orders-refresh', 'process-emails', 'older']) byId(id).disabled = !connected || busy;
+        byId('export-invoices').hidden = !connected;
         byId('save-settings').disabled = !connected || busy || !settings;
         for (const field of byId('settings-form').elements) field.disabled = !connected || busy || !settings;
         document.querySelectorAll('[data-order-action]').forEach(button => { button.disabled = !connected || busy; });
@@ -250,7 +290,146 @@ export function createOrders({ api, run, status, focusKey }) {
         await loadOrders();
     }));
 
-    return { refresh, updateControls, reset, setView, get loaded() { return loaded; } };
+    return { refresh, updateControls, reset, setView, invalidate() { loaded = false; }, get loaded() { return loaded; } };
+}
+
+export function createShipping({ api, run, status, invalidateOrders }) {
+    const list = byId('shipping-orders');
+    const all = byId('shipping-all');
+    const filters = ['status', 'exported', 'tracked'];
+    const rows = new Map();
+    let before, environment, locked = true;
+
+    function selected() {
+        return [...rows].filter(([, input]) => input.checked).map(([order]) => order);
+    }
+
+    function updateSelection() {
+        const orders = selected();
+        const missingPoint = orders.some(order => !order.packeta_point_id);
+        const cannotShip = orders.some(order => !order.can_ship);
+        all.checked = orders.length > 0 && orders.length === rows.size;
+        all.indeterminate = orders.length > 0 && !all.checked;
+        all.disabled = locked || !rows.size;
+        byId('shipping-count').textContent = `Select all loaded (${orders.length} of ${rows.size} selected)`;
+        byId('shipping-export').disabled = locked || !orders.length || missingPoint;
+        byId('shipping-ship').disabled = locked || !orders.length || cannotShip;
+        byId('shipping-hint').textContent = [
+            missingPoint ? 'CSV export requires a pickup point on every selected order.' : '',
+            cannotShip ? 'Only paid orders without a credit, refund or dispute can be marked shipped.' : '',
+        ].filter(Boolean).join(' ');
+    }
+
+    function render(order) {
+        const row = element('label', 'studio-checkbox');
+        const input = element('input');
+        input.type = 'checkbox';
+        input.addEventListener('change', updateSelection);
+        rows.set(order, input);
+        const customer = element('span', '', order.number);
+        customer.append(element('small', '', order.name));
+        const state = element('span', '', order.status.replaceAll('_', ' '));
+        state.append(element('small', '', order.status === 'paid' && !order.can_ship ? 'Shipping blocked' : order.created_at.slice(0, 10)));
+        const point = element('span', '', order.packeta_point_name || 'No pickup point');
+        point.append(element('small', '', VARIANTS[order.variant]?.name || order.variant));
+        const shipment = element('span', '', order.packeta_exported_at ? 'Exported' : 'Not exported');
+        if (order.packeta_exported_at) shipment.title = `${order.packeta_exported_at} UTC`;
+        shipment.append(element('small', '', order.packeta_barcode || (order.previous_packet ? 'Check Packeta' : 'No tracking')));
+        row.append(input, customer, state, point, shipment);
+        list.append(row);
+    }
+
+    async function refresh(older = false) {
+        const params = new URLSearchParams();
+        for (const key of filters) {
+            const value = byId('shipping-' + key).value;
+            if (value) params.set(key, value);
+        }
+        if (older) params.set('before', before);
+        else {
+            rows.clear();
+            list.replaceChildren();
+            byId('shipping-older').hidden = true;
+        }
+        const data = await api('shipping' + (params.size ? '?' + params : ''));
+        environment = data.environment;
+        byId('shipping-sync').hidden = environment === 'preview';
+        before = data.next_before;
+        byId('shipping-older').hidden = !before;
+        data.orders.forEach(render);
+        if (!rows.size) list.append(element('p', 'studio-muted', 'No orders match these filters.'));
+    }
+
+    function updateControls({ connected, busy }) {
+        locked = !connected || busy;
+        byId('shipping-offline').hidden = connected;
+        byId('shipping-panel').hidden = !connected;
+        for (const key of [...filters, 'refresh', 'older', 'code', 'import']) byId('shipping-' + key).disabled = locked;
+        for (const input of rows.values()) input.disabled = locked;
+        updateSelection();
+    }
+
+    function reset() {
+        rows.clear();
+        list.replaceChildren();
+        for (const key of filters) byId('shipping-' + key).value = '';
+        byId('shipping-code').value = '';
+        byId('shipping-older').hidden = true;
+    }
+
+    all.addEventListener('change', () => {
+        for (const input of rows.values()) input.checked = all.checked;
+        updateSelection();
+    });
+    for (const key of filters) byId('shipping-' + key).addEventListener('change', () => run(refresh));
+    byId('shipping-refresh').addEventListener('click', () => run(refresh));
+    byId('shipping-older').addEventListener('click', () => run(() => refresh(true)));
+    byId('shipping-sync').addEventListener('submit', event => {
+        event.preventDefault();
+        const code = byId('shipping-code');
+        const shipment = code.value.trim().toUpperCase();
+        run(async () => {
+            status('Reading tracking numbers from Packeta…');
+            const { imported, skipped } = await api('shipping/sync', 'POST', { shipment });
+            invalidateOrders();
+            code.value = '';
+            await refresh();
+            const details = skipped ? ` Skipped ${skipped} existing, unmatched or ambiguous parcels.` : '';
+            status(`Imported ${imported} tracking numbers.${details} Shipping status unchanged.`, imported ? 'success' : 'error');
+        });
+    });
+    byId('shipping-export').addEventListener('click', () => run(async () => {
+        const orders = selected();
+        const warnings = [];
+        if (environment !== 'production') warnings.push('Test orders. Do not upload this file to Packeta.');
+        const repeated = orders.filter(order => order.packeta_exported_at || order.previous_packet);
+        const risky = orders.filter(order => !order.can_ship);
+        if (repeated.length) warnings.push(`${repeated.length} already exported or possibly registered with Packeta. Check for duplicates.`);
+        if (risky.length) warnings.push(`${risky.length} not eligible to ship. The CSV collects no payment on delivery.`);
+        if (warnings.length && !confirm(warnings.join('\n') + `\nExport all ${orders.length} orders anyway?`)) return;
+        const file = await api('shipping/export', 'POST', {
+            ids: orders.map(order => order.id), confirm: repeated.length || risky.length ? 'EXPORT_RISKY' : undefined,
+        });
+        const link = element('a');
+        link.download = `${environment === 'production' ? '' : 'TEST-'}digishot-packeta-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.href = URL.createObjectURL(file);
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        await refresh();
+        status(environment === 'production' ? `Exported ${orders.length} orders. Upload the CSV manually in Packeta.`
+            : 'Test CSV downloaded. Do not upload it to Packeta.', 'success');
+    }));
+    byId('shipping-ship').addEventListener('click', () => run(async () => {
+        const orders = selected();
+        const missing = orders.filter(order => !order.packeta_barcode).length;
+        const warning = missing ? `\n${missing} will have no tracking link.` : '';
+        if (!confirm(`Mark ${orders.length} orders shipped and queue customer emails?${warning}`)) return;
+        const { shipped } = await api('shipping/ship', 'POST', { ids: orders.map(order => order.id), confirm: 'SHIP' });
+        invalidateOrders();
+        await refresh();
+        status(`Marked ${shipped} orders shipped.`, 'success');
+    }));
+    return { refresh, updateControls, reset };
 }
 
 export function createStock({ api, run, status }) {

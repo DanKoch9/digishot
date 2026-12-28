@@ -283,7 +283,28 @@ class ConfirmationSchemaTests(unittest.TestCase):
                          ("claimed_payment", "sent", "accepted"))
         self.assertEqual(db.execute("SELECT COUNT(*) FROM shop_order_notifications").fetchone()[0], 4)
         self.assertEqual(dict(db.execute("SELECT name, seq FROM sqlite_sequence")), {"shop_orders": 8, "shop_customer_notifications": 12})
+        for migration in ("0011_stripe_order_lifecycle", "0013_packeta_pickup_point", "0014_shop_invoices"):
+            db.executescript((ROOT / f"migrations/{migration}.sql").read_text())
+        db.execute("UPDATE shop_orders SET status = 'paid' WHERE id = 1")
+        db.execute("UPDATE shop_orders SET status = 'shipped' WHERE id = 1")
+        db.execute("UPDATE shop_orders SET stripe_refund_status = 'succeeded' WHERE id = 1")
+        db.execute("UPDATE shop_orders SET credit_note_email_status = 'sending' WHERE id = 1")
+        db.executescript((ROOT / "migrations/0015_shop_documents.sql").read_text())
+        self.assertEqual(dict(db.execute("SELECT step, status FROM shop_customer_notifications WHERE order_id = 1")),
+                         {"claimed_payment": "sent", "paid": "pending", "shipped": "pending", "credit_note": "uncertain"})
+        self.assertEqual(db.execute("SELECT provider_message_id FROM shop_customer_notifications WHERE id = 1").fetchone()[0], "accepted")
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_prague_business_date_at_midnight_and_dst_changes(self):
+        db = connect()
+        self.addCleanup(db.close)
+        fresh(db)
+        view = db.execute("SELECT sql FROM sqlite_master WHERE name = 'shop_business_date'").fetchone()[0]
+        query = view.split(" AS\n", 1)[1].replace("'now'", ":utc")
+        for utc, day in (("2026-12-31 23:00", "2027-01-01"), ("2026-03-28 22:30", "2026-03-28"),
+                         ("2026-03-29 22:30", "2026-03-30"), ("2026-10-24 22:30", "2026-10-25"),
+                         ("2026-10-25 22:30", "2026-10-25")):
+            self.assertEqual(db.execute(query, {"utc": utc}).fetchone()[0], day)
 
     def test_retirement_preserves_subscribers_campaigns_and_unsubscribe_tokens(self):
         db = connect()
@@ -332,7 +353,7 @@ class ConfirmationSchemaTests(unittest.TestCase):
         for migration in sorted((ROOT / "migrations").glob("*.sql")):
             migrated.executescript(migration.read_text())
         for other in (bootstrap, migrated):
-            for table in ("waitlist_signups", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications", "shop_stock"):
+            for table in ("waitlist_signups", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications", "shop_stock", "shop_invoice_sequences", "shop_invoice_files"):
                 self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])
                 self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA foreign_key_list({table})")], [tuple(r) for r in other.execute(f"PRAGMA foreign_key_list({table})")])
             # Migration 0001 already created a nonunique VIP index. Preserve it

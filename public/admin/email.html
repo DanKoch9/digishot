@@ -36,6 +36,7 @@
                 <button type="button" data-view="cancelled-orders" aria-controls="orders-view">Cancelled</button>
             </div>
         </div>
+        <button type="button" data-view="shipping" aria-controls="shipping-view"><span aria-hidden="true">⇥</span> Shipping</button>
         <button type="button" data-view="stock" aria-controls="stock-view"><span aria-hidden="true">▦</span> Stock</button>
     </nav>
     <div class="studio-sidebar-bottom">
@@ -115,10 +116,46 @@
                     <button id="save-settings" class="studio-button studio-primary" type="submit" disabled>Save settings</button>
                 </form>
             </section>
-            <div class="studio-list-heading studio-orders-heading"><h2><span id="orders-list-title">Recent orders</span> <span id="order-count" class="studio-muted"></span></h2><div class="studio-order-actions"><button id="process-emails" class="studio-button studio-secondary" type="button" disabled>Process pending emails</button><button id="orders-refresh" class="studio-button studio-secondary" type="button" disabled><span class="studio-refresh-icon" aria-hidden="true">↻</span> Refresh</button></div></div>
+            <div class="studio-list-heading studio-orders-heading"><h2><span id="orders-list-title">Recent orders</span> <span id="order-count" class="studio-muted"></span></h2><div class="studio-order-actions"><a id="export-invoices" class="studio-button studio-secondary" href="/api/admin/shop/invoices/export" target="_blank" rel="noopener noreferrer" hidden>Export invoices (CSV)</a><button id="process-emails" class="studio-button studio-secondary" type="button" disabled>Process pending emails</button><button id="orders-refresh" class="studio-button studio-secondary" type="button" disabled><span class="studio-refresh-icon" aria-hidden="true">↻</span> Refresh</button></div></div>
             <p id="sending-status" class="studio-list-note" hidden></p>
             <div id="orders" class="studio-campaigns" aria-busy="false"><div class="studio-empty"><span class="studio-empty-icon" aria-hidden="true">▢</span><h3>Your orders, at a glance</h3><p>Sign in with your password to manage orders and payment settings.</p><button id="orders-focus-key" class="studio-button studio-secondary" type="button">Connect to your workspace</button></div></div>
             <button id="older" class="studio-button studio-secondary studio-load-older" type="button" hidden disabled>Load older orders</button>
+        </section>
+        <section id="shipping-view" aria-labelledby="shipping-title" hidden>
+            <div class="studio-page-heading">
+                <div><h1 id="shipping-title">Shipping</h1><p>Export pickup orders, upload the CSV to <a href="https://client.packeta.com/" target="_blank" rel="noopener noreferrer">Packeta</a> using the Zásilkovna template, then sync tracking before marking orders shipped.</p></div>
+                <button id="shipping-refresh" class="studio-button studio-secondary" type="button" disabled>Refresh</button>
+            </div>
+            <p id="shipping-offline" class="studio-muted">Sign in to manage shipping.</p>
+            <div id="shipping-panel" hidden>
+                <form id="shipping-sync" class="studio-order-actions">
+                    <input id="shipping-code" aria-label="Packeta delivery note" placeholder="Delivery note D-code or B-code" maxlength="64" required>
+                    <button id="shipping-import" class="studio-button studio-secondary" type="submit">Sync tracking</button>
+                </form>
+                <div class="studio-order-actions">
+                    <select id="shipping-status" aria-label="Order status">
+                        <option value="">All statuses</option><option value="awaiting_payment">Awaiting payment</option>
+                        <option value="claimed_payment">Claimed payment</option><option value="paid">Paid</option>
+                        <option value="shipped">Shipped</option><option value="cancelled">Cancelled</option>
+                    </select>
+                    <select id="shipping-exported" aria-label="CSV export">
+                        <option value="">All exports</option><option value="0">Not exported</option><option value="1">Exported</option>
+                    </select>
+                    <select id="shipping-tracked" aria-label="Tracking">
+                        <option value="">All tracking</option><option value="0">No tracking</option><option value="1">Has tracking</option>
+                    </select>
+                </div>
+                <div class="studio-list-heading">
+                    <label class="studio-checkbox"><input type="checkbox" id="shipping-all"><span id="shipping-count">Select all loaded</span></label>
+                    <div class="studio-order-actions">
+                        <button id="shipping-export" class="studio-button studio-primary" type="button" disabled>Export Packeta CSV</button>
+                        <button id="shipping-ship" class="studio-button studio-secondary" type="button" disabled>Mark shipped</button>
+                    </div>
+                </div>
+                <p id="shipping-hint" class="studio-field-help"></p>
+                <div id="shipping-orders"></div>
+                <button id="shipping-older" class="studio-button studio-secondary studio-load-older" type="button" hidden>Load older orders</button>
+            </div>
         </section>
         <section id="stock-view" aria-labelledby="stock-title" hidden>
             <div class="studio-page-heading">
