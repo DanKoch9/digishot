@@ -86,6 +86,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
   const element = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
   const form = element('order-form');
   form.values = { ...contact };
+  element('order-country').value = contact.country;
   form.reset = () => { form.values = {}; };
   form.checkValidity = () => true;
   form.requestSubmit = () => { form.submission = form.events.submit({ preventDefault() {}, currentTarget: form }); };
@@ -118,13 +119,18 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     paymentQr: () => ({ svg: '<svg></svg>', png: 'data:image/png;base64,cGF5bWVudCBRUiBieXRlcw==' }),
     saveReceiptCredentials: value => saveReceiptCredentials(value, browser),
     restoreReceiptCredentials: () => restoreReceiptCredentials(browser), forgetReceiptCredentials: () => forgetReceiptCredentials(browser),
-    FormData: class { constructor(form) { return Object.entries(form.values); } },
+    FormData: class { constructor(form) {
+      const entries = Object.entries(form.values);
+      const cod = element('order-cod');
+      if (cod.checked && !cod.disabled) entries.push(['payment_method', 'cod']);
+      return entries;
+    } },
     clearTimeout: id => timers.delete(id), setTimeout: callback => { const id = ++timerId; timers.set(id, callback); return id; },
     fetch: async (url, options) => {
       requests.push({ url, options });
       if (url === '/api/shop/config') {
         await onConfig?.();
-        return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey, stripe_checkout_enabled: Boolean(stripeKey), ...(packetaKey ? { packeta_api_key: packetaKey } : {}) }) };
+        return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey, stripe_checkout_enabled: Boolean(stripeKey), ...(packetaKey ? { packeta_api_key: packetaKey, cod_enabled: true } : {}) }) };
       }
       if (url === '/api/create-checkout-session') return sessionResponse || { ok: true, json: async () => ({ client_secret: 'cs_test_mock_secret' }) };
       if (url === '/api/orders' && soldOut) return { ok: false, status: 409, json: async () => ({ code: 'OUT_OF_STOCK' }) };
@@ -630,7 +636,40 @@ test('leaving checkout keeps the saved payment view and clears customer data fro
   assert.deepEqual(app.form.values, {});
 });
 
-test('Packeta widget requires a CZ pickup point, validates selection, retries load errors, and clears state on submit/pagehide', async () => {
+test('switching to Slovakia clears the Czech pickup point and submits the Slovak Z-BOX with COD', async () => {
+  const app = await checkout({
+    packetaKey: '702e54adc2bbdef5',
+    Packeta: { Widget: { pick(key, callback, { country, vendors }) {
+      assert.deepEqual(JSON.parse(JSON.stringify(vendors)), [{ country, group: 'zbox' }, { country }]);
+      callback(country === 'sk'
+        ? { id: '999', name: 'Z-BOX Bratislava', street: 'Hlavná 1', city: 'Bratislava', zip: '81101', country }
+        : { id: '79', name: 'Z-BOX Praha', street: 'Dlouhá 1', city: 'Praha', zip: '11000', country });
+    } } },
+  });
+  const pick = app.element('packeta-pick');
+  await pick.events.click();
+  assert.equal(app.element('packeta-point-id').value, '79');
+  const country = app.element('order-country');
+  app.form.values.country = country.value = 'SK';
+  country.events.change();
+  assert.equal(app.element('packeta-point-id').value, '');
+  await app.submit();
+  assert.equal(app.element('order-error').textContent, COPY.cz.packetaRequired);
+  await pick.events.click();
+  assert.equal(app.element('cod-option').hidden, false);
+  const cod = app.element('order-cod');
+  cod.checked = true;
+  cod.events.change();
+  assert.match(read('../public/order/index.html'), /id="order-cod"[^>]+name="payment_method" value="cod"/);
+  await app.submit();
+  const sent = JSON.parse(app.requests.find(r => r.url === '/api/orders').options.body);
+  assert.equal(sent.country, 'SK');
+  assert.equal(sent.packeta_point_id, '999');
+  assert.equal(sent.postal_code, '811 01');
+  assert.equal(sent.payment_method, 'cod');
+});
+
+test('Packeta widget validates the selected country, retries load errors, and clears state on submit/pagehide', async () => {
   const pickCalls = [];
   let scriptAttempts = 0;
   let nextPoint = { id: '79', name: 'Z-BOX Praha 4, Budějovická', street: 'Budějovická 1667/64', city: 'Praha 4', zip: '14000', country: 'cz' };

@@ -33,6 +33,12 @@ export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, ste
                 : 'Platbu jsme přijali. Připravujeme tvůj foťák k odeslání. Znovu už nic neplať.',
             shipped: stripe ? 'Tvůj DigiShot jsme odeslali.'
                 : 'Tvůj DigiShot jsme odeslali na adresu níže. Děkujeme za objednávku.' };
+    const cod = order.payment_method === 'cod';
+    if (cod) {
+        subjects.awaiting_payment = en ? 'Order received — cash on delivery' : 'Objednávka přijata — dobírka';
+        updates.awaiting_payment = en ? 'Thank you for your order.' : 'Děkujeme za objednávku.';
+        updates.shipped = en ? 'Your DigiShot has shipped.' : 'Tvůj DigiShot jsme odeslali.';
+    }
     const lateInvoice = step === 'paid' && (order.status !== 'paid' || !!order.credit_note_number);
     if (lateInvoice) {
         updates.paid = en ? 'Here is the invoice for your original payment.' : 'Posíláme fakturu za původní platbu.';
@@ -47,8 +53,13 @@ export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, ste
         `${test}DigiShot / ${orderNumber(order)}`, '',
         ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
         updates[step], '',
+        ...(cod ? [en ? 'Cash on delivery. Pay Packeta at pickup. For Z-BOX, pay online before opening the locker.'
+            : 'Dobírka. Zaplať Zásilkovně při vyzvednutí. U Z-BOXu zaplať online před otevřením schránky.', ''] : []),
+        ...(cod && order.country === 'SK' ? [en ? 'Packeta converts the total to euros at its exchange rate.'
+            : 'Packeta přepočte celkovou částku na eura podle svého kurzu.', ''] : []),
         ...(lateInvoice ? [] : step !== 'shipped'
-            ? [en ? 'Estimated delivery: 3–5 working days after payment.' : 'Odhad doručení: 3–5 pracovních dnů od přijetí platby.', '']
+            ? [cod ? (en ? 'Estimated delivery: 3–4 working days after confirmation.' : 'Odhad doručení: 3–4 pracovní dny od potvrzení objednávky.')
+                : en ? 'Estimated delivery: 3–5 working days after payment.' : 'Odhad doručení: 3–5 pracovních dnů od přijetí platby.', '']
             : order.packeta_barcode
                 ? [en
                     ? `Track your parcel: https://tracking.packeta.com/en/?id=${encodeURIComponent(order.packeta_barcode)}`
@@ -64,7 +75,7 @@ export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, ste
         order.name,
         ...(order.packeta_point_id ? [`${order.packeta_point_name} (ID ${order.packeta_point_id})`] : []),
         order.street,
-        `${order.postal_code} ${order.city}`, en ? 'Czech Republic' : 'Česká republika', order.phone,
+        `${order.postal_code} ${order.city}`, order.country === 'SK' ? (en ? 'Slovakia' : 'Slovensko') : (en ? 'Czech Republic' : 'Česká republika'), order.phone,
         ...(order.note ? [`${en ? 'Delivery note' : 'Poznámka k doručení'}: ${order.note}`] : []),
     ];
     if (step === 'awaiting_payment' && 'message' in pay) lines.push('',

@@ -17,7 +17,7 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
         writeFileSync(file, content);
     };
     mkdirSync(assets);
-    for (const file of ['terms.html', 'terms/2026-12-07-cz.pdf', 'terms/2026-12-07-en.pdf']) {
+    for (const file of ['terms.html', 'terms/2026-12-28-cz.pdf', 'terms/2026-12-28-en.pdf']) {
         write(file, readFileSync(join(root, 'public', file)));
     }
     for (const file of ['index.html', 'privacy.html', 'privacy.js', 'app.js', 'analytics.js', 'styles.js', '_headers']) copyFileSync(join(root, 'public', file), join(assets, file));
@@ -81,8 +81,8 @@ test('Wrangler serves static assets directly and gives API/health paths preceden
             ['/', /^text\/html/, null],
             ['/privacy', /^text\/html/, null, 'privacy.html'],
             ['/terms', /^text\/html/, null, 'terms.html'],
-            ['/terms/2026-12-07-cz.pdf', /^application\/pdf/, null],
-            ['/terms/2026-12-07-en.pdf', /^application\/pdf/, null],
+            ['/terms/2026-12-28-cz.pdf', /^application\/pdf/, null],
+            ['/terms/2026-12-28-en.pdf', /^application\/pdf/, null],
             ['/privacy.js', /javascript/, null],
             ['/app.js', /javascript/, null],
             ['/analytics.js', /javascript/, null],

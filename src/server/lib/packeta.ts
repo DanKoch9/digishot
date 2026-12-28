@@ -9,7 +9,7 @@ export function splitCustomerName(fullName: string): { name: string; surname: st
     return { name: parts.slice(0, -1).join(' '), surname: parts.at(-1)! };
 }
 
-export type PacketaOrder = Pick<ShopOrder, 'id' | 'name' | 'email' | 'phone' | 'packeta_point_id' | 'price_cents' | 'shipping_cents'>;
+export type PacketaOrder = Pick<ShopOrder, 'id' | 'name' | 'email' | 'phone' | 'country' | 'packeta_point_id' | 'price_cents' | 'shipping_cents' | 'payment_method'>;
 
 function csvField(value: string) {
     if (!value) return '';
@@ -31,10 +31,11 @@ export function buildPacketaCsv(orders: PacketaOrder[], sender = '') {
     const rows = orders.map(order => {
         const { name, surname } = splitCustomerName(order.name);
         const digits = order.phone.replace(/\D/g, '');
-        const phone = digits.length === 9 ? '+420' + digits : '+' + digits.replace(/^00/, '');
+        const local = order.country === 'SK' ? digits.replace(/^0(?=\d{9}$)/, '') : digits;
+        const phone = local.length === 9 ? (order.country === 'SK' ? '+421' : '+420') + local : '+' + digits.replace(/^00/, '');
         const value = Math.round((order.price_cents + order.shipping_cents) / 100);
         const fields = [
-            '', orderNumber(order), name, surname, '', order.email, phone, '0', 'CZK',
+            '', orderNumber(order), name, surname, '', order.email, phone, order.payment_method === 'cod' ? String(value) : '0', 'CZK',
             String(value), '0.3', order.packeta_point_id, sender.trim(), '0',
         ];
         return fields.map(csvField).join(';') + ';'.repeat(header.length - fields.length);

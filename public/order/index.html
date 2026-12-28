@@ -34,10 +34,13 @@
             <div class="shop-fields two-fields">
               <label><span data-text="name">Celé jméno</span><input name="name" autocomplete="name" required minlength="2" maxlength="100"></label>
               <label><span data-text="email">E-mail</span><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
-              <label class="full-field"><span data-text="phone">Telefon pro doručení</span><input name="phone" type="tel" autocomplete="tel" placeholder="+420 777 123 456" required minlength="9" maxlength="30"></label>
+              <label class="full-field"><span data-text="phone">Telefon pro doručení</span><input name="phone" type="tel" autocomplete="tel" placeholder="+420 … / +421 …" required minlength="9" maxlength="30"></label>
             </div>
             <h2 class="shop-section-label" data-text="shipping">02 / Doručení</h2>
-            <div id="packeta-picker" class="packeta-picker" hidden>
+            <div class="shop-fields">
+              <label><span data-text="country">Země</span><select id="order-country" name="country" autocomplete="country"><option value="CZ" data-text="czechia">Česká republika</option><option value="SK" data-text="slovakia">Slovensko</option></select></label>
+            </div>
+            <div id="packeta-picker" class="packeta-picker shop-note-field" hidden>
               <input type="hidden" id="packeta-point-id" name="packeta_point_id">
               <input type="hidden" id="packeta-point-name" name="packeta_point_name">
               <div id="packeta-selected" class="packeta-selected" hidden>
@@ -48,15 +51,15 @@
               <button id="packeta-pick" type="button" class="shop-secondary packeta-pick-btn" data-text="packetaPick">Vybrat Z-BOX nebo výdejní místo</button>
               <p id="packeta-status" class="shop-fineprint" role="status" aria-live="polite" hidden></p>
             </div>
-            <div id="manual-shipping" class="shop-fields two-fields">
+            <div id="manual-shipping" class="shop-fields two-fields shop-note-field">
               <label class="full-field"><span data-text="street">Ulice a číslo domu</span><input id="order-street" name="street" autocomplete="address-line1" required minlength="3" maxlength="160"></label>
               <label><span data-text="city">Město</span><input id="order-city" name="city" autocomplete="address-level2" required minlength="2" maxlength="100"></label>
               <label><span data-text="postal">PSČ</span><input id="order-postal" name="postal_code" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{3}\s?[0-9]{2}" placeholder="110 00" required maxlength="6"></label>
-              <label class="full-field"><span data-text="country">Země</span><select id="order-country" name="country" autocomplete="country"><option value="CZ" data-text="czechia">Česká republika</option></select></label>
             </div>
             <div class="shop-fields shop-note-field">
               <label class="full-field"><span data-text="note">Poznámka k doručení (nepovinné)</span><textarea name="note" maxlength="500" rows="2"></textarea></label>
             </div>
+            <label id="cod-option" class="shop-consent" hidden><input id="order-cod" type="checkbox" name="payment_method" value="cod" disabled><span data-text="codOption">Dobírka – zaplatím při vyzvednutí</span></label>
             <label class="shop-consent"><input type="checkbox" name="accept_terms" required><span data-text="consent">Potvrzuji správnost údajů, souhlasím s obchodními podmínkami a odesílám objednávku s povinností platby.</span></label>
             <p class="shop-fineprint"><a href="/terms" data-text="termsLink">Obchodní podmínky</a> · <a href="/privacy" data-text="privacyLink">Ochrana osobních údajů</a></p>
             <div id="order-turnstile"></div>
@@ -79,7 +82,7 @@
         <p id="order-stock" class="shop-fineprint" role="status" hidden></p>
         <dl class="shop-totals">
           <div><dt data-text="camera">Foťák</dt><dd id="camera-price">—</dd></div>
-          <div><dt data-text="delivery">Doručení po ČR</dt><dd id="shipping-price">—</dd></div>
+          <div><dt data-text="delivery">Doručení</dt><dd id="shipping-price">—</dd></div>
           <div class="shop-grand-total"><dt data-text="total">Celkem</dt><dd id="order-total">—</dd></div>
         </dl>
         <p id="delivery-info" class="shop-fineprint" data-text="deliveryInfo">Doručíme do nejbližšího Z-BOXu.</p>

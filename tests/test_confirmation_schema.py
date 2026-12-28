@@ -283,6 +283,7 @@ class ConfirmationSchemaTests(unittest.TestCase):
                          ("claimed_payment", "sent", "accepted"))
         self.assertEqual(db.execute("SELECT COUNT(*) FROM shop_order_notifications").fetchone()[0], 4)
         self.assertEqual(dict(db.execute("SELECT name, seq FROM sqlite_sequence")), {"shop_orders": 8, "shop_customer_notifications": 12})
+        db.execute("UPDATE shop_orders SET payment_method = 'stripe', stripe_session_id = 'cs_example' WHERE id = 2")
         for migration in ("0011_stripe_order_lifecycle", "0013_packeta_pickup_point", "0014_shop_invoices"):
             db.executescript((ROOT / f"migrations/{migration}.sql").read_text())
         db.execute("UPDATE shop_orders SET status = 'paid' WHERE id = 1")
@@ -293,7 +294,12 @@ class ConfirmationSchemaTests(unittest.TestCase):
         db.execute("INSERT INTO shop_invoice_files (order_id, kind, pdf) VALUES (1, 'invoice', ?)", (b"%PDF-original",))
         db.execute("""UPDATE shop_customer_notifications SET status = 'sending', attempts = 2,
             claim_token = 'active', claimed_at = 123 WHERE order_id = 3 AND step = 'shipped'""")
-        db.executescript((ROOT / "migrations/0018_invoice_emails.sql").read_text())
+        for migration in ("0016_packeta_export", "0017_stock_history", "0018_invoice_emails",
+                          "0019_billing_address", "0020_revert_billing_address", "0021_slovak_shipping", "0022_packeta_cod"):
+            db.executescript((ROOT / f"migrations/{migration}.sql").read_text())
+        self.assertEqual([tuple(r) for r in db.execute("SELECT country, payment_method, stripe_session_id FROM shop_orders ORDER BY id")],
+                         [("CZ", "bank_transfer", None), ("CZ", "stripe", "cs_example"),
+                          ("CZ", "bank_transfer", None), ("CZ", "bank_transfer", None)])
         self.assertEqual(db.execute("SELECT pdf FROM shop_invoice_files WHERE order_id = 1 AND kind = 'invoice'").fetchone()[0],
                          b"%PDF-original")
         self.assertEqual(tuple(db.execute("""SELECT status, attempts, claim_token, claimed_at

@@ -49,6 +49,7 @@ export function createOrders({ api, run, status, focusKey }) {
 
     function purchaseDocument(order) {
         const proof = !!order.invoice_number;
+        const cod = order.payment_method === 'cod';
         const panel = element('details', 'studio-order-emails');
         const form = element('form', 'studio-order-actions');
         const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague' }).format(new Date());
@@ -64,11 +65,11 @@ export function createOrders({ api, run, status, focusKey }) {
         const delivery = element('input');
         if (order.status === 'shipped') {
             delivery.type = 'date';
-            delivery.required = proof;
+            delivery.required = proof || cod;
             delivery.min = sale.value;
             delivery.max = today;
             sale.addEventListener('change', () => { delivery.min = sale.value; });
-            const deliveryLabel = element('label', '', proof ? 'Delivery date' : 'Delivery date if delivered');
+            const deliveryLabel = element('label', '', proof || cod ? 'Delivery date' : 'Delivery date if delivered');
             deliveryLabel.append(delivery);
             form.append(deliveryLabel);
         }
@@ -91,7 +92,7 @@ export function createOrders({ api, run, status, focusKey }) {
                 status(proof ? 'Proof of purchase queued for email.' : `Invoice ${res.invoice_number} issued and queued for email.`, 'success');
             });
         });
-        panel.append(element('summary', '', proof ? 'Proof of purchase' : 'Issue missing invoice'),
+        panel.append(element('summary', '', proof ? 'Proof of purchase' : cod ? 'Verify Packeta collected payment before issuing the invoice' : 'Issue missing invoice'),
             element('p', '', 'Use the confirmed sale date. For delivered orders, use the actual delivery or pickup date, not the shipping date.'), form);
         return panel;
     }
@@ -112,7 +113,7 @@ export function createOrders({ api, run, status, focusKey }) {
         customer.append(element('span', 'studio-label', 'Customer'), element('strong', '', order.name),
             element('p', '', `${order.email} · ${order.phone}`),
             ...(order.packeta_point_id ? [element('p', '', `Packeta: ${order.packeta_point_name} (ID ${order.packeta_point_id})`)] : []),
-            element('p', '', `${order.street}\n${order.postal_code} ${order.city}, CZ`));
+            element('p', '', `${order.street}\n${order.postal_code} ${order.city}, ${order.country}`));
         const simulated = order.packeta_packet_id?.startsWith('TEST-');
         if (simulated) {
             customer.append(element('p', '', `Simulated Packeta shipment · ${order.packeta_packet_id} · Do not ship`));
@@ -131,6 +132,7 @@ export function createOrders({ api, run, status, focusKey }) {
         if (order.note) customer.append(element('p', 'studio-muted', `Delivery note: ${order.note}`));
         const payment = element('div');
         const stripe = order.payment_method === 'stripe';
+        const cod = order.payment_method === 'cod';
         payment.append(element('span', 'studio-label', 'Total'), element('strong', '', money(order.payment.total_cents)));
         if (stripe) {
             payment.append(element('p', '', 'Stripe payment'));
@@ -140,6 +142,7 @@ export function createOrders({ api, run, status, focusKey }) {
             }
             if (order.stripe_disputed) payment.append(element('p', '', 'Payment disputed. Review in Stripe.'));
         }
+        else if (cod) payment.append(element('p', '', 'Cash on delivery via Packeta'));
         else payment.append(element('p', '', `Variable symbol: ${order.variable_symbol}`), element('p', '', `Pay by ${order.due_date}`));
         if (order.invoice_number) payment.append(element('p', '', `Invoice: ${order.invoice_number}${order.invoice_issued_at ? ` (${order.invoice_issued_at})` : ''}`));
         if (order.sale_date) payment.append(element('p', '', `Sale: ${order.sale_date}${order.delivery_date ? ` · Delivered: ${order.delivery_date}` : ''}`));
@@ -152,7 +155,7 @@ export function createOrders({ api, run, status, focusKey }) {
             notifications.append(element('p', '', `Customer · ${labels[job.step]} · ${emailStatus(job.status)}${job.error_code ? ` (${job.error_code})` : ''}`));
         }
         const actions = element('div', 'studio-order-actions');
-        const transitions = { awaiting_payment: ['paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
+        const transitions = { awaiting_payment: [cod ? 'shipped' : 'paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
         for (const value of transitions[order.status] || []) {
             if (value === 'shipped' && order.credit_note_number) continue;
             if (stripe && (value === 'paid'
@@ -205,7 +208,7 @@ export function createOrders({ api, run, status, focusKey }) {
                 const res = await api(`orders/${order.id}/credit-note`, 'POST', { confirm: 'CREDIT_NOTE' });
                 await loadOrders();
                 status(`Credit note ${res.credit_note_number} issued and queued for customer.`, 'success');
-            }, `Issue credit note (dobropis) for ${order.payment.number} after returning the bank transfer? This cannot be undone.`));
+            }, `Issue credit note (dobropis) for ${order.payment.number} after refunding the customer? This cannot be undone.`));
         }
         if (['failed', 'uncertain'].includes(order.notification_status)) actions.append(retryButton(order));
         for (const job of order.customer_emails || []) {
@@ -374,7 +377,7 @@ export function createShipping({ api, run, status, invalidateOrders }) {
         byId('shipping-ship').disabled = locked || !orders.length || cannotShip;
         byId('shipping-hint').textContent = [
             missingPoint ? 'CSV export requires a pickup point on every selected order.' : '',
-            cannotShip ? 'Only paid orders without a credit, refund or dispute can be marked shipped.' : '',
+            cannotShip ? 'Shipping requires payment or cash on delivery and no credit, refund or dispute.' : '',
         ].filter(Boolean).join(' ');
     }
 
@@ -386,7 +389,7 @@ export function createShipping({ api, run, status, invalidateOrders }) {
         rows.set(order, input);
         const customer = element('span', '', order.number);
         customer.append(element('small', '', order.name));
-        const state = element('span', '', order.status.replaceAll('_', ' '));
+        const state = element('span', '', (order.payment_method === 'cod' ? 'COD · ' : '') + order.status.replaceAll('_', ' '));
         state.append(element('small', '', order.status === 'paid' && !order.can_ship ? 'Shipping blocked' : order.created_at.slice(0, 10)));
         const point = element('span', '', order.packeta_point_name || 'No pickup point');
         point.append(element('small', '', VARIANTS[order.variant]?.name || order.variant));
@@ -463,7 +466,7 @@ export function createShipping({ api, run, status, invalidateOrders }) {
         const repeated = orders.filter(order => order.packeta_exported_at || order.previous_packet);
         const risky = orders.filter(order => !order.can_ship);
         if (repeated.length) warnings.push(`${repeated.length} already exported or possibly registered with Packeta. Check for duplicates.`);
-        if (risky.length) warnings.push(`${risky.length} not eligible to ship. The CSV collects no payment on delivery.`);
+        if (risky.length) warnings.push(`${risky.length} not eligible to ship. Only COD orders collect payment on delivery.`);
         if (warnings.length && !confirm(warnings.join('\n') + `\nExport all ${orders.length} orders anyway?`)) return;
         const file = await api('shipping/export', 'POST', {
             ids: orders.map(order => order.id), confirm: repeated.length || risky.length ? 'EXPORT_RISKY' : undefined,
