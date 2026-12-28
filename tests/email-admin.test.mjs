@@ -42,6 +42,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
         removeAttribute(name) { delete this[name]; }
         toggleAttribute(name, value) { if (value) this[name] = ''; else delete this[name]; }
         append(...children) { this.children.push(...children); }
+        click() { this.emit('click'); }
         replaceChildren(...children) { this.children = children; }
         close() { this.open = false; }
         focus() { document.activeElement = this; }
@@ -53,7 +54,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
     for (const match of readFileSync(new URL('../public/admin/email.html', import.meta.url), 'utf8').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
         document.getElementById(match[1]).hidden = /\shidden[\s>]/.test(match[0]);
     }
-    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'shipped-orders', 'cancelled-orders', 'stock']) {
+    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'shipped-orders', 'cancelled-orders', 'shipping', 'stock']) {
         const node = new Element(`nav-${view}`); node.dataset.view = view; views.push(node); nodes.set(node.id, node);
     }
     const fields = ['enabled', 'price_cents', 'shipping_cents', 'iban', 'recipient', 'message_template', 'due_days', 'vs_prefix', 'constant_symbol', 'specific_symbol']
@@ -92,7 +93,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
         FormData: class { constructor(form) { this.fields = form.elements; } *[Symbol.iterator]() {
             for (const field of this.fields) if (!field.disabled && field.name !== 'enabled') yield [field.name, field.value];
         } },
-        confirm: () => true, AbortController, setTimeout, clearTimeout, Intl, crypto, URLSearchParams,
+        confirm: () => true, AbortController, setTimeout, clearTimeout, Intl, crypto, URLSearchParams, URL,
     });
     const model = new vm.SourceTextModule(readFileSync(new URL('../public/admin/email-model.js', import.meta.url), 'utf8'), { context });
     const shop = new vm.SourceTextModule(readFileSync(new URL('../public/admin/shop.js', import.meta.url), 'utf8'), { context });
@@ -192,6 +193,57 @@ const json = data => new Response(JSON.stringify(data), { headers: { 'Content-Ty
 const shopReply = (path, options) => path.endsWith('/settings') ? json({ settings: options.method === 'PUT' ? { ...JSON.parse(options.body), version: 3 } : settings, environment: 'preview', sending_available: true })
     : path.includes('/orders') ? json({ orders: [order], next_before: null }) : reply();
 const textOf = node => [node.textContent || '', ...node.children.map(textOf)].join(' ');
+
+test('Shipping filters orders, warns on re-export, syncs a delivery note and ships only on demand', async () => {
+    const pickup = { ...order, number: order.payment.number, packeta_point_id: '79', packeta_point_name: 'Praha',
+        status: 'paid', can_ship: 1, packeta_exported_at: '2026-11-20 12:00:00' };
+    const app = await browser({ session: { authenticated: true }, fetcher: path => {
+        if (path.endsWith('/shipping/export')) return new Response('version 8', { headers: { 'Content-Type': 'text/csv' } });
+        if (path.endsWith('/shipping/sync')) return json({ imported: 1, skipped: 0 });
+        if (path.endsWith('/shipping/ship')) return json({ shipped: 1 });
+        if (path.includes('/shipping')) return json({ orders: path.endsWith('status=paid') ? [pickup] : [pickup, { ...order, id: 2 }],
+            environment: 'production', next_before: null });
+        return reply();
+    } });
+    const { nodes, calls } = app;
+    nodes.get('nav-shipping').emit('click');
+    await flush();
+    assert.equal(app.location.hash, '#shipping');
+    const list = nodes.get('shipping-orders');
+    assert.match(textOf(list), /Exported/);
+    const all = nodes.get('shipping-all');
+    all.checked = true;
+    all.emit('change');
+    assert.equal(nodes.get('shipping-export').disabled, true);
+    assert.equal(nodes.get('shipping-ship').disabled, true);
+    nodes.get('shipping-status').value = 'paid';
+    nodes.get('shipping-status').emit('change');
+    await flush();
+    assert.equal(list.children.length, 1);
+    assert.equal(all.checked, false);
+    all.checked = true;
+    all.emit('change');
+    assert.equal(nodes.get('shipping-export').disabled, false);
+    nodes.get('shipping-export').emit('click');
+    await flush();
+    const body = action => JSON.parse(calls.find(([path]) => path.endsWith('/shipping/' + action))[1].body);
+    assert.deepEqual(body('export'), { ids: [1], confirm: 'EXPORT_RISKY' });
+    assert.equal(all.checked, false);
+    nodes.get('shipping-code').value = ' d-abc-xm-12345678 ';
+    nodes.get('shipping-sync').emit('submit');
+    await flush();
+    assert.deepEqual(body('sync'), { shipment: 'D-ABC-XM-12345678' });
+    assert.ok(!calls.some(([path]) => path.endsWith('/shipping/ship')));
+    all.checked = true;
+    all.emit('change');
+    nodes.get('shipping-ship').emit('click');
+    await flush();
+    assert.deepEqual(body('ship'), { ids: [1], confirm: 'SHIP' });
+    nodes.get('wipe-key').emit('click');
+    await flush();
+    assert.equal(list.children.length, 0);
+    assert.equal(nodes.get('shipping-panel').hidden, true);
+});
 
 test('Stock tab shows each count, submits a restock and clears the view after sign-out', async () => {
     const item = { variant: 'black', quantity: 3, version: 4 };

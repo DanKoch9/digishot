@@ -23,6 +23,7 @@ export interface ShopOrder {
     payment_method: 'bank_transfer' | 'stripe'; stripe_session_id: string | null;
     stripe_expires_at: number | null; stripe_refunded_cents: number;
     packeta_point_id: string; packeta_point_name: string;
+    packeta_exported_at: string | null;
     packeta_packet_id: string | null; packeta_barcode: string | null;
     packeta_status: 'pending' | 'creating' | 'created' | 'failed' | 'uncertain' | null;
     packeta_error: string | null; packeta_claimed_at: number | null;
@@ -65,7 +66,7 @@ export function json(value: unknown, status = 200): Response {
     } });
 }
 
-export async function readBodyBytes(request: Request, limit: number): Promise<Uint8Array> {
+export async function readBodyBytes(request: Request | Response, limit: number): Promise<Uint8Array> {
     const reader = request.body?.getReader();
     if (!reader) throw new Error('INVALID_BODY');
     const chunks: Uint8Array[] = [];

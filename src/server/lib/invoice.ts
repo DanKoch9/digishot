@@ -276,27 +276,6 @@ function assemblePdf(contentStream: string, fonts: { regular: PreparedFont; bold
     return result;
 }
 
-export function packetaPreviewLabel(order: Pick<ShopOrder, 'id' | 'packeta_point_id' | 'packeta_point_name'>) {
-    const fonts = getFonts();
-    const lines = ['0.65 0.1 0.06 rg 0 350 297.64 69.53 re f'];
-    function text(value: string, y: number, size: number, bold = false) {
-        const hex = encodeGidHex(value, bold ? fonts.bold : fonts.regular);
-        lines.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf 20 ${y} Td ${hex} Tj ET`);
-    }
-    lines.push('1 1 1 rg');
-    text('TEST / NEODESÍLAT', 382, 21, true);
-    text('SIMULATED LABEL / DO NOT SHIP', 363, 10, true);
-    lines.push('0.1 0.13 0.12 rg');
-    text('DigiShot  /  Packeta', 315, 17, true);
-    text(`Objednávka: ${orderNumber(order)}`, 282, 13);
-    text(`Výdejní místo: ${order.packeta_point_id}`, 247, 13, true);
-    wrapText(order.packeta_point_name, 256, 11, fonts.regular).forEach((line, i) => text(line, 226 - i * 14, 11));
-    lines.push('0.65 0.1 0.06 rg 20 80 257 1 re f');
-    text('Zásilka nebyla předána dopravci.', 54, 11, true);
-    text('No shipment was registered with Packeta.', 36, 10);
-    return assemblePdf(lines.join('\n'), fonts, '297.64 419.53');
-}
-
 export function invoiceFilename(order: Pick<InvoiceOrder, 'id' | 'language' | 'invoice_number' | 'credit_note_number'>, kind: InvoiceKind): string {
     const en = order.language === 'en';
     const docNum = kind === 'credit_note'

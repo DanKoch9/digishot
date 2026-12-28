@@ -1,5 +1,5 @@
 import { ADMIN_KEY_STORAGE, ADMIN_KEY_REVOCATION, wipeAdminKey, campaignStats } from './email-model.js';
-import { createOrders, createStock } from './shop.js';
+import { createOrders, createShipping, createStock } from './shop.js';
 
 const byId = id => document.getElementById(id);
 const number = value => new Intl.NumberFormat().format(value);
@@ -33,6 +33,7 @@ const orderViews = {
 };
 const shopApi = (path, method = 'GET', body) => api(`/${path}`, body, method, '/api/admin/shop');
 const orders = createOrders({ api: shopApi, run, status, focusKey });
+const shipping = createShipping({ api: shopApi, run, status, invalidateOrders: orders.invalidate });
 const stock = createStock({ api: shopApi, run, status });
 
 function environment(value) {
@@ -57,6 +58,7 @@ function updateControls() {
     byId('connection-state').textContent = connected ? 'Connected' : 'Offline';
     byId('connection-state').toggleAttribute('data-connected', connected);
     orders.updateControls({ connected, busy });
+    shipping.updateControls({ connected, busy });
     stock.updateControls({ connected, busy });
 }
 
@@ -74,6 +76,11 @@ async function api(path = '', body, method = body === undefined ? 'GET' : 'POST'
             cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal,
         });
         if (current !== generation) throw new Error('Connection changed.');
+        if (response.ok && path === '/shipping/export' && response.headers.get('Content-Type')?.startsWith('text/csv')) {
+            const file = await response.blob();
+            if (current !== generation) throw new Error('Connection changed.');
+            return file;
+        }
         if (!response.headers.get('Content-Type')?.includes('application/json')) {
             disconnect();
             const error = new Error('Your access session may have expired. Reload this page to sign in again.');
@@ -131,6 +138,7 @@ async function run(task) {
 function loadShopView() {
     if (!connected) return;
     const task = activeView === 'stock' ? stock.refresh
+        : activeView === 'shipping' ? shipping.refresh
         : Object.hasOwn(orderViews, activeView) && !orders.loaded ? orders.refresh : null;
     if (!task) return;
     if (busy) shopViewRequested = true;
@@ -139,11 +147,12 @@ function loadShopView() {
 
 function showView(view, focus = true, navigate = true) {
     const isOrderView = Object.hasOwn(orderViews, view);
-    activeView = isOrderView || view === 'compose' || view === 'stock' ? view : 'campaigns';
+    activeView = isOrderView || ['compose', 'stock', 'shipping'].includes(view) ? view : 'campaigns';
     const workspaceView = isOrderView ? 'orders' : activeView;
-    for (const name of ['campaigns', 'compose', 'orders', 'stock']) byId(`${name}-view`).hidden = name !== workspaceView;
+    for (const name of ['campaigns', 'compose', 'orders', 'stock', 'shipping']) byId(`${name}-view`).hidden = name !== workspaceView;
     if (isOrderView) byId('view-label').textContent = orders.setView(orderViews[activeView]);
     else if (activeView === 'stock') byId('view-label').textContent = 'Stock';
+    else if (activeView === 'shipping') byId('view-label').textContent = 'Shipping';
     else {
         byId('view-label').textContent = activeView === 'compose' ? 'Newsletter / Compose new' : 'Newsletter / Campaigns';
         byId('newsletter-menu').open = true;
@@ -319,6 +328,7 @@ function disconnect() {
     snapshot = '';
     shopViewRequested = false;
     orders.reset();
+    shipping.reset();
     stock.reset();
     byId('token').value = '';
     byId('access-details').open = true;

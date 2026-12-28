@@ -2,8 +2,8 @@ import type { ServerEnv } from '../env.ts';
 import { requireAdminSession } from '../lib/admin-session.ts';
 import { getShopSettings, getShopStock, json, orderNumber, readJson, validateSettings, VARIANTS, type ShopOrder, type ShopStock } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
-import { createPacketaShipment, fetchPacketaLabelPdf, packetaFulfillmentEnabled, processPacketaShipments } from '../lib/packeta.ts';
-import { invoicePdf, buildInvoicesCsv, invoiceFilename, packetaPreviewLabel, type InvoiceOrder } from '../lib/invoice.ts';
+import { buildPacketaCsv, readPacketaShipment, type PacketaOrder } from '../lib/packeta.ts';
+import { invoicePdf, buildInvoicesCsv, invoiceFilename, type InvoiceOrder } from '../lib/invoice.ts';
 import { cancelStripeOrder, refundStripeOrder } from './stripe.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
@@ -26,6 +26,11 @@ const transitions: Record<string, string[]> = {
     shipped: [],
     cancelled: [],
 };
+
+const CAN_SHIP = `status = 'paid' AND credit_note_number IS NULL AND stripe_refund_requested_at IS NULL
+    AND stripe_refunded_cents = 0 AND stripe_disputed = 0`;
+const PREVIOUS_PACKET = `packeta_packet_id IS NOT NULL OR packeta_barcode IS NOT NULL
+    OR coalesce(packeta_status IN ('creating', 'created', 'uncertain'), 0)`;
 
 export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: ExecutionContext): Promise<Response> {
     const denied = await requireAdminSession(request, env);
@@ -91,6 +96,90 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 customer_emails: notifications.results.filter(job => job.order_id === order.id),
             })), next_before: orders.results.length === 50 ? orders.results.at(-1)!.id : null });
         }
+        if (path === '/api/admin/shop/shipping' && request.method === 'GET') {
+            const params = new URL(request.url).searchParams;
+            const status = params.get('status');
+            const exported = params.get('exported');
+            const tracked = params.get('tracked');
+            const before = Number(params.get('before'));
+            if ((status && !Object.hasOwn(transitions, status)) || ![null, '0', '1'].includes(exported)
+                || ![null, '0', '1'].includes(tracked)) return json({ error: 'Invalid shipping filter.' }, 400);
+            const rows = await env.DB.prepare(`SELECT id, name, variant, status, created_at, packeta_point_id,
+                    packeta_point_name, packeta_exported_at, packeta_barcode, (${CAN_SHIP}) AS can_ship,
+                    (${PREVIOUS_PACKET}) AS previous_packet
+                FROM shop_orders WHERE environment = ? AND id < ? AND status = coalesce(?, status)
+                    AND (? IS NULL OR (packeta_exported_at IS NOT NULL) = ?)
+                    AND (? IS NULL OR (packeta_barcode IS NOT NULL) = ?)
+                ORDER BY id DESC LIMIT 50`)
+                .bind(env.ENVIRONMENT, before > 0 && Number.isSafeInteger(before) ? before : Number.MAX_SAFE_INTEGER,
+                    status || null, exported, Number(exported), tracked, Number(tracked))
+                .all<Pick<ShopOrder, 'id' | 'name' | 'variant' | 'status' | 'created_at' | 'packeta_point_id'
+                    | 'packeta_point_name' | 'packeta_exported_at' | 'packeta_barcode'> & { can_ship: number; previous_packet: number }>();
+            return json({ orders: rows.results.map(order => ({ ...order, number: orderNumber(order) })),
+                next_before: rows.results.length === 50 ? rows.results.at(-1)!.id : null, environment: env.ENVIRONMENT });
+        }
+        if (path === '/api/admin/shop/shipping/sync' && request.method === 'POST') {
+            const { shipment } = await readJson(request);
+            if (typeof shipment !== 'string' || !/^[DB][A-Z0-9*-]{2,63}$/.test(shipment)) {
+                return json({ error: 'Enter the D-code or B-code from the Packeta delivery note.' }, 400);
+            }
+            const password = env.PACKETA_API_PASSWORD?.trim();
+            if (env.ENVIRONMENT === 'preview' || !password) return json({ error: 'Packeta tracking sync is unavailable in this environment.' }, 503);
+            let result;
+            try {
+                result = await readPacketaShipment(password, shipment);
+            } catch {
+                return json({ error: 'Could not read the delivery note. Check the code and Packeta credentials, then retry.' }, 502);
+            }
+            const updated = await env.DB.prepare(`WITH parcels AS (
+                    SELECT json_extract(value, '$[0]') AS order_id, json_extract(value, '$[1]') AS packet_id FROM json_each(?)
+                ) UPDATE shop_orders SET packeta_packet_id = parcels.packet_id, packeta_barcode = 'Z' || parcels.packet_id,
+                    packeta_status = 'created', packeta_error = NULL, updated_at = CURRENT_TIMESTAMP
+                FROM parcels WHERE shop_orders.id = parcels.order_id AND environment = ? AND packeta_point_id != ''
+                    AND packeta_packet_id IS NULL AND packeta_barcode IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM shop_orders existing WHERE existing.packeta_packet_id = parcels.packet_id)
+                RETURNING id`).bind(JSON.stringify(result.matches), env.ENVIRONMENT).all<{ id: number }>();
+            return json({ imported: updated.results.length, skipped: result.total - updated.results.length });
+        }
+        if ((path === '/api/admin/shop/shipping/export' || path === '/api/admin/shop/shipping/ship') && request.method === 'POST') {
+            const { ids, confirm } = await readJson(request);
+            if (!Array.isArray(ids) || !ids.length || ids.some(id => !Number.isSafeInteger(id) || id < 1)
+                || new Set(ids).size !== ids.length) return json({ error: 'Select valid orders.' }, 400);
+            const ship = path.endsWith('/ship');
+            if (ship && confirm !== 'SHIP') return json({ error: 'Confirm marking orders shipped.' }, 400);
+            // Recheck the entire selection in the write so a stale row cannot cause a partial batch.
+            let eligible = ship ? CAN_SHIP : "packeta_point_id != ''";
+            if (!ship && confirm !== 'EXPORT_RISKY') {
+                eligible += ` AND ${CAN_SHIP} AND packeta_exported_at IS NULL AND NOT (${PREVIOUS_PACKET})`;
+            }
+            const selection = `WITH selected AS MATERIALIZED (
+                SELECT id FROM shop_orders WHERE environment = ? AND id IN (SELECT value FROM json_each(?)) AND ${eligible}
+            )`;
+            const guard = 'WHERE id IN (SELECT id FROM selected) AND (SELECT count(*) FROM selected) = ?';
+            const params = [env.ENVIRONMENT, JSON.stringify(ids), ids.length];
+            if (ship) {
+                const rows = await env.DB.prepare(`${selection} UPDATE shop_orders
+                    SET status = 'shipped', updated_at = CURRENT_TIMESTAMP ${guard} RETURNING id`)
+                    .bind(...params).all<{ id: number }>();
+                if (!rows.results.length) return json({ error: 'Orders cannot be shipped. Refresh and check the selection.' }, 409);
+                if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
+                    console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
+                }));
+                return json({ shipped: rows.results.length });
+            }
+            const rows = await env.DB.prepare(`${selection} UPDATE shop_orders
+                SET packeta_exported_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP ${guard}
+                RETURNING id, name, email, phone, packeta_point_id, price_cents, shipping_cents`)
+                .bind(...params).all<PacketaOrder>();
+            if (!rows.results.length) return json({ error: 'Orders cannot be exported. Refresh and check the selection.' }, 409);
+            const csv = buildPacketaCsv(rows.results.sort((a, b) => a.id - b.id), env.PACKETA_ESHOP);
+            return new Response(csv, { headers: {
+                'Content-Type': 'text/csv; charset=utf-8',
+                'Content-Disposition': 'attachment; filename="digishot-packeta.csv"',
+                'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+                'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+            } });
+        }
         if (path === '/api/admin/shop/invoices/export' && request.method === 'GET') {
             const url = new URL(request.url);
             const month = url.searchParams.get('month');
@@ -142,31 +231,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 },
             });
         }
-        const labelMatch = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/packeta-label$/);
-        if (labelMatch && request.method === 'GET') {
-            if (!packetaFulfillmentEnabled(env)) return json({ error: 'Packeta API is not configured' }, 503);
-            const id = Number(labelMatch[1]);
-            const order = await env.DB.prepare(`SELECT id, packeta_packet_id, packeta_point_id, packeta_point_name FROM shop_orders
-                WHERE id = ? AND environment = ? AND credit_note_number IS NULL`).bind(id, env.ENVIRONMENT)
-                .first<Pick<ShopOrder, 'id' | 'packeta_packet_id' | 'packeta_point_id' | 'packeta_point_name'>>();
-            if (!order?.packeta_packet_id) return json({ error: 'Packeta shipment not found for this order' }, 404);
-            const format = new URL(request.url).searchParams.get('format') || 'A6 on A6';
-            const simulated = env.ENVIRONMENT === 'preview' && order.packeta_packet_id.startsWith('TEST-');
-            const pdf = simulated ? packetaPreviewLabel(order) : await fetchPacketaLabelPdf(env, order.packeta_packet_id, format);
-            if (!pdf) return json({ error: 'Could not download Packeta label. Please try again.' }, 502);
-            return new Response(pdf, {
-                status: 200,
-                headers: {
-                    'Content-Type': 'application/pdf',
-                    'Content-Disposition': `attachment; filename="${simulated ? 'TEST-' : ''}packeta-${orderNumber(order)}.pdf"`,
-                    'Cache-Control': 'no-store',
-                    'X-Content-Type-Options': 'nosniff',
-                    'Referrer-Policy': 'no-referrer',
-                    'X-Frame-Options': 'DENY',
-                },
-            });
-        }
-        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email|refund|packeta|credit-note)$/);
+        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email|refund|credit-note)$/);
         if (match && request.method === 'POST') {
             const body = await readJson(request);
             const id = Number(match[1]);
@@ -190,19 +255,6 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                     }));
                 }
                 return json({ success: true, ...issued });
-            }
-            if (match[2] === 'packeta') {
-                if (!packetaFulfillmentEnabled(env)) return json({ error: 'Packeta API password is not configured.' }, 503);
-                const retryUncertain = body.confirm === 'RETRY';
-                const current = await env.DB.prepare(`SELECT packeta_status FROM shop_orders WHERE id = ? AND environment = ?`)
-                    .bind(id, env.ENVIRONMENT).first<{ packeta_status: string | null }>();
-                if (current?.packeta_status === 'uncertain' && !retryUncertain) {
-                    return json({ error: 'Check Packeta Client Section first before retrying an uncertain shipment.' }, 400);
-                }
-                const result = await createPacketaShipment(env, id, { retryUncertain });
-                if (result.outcome === 'not_eligible') return json({ error: 'Order is not eligible for Packeta shipment creation.' }, 409);
-                if (result.outcome === 'created') return json({ success: true, ...result });
-                return json({ error: result.packeta_error || 'Packeta shipment creation failed.', ...result }, 502);
             }
             if (match[2] === 'refund') {
                 if (body.confirm !== 'REFUND') return json({ error: 'Confirm the full Stripe refund.' }, 400);
@@ -228,11 +280,6 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                     ctx.waitUntil(processOrderNotifications(env).catch(() => {
                         console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
                     }));
-                    if (body.status === 'paid') {
-                        ctx.waitUntil(processPacketaShipments(env).catch(() => {
-                            console.error(JSON.stringify({ event: 'packeta_status_processor_failed' }));
-                        }));
-                    }
                 }
                 return json({ success: true });
             }

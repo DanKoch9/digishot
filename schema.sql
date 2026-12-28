@@ -148,7 +148,8 @@ CREATE TABLE IF NOT EXISTS shop_orders (
     invoice_issued_at TEXT,
     credit_note_number TEXT,
     credit_note_issued_at TEXT,
-    terms_version TEXT NOT NULL DEFAULT '2026-12-07'
+    terms_version TEXT NOT NULL DEFAULT '2026-12-07',
+    packeta_exported_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_orders_stripe_session ON shop_orders(stripe_session_id)
