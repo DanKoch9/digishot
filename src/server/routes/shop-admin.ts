@@ -16,6 +16,7 @@ type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email'
         can_issue_invoice: number; notification_status: string; notification_error: string | null };
 
 const INVOICE_ORDER_COLUMNS = `id, variant, name, email, phone, street, city, postal_code,
+    billing_street, billing_city, billing_postal_code, billing_country,
     price_cents, shipping_cents, variable_symbol, payment_method, environment, language,
     packeta_point_id, packeta_point_name, invoice_number, invoice_issued_at,
     credit_note_number, credit_note_issued_at, sale_date, delivery_date, proof_issued_at`;
