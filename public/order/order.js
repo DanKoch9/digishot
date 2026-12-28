@@ -50,7 +50,7 @@ function syncSubmit() {
   byId('order-submit-note').hidden = busy;
   byId('order-submit').setAttribute('aria-busy', String(busy));
   byId('order-colours').querySelectorAll('button').forEach(button => { button.disabled = busy; });
-  syncDeliveryUi();
+  syncPacketaUi();
   const stock = byId('order-stock');
   const text = quantity === 0 ? t('outOfStock') : stockLabel(quantity, lang);
   stock.hidden = !config?.enabled || !text;
@@ -79,15 +79,16 @@ function setPacketaStatus(key = '') {
   status.textContent = key ? t(key) : '';
   status.hidden = !key;
 }
-function syncDeliveryUi() {
+function syncPacketaUi() {
   const enabled = packetaEnabled();
   const picker = byId('packeta-picker');
   const manual = byId('manual-shipping');
   if (picker) picker.hidden = !enabled;
-  manual.hidden = manual.disabled = enabled;
-  byId('billing-same-label').hidden = enabled;
-  const billing = byId('billing-address');
-  billing.hidden = billing.disabled = !enabled && byId('billing-same').checked;
+  if (manual) manual.hidden = enabled;
+  for (const id of ['order-street', 'order-city', 'order-postal']) {
+    const input = byId(id);
+    if (input) input.required = !enabled;
+  }
   const selected = byId('packeta-selected');
   if (selected) selected.hidden = !enabled || !selectedPacketaPoint;
   if (selectedPacketaPoint) {
@@ -108,7 +109,10 @@ function applyPacketaPoint(point) {
   selectedPacketaPoint = point;
   if (byId('packeta-point-id')) byId('packeta-point-id').value = point ? point.id : '';
   if (byId('packeta-point-name')) byId('packeta-point-name').value = point ? point.name : '';
-  syncDeliveryUi();
+  if (byId('order-street')) byId('order-street').value = point ? point.street : '';
+  if (byId('order-city')) byId('order-city').value = point ? point.city : '';
+  if (byId('order-postal')) byId('order-postal').value = point ? point.postal_code : '';
+  syncPacketaUi();
 }
 function loadPacketa() {
   if (window.Packeta?.Widget?.pick) return Promise.resolve(window.Packeta.Widget);
@@ -495,13 +499,12 @@ async function pollReturn(attempt = 0) {
 }
 byId('refresh-order').addEventListener('click', async () => { if (confirmingPayment) return; error(); try { if (!await refreshOrder()) error(t('network')); } catch (e) { error(e.message); } });
 byId('new-order').addEventListener('click', () => { forgetReceiptCredentials(); location.href = `/order?variant=${variant}`; });
-byId('billing-same').addEventListener('change', syncDeliveryUi);
 byId('packeta-pick')?.addEventListener('click', async () => {
   if (busy || packetaLoading || !config?.enabled || !config?.packeta_api_key) return;
-  packetaLoading = true; setPacketaStatus('packetaLoading'); syncDeliveryUi();
+  packetaLoading = true; setPacketaStatus('packetaLoading'); syncPacketaUi();
   try {
     const widgetApi = await loadPacketa();
-    packetaLoading = false; setPacketaStatus(''); syncDeliveryUi();
+    packetaLoading = false; setPacketaStatus(''); syncPacketaUi();
     widgetApi.pick(config.packeta_api_key, point => {
       if (!point) return;
       const normalized = normalizePacketaPoint(point);
@@ -517,7 +520,7 @@ byId('packeta-pick')?.addEventListener('click', async () => {
       ],
     });
   } catch {
-    packetaLoading = false; setPacketaStatus('packetaLoadFailed'); syncDeliveryUi();
+    packetaLoading = false; setPacketaStatus('packetaLoadFailed'); syncPacketaUi();
   }
 });
 // Prevent contact details from remaining in hidden forms or a back/forward snapshot.

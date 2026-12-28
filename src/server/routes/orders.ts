@@ -8,30 +8,15 @@ import { createCheckoutSession, stripeCheckoutConfigured, STRIPE_HOLD_SECONDS } 
 // Keep previous public/terms PDFs available for delayed confirmations and retries.
 const TERMS_VERSION = '2026-12-07';
 
-function address(streetValue: unknown, cityValue: unknown, postalValue: unknown, country: unknown, pickup = false) {
-    const street = cleanString(streetValue, 160, pickup ? 2 : 3);
-    const city = cleanString(cityValue, 100, 2);
-    const postal_code = cleanString(postalValue, 6, 5);
-    if (!street || (!pickup && !/\d/.test(street)) || !city || !postal_code
-        || !/^\d{3}\s?\d{2}$/.test(postal_code) || country !== 'CZ') return null;
-    return { street, city, postal_code, country };
-}
-
 function customer(body: Record<string, unknown>, requirePacketa = false) {
     const hasPacketaId = body.packeta_point_id !== undefined && body.packeta_point_id !== '';
     const hasPacketaName = body.packeta_point_name !== undefined && body.packeta_point_name !== '';
     const packetaProvided = hasPacketaId || hasPacketaName;
     if ((requirePacketa || packetaProvided) && (!hasPacketaId || !hasPacketaName)) return null;
-    const delivery = address(body.street, body.city, body.postal_code, body.country, packetaProvided);
-    const separateBilling = packetaProvided || body.billing_street !== undefined || body.billing_city !== undefined
-        || body.billing_postal_code !== undefined || body.billing_country !== undefined;
-    const billing = separateBilling
-        ? address(body.billing_street, body.billing_city, body.billing_postal_code, body.billing_country)
-        : delivery;
-    if (!delivery || !billing) return null;
     const fields = {
         name: cleanString(body.name, 100, 2), email: cleanString(body.email, 254, 3),
-        phone: cleanString(body.phone, 30, 9),
+        phone: cleanString(body.phone, 30, 9), street: cleanString(body.street, 160, packetaProvided ? 2 : 3),
+        city: cleanString(body.city, 100, 2), postal_code: cleanString(body.postal_code, 6, 5),
         note: cleanString(typeof body.note === 'string' ? body.note.replace(/[\r\n]+/g, ' ') : body.note ?? '', 500, 0),
         packeta_point_id: packetaProvided ? cleanString(body.packeta_point_id, 12, 1) : '',
         packeta_point_name: packetaProvided ? cleanString(body.packeta_point_name, 200, 2) : '',
@@ -39,10 +24,11 @@ function customer(body: Record<string, unknown>, requirePacketa = false) {
     if (Object.values(fields).some(value => value === null)
         || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(fields.email!)
         || !/^\+?[\d ()-]{9,30}$/.test(fields.phone!) || !/^\d{9,15}$/.test(fields.phone!.replace(/\D/g, ''))
+        || (!packetaProvided && !/\d/.test(fields.street!)) || !/^\d{3}\s?\d{2}$/.test(fields.postal_code!)
         || (packetaProvided && !/^\d{1,12}$/.test(fields.packeta_point_id!))
-        || typeof body.variant !== 'string' || !VARIANTS.includes(body.variant)
+        || body.country !== 'CZ' || typeof body.variant !== 'string' || !VARIANTS.includes(body.variant)
         || body.accept_terms !== true || (body.language !== undefined && body.language !== 'cz' && body.language !== 'en')) return null;
-    return { ...fields as { [K in keyof typeof fields]: string }, ...delivery, billing };
+    return fields as { [K in keyof typeof fields]: string };
 }
 
 export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?: ExecutionContext): Promise<Response> {
@@ -119,7 +105,7 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             ? json({ order: paymentDetails(existing) }) : json({ error: 'Order reference already used' }, 409);
         const isLegacyDraft = body.payment_draft !== undefined;
         const details = customer(body, !isLegacyDraft && packetaConfigured);
-        if (!details) return json({ error: 'Please check your contact, shipping and billing details and accept the order terms.' }, 400);
+        if (!details) return json({ error: 'Please check your contact and Czech shipping details and accept the order terms.' }, 400);
         // Honor references already shown to customers using the previous checkout.
         if (isLegacyDraft) {
             if (body.payment_confirmed !== true) return json({ error: 'Confirm that you sent the payment.' }, 400);
@@ -160,16 +146,15 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
                 constant_symbol, specific_symbol, due_date, environment, language, payment_method, stripe_expires_at,
-                packeta_point_id, packeta_point_name, billing_street, billing_city, billing_postal_code, billing_country, terms_version)
+                packeta_point_id, packeta_point_name, terms_version)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, price_cents, shipping_cents, iban, recipient,
-                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?, ?, ?, ?, ?, ?, ?, ?
+                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?, ?, ?, ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
                     AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
                     env.ENVIRONMENT, body.language ?? 'cz', stripeOrder ? 'stripe' : 'bank_transfer',
                     stripeOrder ? STRIPE_HOLD_SECONDS : null, details.packeta_point_id, details.packeta_point_name,
-                    details.billing.street, details.billing.city, details.billing.postal_code.replace(/\s/g, ''), details.billing.country,
                     TERMS_VERSION, settings.version, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),

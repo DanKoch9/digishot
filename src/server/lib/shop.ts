@@ -16,8 +16,6 @@ export interface ShopOrder {
     id: number; request_id: string; receipt_hash: string; variant: string;
     name: string; email: string; phone: string; street: string; city: string;
     postal_code: string; country: string; note: string;
-    billing_street: string | null; billing_city: string | null;
-    billing_postal_code: string | null; billing_country: string | null;
     price_cents: number; shipping_cents: number; iban: string; recipient: string;
     message_template: string; vs_prefix: string; variable_symbol: string; constant_symbol: string;
     specific_symbol: string; due_date: string; status: string; environment: string;

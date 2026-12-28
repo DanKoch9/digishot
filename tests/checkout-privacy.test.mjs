@@ -85,7 +85,6 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
   const elements = new Map();
   const element = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
   const form = element('order-form');
-  element('billing-same').checked = true;
   form.values = { ...contact };
   form.reset = () => { form.values = {}; };
   form.checkValidity = () => true;
@@ -631,22 +630,6 @@ test('leaving checkout keeps the saved payment view and clears customer data fro
   assert.deepEqual(app.form.values, {});
 });
 
-test('manual delivery defaults to the shipping address and allows a separate billing address', async () => {
-  const app = await checkout();
-  const same = app.element('billing-same');
-  const billing = app.element('billing-address');
-  assert.equal(app.element('billing-same-label').hidden, false);
-  assert.equal(billing.disabled, true);
-  same.checked = false;
-  same.events.change();
-  assert.equal(billing.hidden, false);
-  assert.equal(billing.disabled, false);
-  same.checked = true;
-  same.events.change();
-  assert.equal(billing.hidden, true);
-  assert.equal(billing.disabled, true);
-});
-
 test('Packeta widget requires a CZ pickup point, validates selection, retries load errors, and clears state on submit/pagehide', async () => {
   const pickCalls = [];
   let scriptAttempts = 0;
@@ -668,11 +651,6 @@ test('Packeta widget requires a CZ pickup point, validates selection, retries lo
   });
   assert.equal(app.element('packeta-picker').hidden, false);
   assert.equal(app.element('manual-shipping').hidden, true);
-  assert.equal(app.element('manual-shipping').disabled, true);
-  assert.equal(app.element('billing-same-label').hidden, true);
-  assert.equal(app.element('billing-address').disabled, false);
-  assert.equal(app.element('billing-address').hidden, false);
-  Object.assign(app.form.values, { billing_street: 'Česká 15', billing_city: 'Brno', billing_postal_code: '602 00', billing_country: 'CZ' });
   assert.equal(app.scripts[0].src, 'https://widget.packeta.com/v6/www/js/library.js');
   assert.equal(app.scripts[0].referrerPolicy, 'no-referrer');
 
@@ -704,11 +682,6 @@ test('Packeta widget requires a CZ pickup point, validates selection, retries lo
   assert.equal(sent.street, 'Budějovická 1667/64');
   assert.equal(sent.city, 'Praha 4');
   assert.equal(sent.postal_code, '140 00');
-  assert.equal(sent.billing_street, 'Česká 15');
-  assert.equal(sent.billing_city, 'Brno');
-  assert.equal(sent.billing_postal_code, '602 00');
-  assert.equal(sent.billing_country, 'CZ');
-  assert.deepEqual(app.form.values, {});
   assert.equal(sent.country, 'CZ');
   assert.equal(app.element('packeta-selected').hidden, true);
 });

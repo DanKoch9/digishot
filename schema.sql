@@ -152,11 +152,7 @@ CREATE TABLE IF NOT EXISTS shop_orders (
     packeta_exported_at TEXT,
     sale_date TEXT,
     delivery_date TEXT,
-    proof_issued_at TEXT,
-    billing_street TEXT,
-    billing_city TEXT,
-    billing_postal_code TEXT,
-    billing_country TEXT
+    proof_issued_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_orders_stripe_session ON shop_orders(stripe_session_id)
@@ -362,7 +358,6 @@ END;
 -- The source of an issued document and its CSV row must remain stable.
 CREATE TRIGGER trg_shop_invoice_immutable BEFORE UPDATE OF
     invoice_number, invoice_issued_at, name, email, phone, street, city, postal_code,
-    billing_street, billing_city, billing_postal_code, billing_country,
     variant, price_cents, shipping_cents, payment_method, variable_symbol, language,
     packeta_point_id, packeta_point_name ON shop_orders
 WHEN OLD.invoice_number IS NOT NULL

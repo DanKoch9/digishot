@@ -18,7 +18,6 @@ import { verifyPaymentDraft } from '../src/server/lib/order-draft.ts';
 const iban = 'CZ5855000000001265098001';
 const token = 'a'.repeat(64);
 const local = 'http://localhost:8787';
-const billing = { billing_street: 'Česká 15', billing_city: 'Brno', billing_postal_code: '602 00', billing_country: 'CZ' };
 function setup(t, databaseOptions) {
   const db = createDatabase(databaseOptions); t.after(() => db.close());
   db.sqlite.prepare(`UPDATE shop_settings SET enabled = 1, iban = ?, recipient = 'DigiShot',
@@ -239,18 +238,6 @@ test('public checkout and receipt rate limits fail closed before accessing custo
   }
   assert.equal(queries.length, 0);
   assert.equal(f.verifications(), 0);
-});
-
-test('home delivery uses the shipping address for billing unless a full alternative is supplied', async t => {
-  const f = setup(t);
-  assert.equal((await f.post(f.body({ billing_city: 'Brno' }))).status, 400);
-  assert.equal((await f.post(f.body())).status, 201);
-  assert.equal((await f.post(f.body(billing))).status, 201);
-  const rows = f.sqlite.prepare('SELECT street, billing_street, billing_city, billing_postal_code, billing_country FROM shop_orders ORDER BY id').all();
-  assert.deepEqual(rows.map(row => ({ ...row })), [
-    { street: 'Dlouhá 12', billing_street: 'Dlouhá 12', billing_city: 'Praha', billing_postal_code: '11000', billing_country: 'CZ' },
-    { street: 'Dlouhá 12', ...billing, billing_postal_code: '60200' },
-  ]);
 });
 
 test('invalid shipping, missing consent, stale prices and failed verification never create orders', async t => {
@@ -555,7 +542,7 @@ test('all purchase entry points lead to /order without an email-first waitlist o
   assert.doesNotMatch(html, /id="(?:waitlist-modal|hero-email-input|footer-email-input|hero-waitlist-form)"/);
   assert.match(html, /href="\/order"/);
   const checkout = readFileSync(new URL('../public/order/index.html', import.meta.url), 'utf8');
-  for (const name of ['name', 'email', 'phone', 'street', 'city', 'postal_code', 'country', ...Object.keys(billing), 'accept_terms']) assert.ok(checkout.includes(`name="${name}"`));
+  for (const name of ['name', 'email', 'phone', 'street', 'city', 'postal_code', 'country', 'accept_terms']) assert.ok(checkout.includes(`name="${name}"`));
   assert.doesNotMatch(checkout, /add.to.cart|Shopify/i);
 });
 
@@ -679,21 +666,15 @@ test('Packeta widget config requires a valid pickup point, stores it privately, 
     street: 'Náměstí Míru', city: 'Praha 2', postal_code: '120 00',
     packeta_point_id: '12345', packeta_point_name: 'Z-BOX Praha 2, Náměstí Míru',
   });
-  assert.equal((await f.post(payload)).status, 400);
-  for (const invalid of [{ billing_street: 'Česká' }, { billing_city: ' ' }, { billing_postal_code: '1234' }, { billing_country: 'SK' }]) {
-    assert.equal((await f.post({ ...payload, ...billing, ...invalid })).status, 400);
-  }
-  const created = await f.post({ ...payload, ...billing });
+  const created = await f.post(payload);
   assert.equal(created.status, 201);
   const { order } = await created.json();
   assert.equal('packeta_point_id' in order, false);
   assert.equal('packeta_point_name' in order, false);
-  assert.doesNotMatch(JSON.stringify(order), /12345|Náměstí Míru|billing_|Česká|Brno/);
+  assert.doesNotMatch(JSON.stringify(order), /12345|Náměstí Míru/);
 
-  const stored = f.sqlite.prepare(`SELECT packeta_point_id, packeta_point_name, street, postal_code,
-    billing_street, billing_city, billing_postal_code, billing_country FROM shop_orders WHERE id = 1`).get();
+  const stored = f.sqlite.prepare('SELECT packeta_point_id, packeta_point_name, street, postal_code FROM shop_orders WHERE id = 1').get();
   assert.deepEqual({ ...stored }, {
-    ...billing, billing_postal_code: '60200',
     packeta_point_id: '12345', packeta_point_name: 'Z-BOX Praha 2, Náměstí Míru', street: 'Náměstí Míru', postal_code: '12000',
   });
 
@@ -717,7 +698,7 @@ test('Shipping exports only selected pickup orders as Packeta v8 and requires co
   assert.deepEqual(splitCustomerName('Madonna'), { name: 'Madonna', surname: 'Madonna' });
   const f = setup(t);
   f.env.PACKETA_ESHOP = 'DigiShot';
-  const point = { ...billing, packeta_point_id: '79', packeta_point_name: 'Z-BOX Praha 2' };
+  const point = { packeta_point_id: '79', packeta_point_name: 'Z-BOX Praha 2' };
   for (const fields of [point, { ...point, name: 'Eliška "Eli" Černá', phone: '777 123 456' }, {}, point]) {
     assert.equal((await f.post(f.body(fields))).status, 201);
   }
@@ -758,7 +739,7 @@ test('Shipping exports only selected pickup orders as Packeta v8 and requires co
 
 test('manual delivery note sync only reads Packeta, skips ambiguous matches and includes tracking when shipped', async t => {
   const f = setup(t);
-  for (let i = 0; i < 4; i++) await f.post(f.body({ ...billing, packeta_point_id: '79', packeta_point_name: 'Praha' }));
+  for (let i = 0; i < 4; i++) await f.post(f.body({ packeta_point_id: '79', packeta_point_name: 'Praha' }));
   f.sqlite.exec("UPDATE shop_orders SET status = 'paid'");
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview' WHERE id = 3");
   f.sqlite.exec("UPDATE shop_orders SET packeta_packet_id = '4665757099', packeta_barcode = 'Z4665757099' WHERE id = 4");
@@ -807,7 +788,7 @@ test('manual delivery note sync only reads Packeta, skips ambiguous matches and 
 
 test('bulk shipping is manual, atomic and queues one shipped email per order', async t => {
   const f = setup(t);
-  for (let i = 0; i < 3; i++) await f.post(f.body({ ...billing, packeta_point_id: '79', packeta_point_name: 'Praha' }));
+  for (let i = 0; i < 3; i++) await f.post(f.body({ packeta_point_id: '79', packeta_point_name: 'Praha' }));
   f.sqlite.exec("UPDATE shop_orders SET status = 'paid' WHERE id IN (1, 2)");
   const ship = ids => f.admin('shipping/ship', 'POST', { ids, confirm: 'SHIP' });
   assert.equal((await ship([1, 3])).status, 409);
@@ -911,7 +892,7 @@ test('a bank credit blocks fulfillment and uses the leased customer email queue'
   const f = setup(t);
   f.env.PACKETA_API_KEY = '702e54adc2bbdef5';
   f.env.PACKETA_API_PASSWORD = 'a'.repeat(32);
-  assert.equal((await f.post(f.body({ ...billing, packeta_point_id: '12345', packeta_point_name: 'Z-BOX Praha' }))).status, 201);
+  assert.equal((await f.post(f.body({ packeta_point_id: '12345', packeta_point_name: 'Z-BOX Praha' }))).status, 201);
   await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' });
   assert.equal((await f.admin('orders/1/credit-note', 'POST', { confirm: 'CREDIT_NOTE' })).status, 200);
   assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 409);
@@ -965,8 +946,7 @@ test('invoicing assigns gap-free sequential numbers, attaches Czech/EN PDFs, han
   const year = today.slice(0, 4);
 
   // Order 1 (CZ), Order 2 (cancelled - must not advance sequence), Order 3 (EN).
-  assert.equal((await f.post(f.body({ name: 'Příliš Žluťoučký', language: 'cz', email: 'cz@example.com',
-    ...billing, packeta_point_id: '79', packeta_point_name: 'Z-BOX Praha' }))).status, 201);
+  assert.equal((await f.post(f.body({ name: 'Příliš Žluťoučký', language: 'cz', email: 'cz@example.com' }))).status, 201);
   assert.equal((await f.post(f.body({ name: '=EVIL()', language: 'cz', email: 'cancel@example.com' }))).status, 201);
   assert.equal((await f.post(f.body({ name: '=SUM(A1)', language: 'en', email: 'en@example.com' }))).status, 201);
 
@@ -982,7 +962,6 @@ test('invoicing assigns gap-free sequential numbers, attaches Czech/EN PDFs, han
   assert.equal(rows[0].invoice_issued_at, today);
   assert.equal(rows[1].invoice_number, null);
   assert.equal(rows[2].invoice_number, `${year}00002`);
-  assert.throws(() => f.sqlite.exec("UPDATE shop_orders SET billing_city = 'Praha' WHERE id = 1"), /ISSUED_INVOICE_IMMUTABLE/);
 
   // Marking shipped never re-issues or alters invoice_number.
   assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 200);
@@ -1069,8 +1048,6 @@ test('invoicing assigns gap-free sequential numbers, attaches Czech/EN PDFs, han
   assert.match(csv, new RegExp(`"Faktura";"${year}00001"`));
   assert.match(csv, new RegExp(`"Dobropis";"D${year}00001".*"-1569\\.00"`));
   assert.match(csv, /"'=SUM\(A1\)"/);
-  assert.equal(csv.match(/"Česká 15";"60200";"Brno";"CZ"/g)?.length, 2);
-  assert.equal(csv.match(/"Dlouhá 12";"11000";"Praha";"CZ"/g)?.length, 2);
 
   // Direct PDF + CSV helper smoke check for production mode (no watermark).
   const prodOrder = {

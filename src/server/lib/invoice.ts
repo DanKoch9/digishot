@@ -5,21 +5,11 @@ export type InvoiceKind = 'invoice' | 'credit_note' | 'proof';
 
 export type InvoiceOrder = Pick<ShopOrder,
     'id' | 'variant' | 'name' | 'email' | 'phone' | 'street' | 'city' | 'postal_code'
-    | 'billing_street' | 'billing_city' | 'billing_postal_code' | 'billing_country'
     | 'price_cents' | 'shipping_cents' | 'variable_symbol' | 'payment_method' | 'environment'
     | 'language' | 'packeta_point_id' | 'packeta_point_name'
     | 'invoice_number' | 'invoice_issued_at' | 'credit_note_number' | 'credit_note_issued_at'
     | 'sale_date' | 'delivery_date' | 'proof_issued_at'
 >;
-
-function billingAddress(order: InvoiceOrder) {
-    if (order.billing_street && order.billing_city && order.billing_postal_code && order.billing_country) {
-        return { street: order.billing_street, city: order.billing_city, postal: order.billing_postal_code, country: order.billing_country };
-    }
-    // Older pickup orders only contain the collection point's address.
-    if (order.packeta_point_id) return null;
-    return { street: order.street, city: order.city, postal: order.postal_code, country: 'CZ' };
-}
 
 const SELLER = {
     name: 'Shortcat, s.r.o.',
@@ -414,20 +404,18 @@ export function buildInvoicePdf(order: InvoiceOrder, kind: InvoiceKind = 'invoic
         drawText(line, rightColX, rightY, 11, { bold: true, color: dark });
         rightY += 14.5;
     }
-    const address = billingAddress(order);
-    if (address) {
-        const line1 = `${address.street}, ${formatPostal(address.postal)} ${address.city}, ${address.country}`;
-        for (const line of wrapText(line1, colW, 9.5, fonts.regular)) {
-            drawText(line, rightColX, rightY, 9.5, { color: dark });
-            rightY += 13.5;
-        }
-    } else if (order.packeta_point_name) {
+    if (order.packeta_point_id && order.packeta_point_name) {
         for (const line of wrapText(
             `${en ? 'Packeta pickup' : 'Výdejní místo'}: ${order.packeta_point_name} (ID ${order.packeta_point_id})`,
             colW, 8.8, fonts.regular,
         )) {
             drawText(line, rightColX, rightY, 8.8, { color: muted });
             rightY += 12.5;
+        }
+    } else {
+        for (const line of wrapText(`${order.street}, ${formatPostal(order.postal_code)} ${order.city}, CZ`, colW, 9.5, fonts.regular)) {
+            drawText(line, rightColX, rightY, 9.5, { color: dark });
+            rightY += 13.5;
         }
     }
     for (const line of wrapText(`E-mail: ${order.email}`, colW, 8.5, fonts.regular)) {
@@ -566,8 +554,7 @@ export function buildInvoicesCsv(orders: InvoiceOrder[], periodPrefix?: string):
     const rows: string[][] = [];
     for (const order of orders) {
         const method = order.payment_method === 'stripe' ? 'Karta (Stripe)' : 'Bankovní převod';
-        const billing = billingAddress(order);
-        const address = billing ? [billing.street, billing.postal, billing.city, billing.country] : ['', '', '', ''];
+        const address = order.packeta_point_id ? ['', '', '', ''] : [order.street, order.postal_code, order.city, 'CZ'];
         if (order.invoice_number && inPeriod(order.invoice_issued_at)) {
             const total = order.price_cents + order.shipping_cents;
             rows.push([
