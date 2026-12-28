@@ -245,14 +245,26 @@ test('Shipping filters orders, warns on re-export, syncs a delivery note and shi
     assert.equal(nodes.get('shipping-panel').hidden, true);
 });
 
-test('Stock tab shows each count, submits a restock and clears the view after sign-out', async () => {
+test('Stock tab restocks, sets zero, pages through history and clears on sign-out', async () => {
     const item = { variant: 'black', quantity: 3, version: 4 };
+    const change = { variant: 'black', created_at: '2026-12-28 10:00:00', reason: 'order',
+        order_number: 'DS-0000001', quantity_before: 4, quantity_after: 3 };
     const app = await browser({ session: { authenticated: true }, fetcher: (path, options) => {
         if (path.endsWith('/stock')) return json({ stock: [item] });
+        if (path.endsWith('/stock/history')) return json({ history: [change], next_before: 2 });
+        if (path.endsWith('/stock/history?before=2')) return json({ history: [{ ...change, reason: 'opening',
+            order_number: null, quantity_before: null, quantity_after: 4 }], next_before: null });
         if (path.endsWith('/restock')) {
             assert.equal(options.method, 'POST');
             assert.deepEqual(JSON.parse(options.body), { variant: 'black', quantity: 5, version: 4 });
+            Object.assign(change, { reason: 'restock', order_number: null, quantity_before: 3, quantity_after: 8 });
             return json({ item: { ...item, quantity: 8, version: 5 } });
+        }
+        if (path.endsWith('/stock/set')) {
+            assert.equal(options.method, 'POST');
+            assert.deepEqual(JSON.parse(options.body), { variant: 'black', quantity: 0, version: 5, expected_quantity: 8 });
+            Object.assign(change, { reason: 'set', quantity_before: 8, quantity_after: 0 });
+            return json({ item: { ...item, quantity: 0, version: 6 } });
         }
         return reply();
     } });
@@ -262,17 +274,56 @@ test('Stock tab shows each count, submits a restock and clears the view after si
     assert.equal(app.nodes.get('stock-view').hidden, false);
     const list = app.nodes.get('stock-items');
     assert.match(textOf(list), /DigiShot Noir 3 in stock/);
+    const changes = app.nodes.get('stock-changes');
+    assert.match(textOf(changes), /Order reserved · DS-0000001 .*4 → 3/);
+    const older = app.nodes.get('stock-older');
+    older.emit('click');
+    await flush();
+    assert.match(textOf(changes), /Order reserved .*Opening balance/);
+    assert.equal(older.hidden, true);
     const [form] = list.children;
     const input = form.children[1].children[0].children[0];
     input.value = '5';
     form.emit('submit');
     await flush();
     assert.match(textOf(list), /8 in stock/);
+    assert.match(textOf(changes), /Restock .*3 → 8/);
     assert.equal(input.value, '');
+    input.value = '0';
+    form.emit('submit', { submitter: form.children[1].children[2] });
+    await flush();
+    assert.match(textOf(list), /0 in stock/);
+    assert.match(textOf(changes), /Stock set manually .*8 → 0/);
+    assert.equal(changes.children.length, 1);
     app.nodes.get('wipe-key').emit('click');
     await flush();
     assert.equal(list.hidden, true);
     assert.equal(list.children.length, 0);
+    assert.equal(changes.children.length, 0);
+});
+
+test('a failed history refresh leaves the successful restock visible', async () => {
+    let updated = false;
+    const app = await browser({ session: { authenticated: true }, fetcher: path => {
+        if (path.endsWith('/stock')) return json({ stock: [{ variant: 'black', quantity: 3, version: 1 }] });
+        if (path.endsWith('/restock')) {
+            updated = true;
+            return json({ item: { variant: 'black', quantity: 5, version: 2 } });
+        }
+        if (path.endsWith('/stock/history')) {
+            if (updated) throw new Error('Offline');
+            return json({ history: [], next_before: null });
+        }
+        return reply();
+    } });
+    app.nodes.get('nav-stock').emit('click');
+    await flush();
+    const [form] = app.nodes.get('stock-items').children;
+    form.children[1].children[0].children[0].value = '2';
+    form.emit('submit');
+    await flush();
+    assert.match(textOf(form), /5 in stock/);
+    assert.match(app.nodes.get('status').textContent, /stock was updated. Refresh to reload history/);
 });
 
 test('dashboard switches between newsletter and orders with one connection and supports history', async () => {

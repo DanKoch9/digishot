@@ -434,66 +434,110 @@ export function createShipping({ api, run, status, invalidateOrders }) {
 
 export function createStock({ api, run, status }) {
     const list = byId('stock-items');
+    const changes = byId('stock-changes');
+    const older = byId('stock-older');
+    const reasons = { opening: 'Opening balance', order: 'Order reserved', cancelled: 'Reservation released', restock: 'Restock', set: 'Stock set manually' };
     const rows = new Map();
+    let nextBefore;
+
+    async function loadHistory(before) {
+        const { history, next_before } = await api(before ? `stock/history?before=${before}` : 'stock/history');
+        if (!before) changes.replaceChildren();
+        for (const entry of history) {
+            const row = element('li', 'studio-campaign-bottom text-sm');
+            const details = element('div');
+            const reason = reasons[entry.reason] + (entry.order_number ? ` · ${entry.order_number}` : '');
+            details.append(element('strong', '', VARIANTS[entry.variant].name),
+                element('p', 'studio-field-help', `${reason} · ${entry.created_at} UTC`));
+            const balance = entry.quantity_before === null ? String(entry.quantity_after)
+                : `${entry.quantity_before} → ${entry.quantity_after}`;
+            row.append(details, element('span', 'font-semibold', balance));
+            changes.append(row);
+        }
+        nextBefore = next_before;
+        older.hidden = !nextBefore;
+    }
 
     function renderItem({ variant, quantity, version }) {
         let row = rows.get(variant);
         if (!row) {
             const name = VARIANTS[variant].name;
             const form = element('form', 'studio-campaign studio-campaign-top flex-wrap');
-            form.setAttribute('aria-label', `Restock ${name}`);
+            form.setAttribute('aria-label', `Manage ${name} stock`);
             const details = element('div');
             const count = element('p', 'studio-campaign-date');
             details.append(element('h2', 'text-sm font-semibold', name), count);
             const controls = element('div', 'studio-order-actions items-center max-w-full');
-            const label = element('label', 'studio-label', 'Units to add');
+            const label = element('label', 'studio-label', 'Units');
             const input = element('input');
             input.type = 'number';
-            input.min = '1';
+            input.min = '0';
             input.step = '1';
             input.required = input.disabled = true;
-            const button = element('button', 'studio-button studio-primary', 'Restocked');
-            button.type = 'submit';
-            button.disabled = true;
+            const button = element('button', 'studio-button studio-primary', 'Restock (+)');
+            const setButton = element('button', 'studio-button studio-secondary', 'Set stock to');
+            button.type = setButton.type = 'submit';
+            button.disabled = setButton.disabled = true;
             label.append(input);
-            controls.append(label, button);
+            controls.append(label, button, setButton);
             form.append(details, controls);
             list.append(form);
-            row = { count, input, button, version };
+            row = { count, input, button, setButton };
             rows.set(variant, row);
             form.addEventListener('submit', event => {
                 event.preventDefault();
+                const set = event.submitter === setButton;
                 const body = { variant, quantity: Number(input.value), version: row.version };
+                if (set) {
+                    if (body.quantity === row.quantity) return status(`${name} already has ${row.quantity} in stock.`);
+                    if (!confirm(`Set ${name} available stock from ${row.quantity} to ${body.quantity}?`)) return;
+                    body.expected_quantity = row.quantity;
+                } else if (body.quantity < 1) {
+                    return status('Enter at least one unit to restock.', 'error');
+                }
                 run(async () => {
-                    const { item } = await api('stock/restock', 'POST', body);
+                    const { item } = await api(set ? 'stock/set' : 'stock/restock', 'POST', body);
                     renderItem(item);
                     input.value = '';
+                    try {
+                        await loadHistory();
+                    } catch {
+                        throw new Error(`${name} stock was updated. Refresh to reload history.`);
+                    }
                     status(`${name} stock updated.`, 'success');
                 });
             });
         }
         row.count.textContent = `${quantity} in stock`;
+        row.quantity = quantity;
         row.version = version;
     }
 
     async function refresh() {
         const { stock } = await api('stock');
         stock.forEach(renderItem);
+        await loadHistory();
     }
 
     function updateControls({ connected, busy }) {
         byId('stock-refresh').disabled = !connected || busy;
         byId('stock-offline').hidden = connected;
+        byId('stock-history').hidden = !connected;
+        older.disabled = !connected || busy;
         list.hidden = !connected;
         list.setAttribute('aria-busy', String(connected && busy));
-        for (const { input, button } of rows.values()) input.disabled = button.disabled = !connected || busy;
+        for (const { input, button, setButton } of rows.values()) input.disabled = button.disabled = setButton.disabled = !connected || busy;
     }
 
     function reset() {
         rows.clear();
         list.replaceChildren();
+        changes.replaceChildren();
+        nextBefore = null;
+        older.hidden = true;
     }
 
+    older.addEventListener('click', () => run(() => loadHistory(nextBefore)));
     byId('stock-refresh').addEventListener('click', () => run(async () => {
         await refresh();
         status('Stock updated.', 'success');
