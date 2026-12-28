@@ -6,6 +6,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
 import { handleRequest } from '../src/server/request-handler.ts';
 import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
+import { customerOrderMessage } from '../src/server/lib/order-email-template.ts';
 import { splitCustomerName } from '../src/server/lib/packeta.ts';
 import { buildInvoicePdf, buildInvoicesCsv } from '../src/server/lib/invoice.ts';
 import { buildOrderMime } from '../src/server/lib/order-mime.ts';
@@ -242,7 +243,7 @@ test('public checkout and receipt rate limits fail closed before accessing custo
 
 test('invalid shipping, missing consent, stale prices and failed verification never create orders', async t => {
   const f = setup(t);
-  for (const invalid of [{ country: 'SK' }, { city: '' }, { postal_code: '123456' }, { variant: 'unknown' },
+  for (const invalid of [{ country: 'AT' }, { city: '' }, { postal_code: '123456' }, { variant: 'unknown' },
     { accept_terms: false }, { email: 'bad@' }, { name: '\n' }, { phone: 'abcdefghijk' }, { quantity: 2, country: 'US' }, { language: 'xx' }, { language: ['en'] }]) {
     assert.equal((await f.post(f.body(invalid))).status, 400, JSON.stringify(invalid));
   }
@@ -352,7 +353,7 @@ test('admin enforces authentication, same-origin writes, valid bank details and 
 
 test('order status changes are admin-only and require the current state', async t => {
   const f = setup(t), body = f.body(); await f.post(body);
-  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'shipped' })).status, 400);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'shipped' })).status, 409);
   assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 200);
   assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 409);
   const list = await (await f.admin('orders')).json();
@@ -401,8 +402,8 @@ test('owner email goes to Jan with support CC; concurrent processors send each o
   assert.match(owner.text, /Jan Novák[\s\S]*Dlouhá 12[\s\S]*11000 Praha/);
   assert.match(owner.text, /1569\.00 CZK/); assert.doesNotMatch(owner.html, /<script>/);
   const customer = emails.find(email => email.to === 'jan@example.com');
-  assert.deepEqual(Buffer.from(customer.attachments[0].content), readFileSync(new URL('../public/terms/2026-12-07-cz.pdf', import.meta.url)));
-  assert.equal(customer.attachments[0].filename, 'obchodni-podminky-2026-12-07.pdf');
+  assert.deepEqual(Buffer.from(customer.attachments[0].content), readFileSync(new URL('../public/terms/2026-12-28-cz.pdf', import.meta.url)));
+  assert.equal(customer.attachments[0].filename, 'obchodni-podminky-2026-12-28.pdf');
   assert.equal(owner.attachments, undefined);
   assert.equal(customer.cc, undefined); assert.equal(customer.language, 'cs');
   assert.match(customer.text, /Platební údaje:[\s\S]*0000001/);
@@ -650,6 +651,45 @@ test('submitting an old payment draft rolls back the order and notifications if 
   }
 });
 
+test('Packeta COD bypasses Stripe, exports the full total and invoices only after pickup', async t => {
+  const f = setup(t);
+  const point = { payment_method: 'cod', packeta_point_id: '79', packeta_point_name: 'Z-BOX Praha' };
+  assert.equal((await f.post(f.body(point))).status, 400);
+  Object.assign(f.env, { PACKETA_API_KEY: '702e54adc2bbdef5', STRIPE_CHECKOUT_ENABLED: 'true',
+    STRIPE_SECRET_KEY: 'sk_test_fixture', STRIPE_WEBHOOK_SECRET: 'whsec_fixture', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_test_fixture' });
+  assert.equal((await f.post(f.body({ payment_method: 'cod' }))).status, 400);
+  f.sqlite.exec('UPDATE shop_settings SET shipping_cents = 7901');
+  assert.equal((await f.post(f.body(point))).status, 400);
+  f.sqlite.exec('UPDATE shop_settings SET shipping_cents = 7900');
+  const { order } = await (await f.post(f.body(point))).json();
+  assert.equal(order.payment_method, 'cod');
+  assert.equal(order.total_cents, 156900);
+  assert.equal('iban' in order || 'spayd' in order || 'expires_at' in order, false);
+  const view = receiptView(order, 'en');
+  assert.equal(view.payable, false);
+  assert.match(view.status, /Pay Packeta/);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 409);
+  const csv = await f.admin('shipping/export', 'POST', { ids: [1] });
+  assert.match(await csv.text(), /;"1569";"CZK";"1569";/);
+  assert.equal((await f.admin('shipping/ship', 'POST', { ids: [1], confirm: 'SHIP' })).status, 200);
+  const today = f.sqlite.prepare('SELECT today FROM shop_business_date').get().today;
+  const invoice = { confirm: 'ISSUE_INVOICE', sale_date: today };
+  assert.equal((await f.admin('orders/1/invoice', 'POST', invoice)).status, 409);
+  assert.equal((await f.admin('orders/1/invoice', 'POST', { ...invoice, delivery_date: today })).status, 200);
+  assert.equal((await f.admin('orders/1/credit-note', 'POST', { confirm: 'CREDIT_NOTE' })).status, 200);
+  assert.equal((await f.post(f.body({ ...point, country: 'SK', phone: '+421901123456' }))).status, 201);
+  const slovak = f.sqlite.prepare('SELECT * FROM shop_orders WHERE id = 2').get();
+  const confirmation = await customerOrderMessage(f.env, slovak, 'awaiting_payment');
+  assert.match(confirmation.subject, /dobírka/);
+  assert.match(confirmation.text, /přepočte celkovou částku na eura/);
+  assert.doesNotMatch(confirmation.text, /IBAN|převodem|Stripe/);
+  const shipped = await customerOrderMessage(f.env, { ...slovak, language: 'en', status: 'shipped' }, 'shipped');
+  assert.match(shipped.text, /Pay Packeta at pickup/);
+  assert.match(shipped.text, /converts the total to euros/);
+  assert.equal((await f.admin('orders/2/status', 'POST', { previous: 'awaiting_payment', status: 'cancelled' })).status, 200);
+  assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 99);
+});
+
 test('Packeta widget config requires a valid pickup point, stores it privately, and includes it in admin and emails', async t => {
   const f = setup(t);
   f.env.PACKETA_API_KEY = '702e54adc2bbdef5';
@@ -699,7 +739,8 @@ test('Shipping exports only selected pickup orders as Packeta v8 and requires co
   const f = setup(t);
   f.env.PACKETA_ESHOP = 'DigiShot';
   const point = { packeta_point_id: '79', packeta_point_name: 'Z-BOX Praha 2' };
-  for (const fields of [point, { ...point, name: 'Eliška "Eli" Černá', phone: '777 123 456' }, {}, point]) {
+  for (const fields of [point, { ...point, name: 'Eliška "Eli" Černá', phone: '0905 123 456', country: 'SK',
+    packeta_point_id: '999', packeta_point_name: 'Z-BOX Bratislava', city: 'Bratislava', postal_code: '811 01' }, {}, point]) {
     assert.equal((await f.post(f.body(fields))).status, 201);
   }
   f.sqlite.exec("UPDATE shop_orders SET status = 'paid' WHERE id IN (1, 3, 4)");
@@ -724,7 +765,7 @@ test('Shipping exports only selected pickup orders as Packeta v8 and requires co
   assert.equal(first.split(';').length, 30);
   assert.equal(first.split(';').slice(0, 14).join(';'),
     ';"DS-0000001";"Jan";"Novák";;"jan@example.com";"+420777123456";"0";"CZK";"1569";"0.3";"79";"DigiShot";"0"');
-  assert.match(second, /^;"DS-0000002";"Eliška ""Eli""";"Černá";;"jan@example.com";"\+420777123456"/);
+  assert.match(second, /^;"DS-0000002";"Eliška ""Eli""";"Černá";;"jan@example.com";"\+421905123456";"0";"CZK";"1569";"0.3";"999"/);
   assert.equal(end, '');
   const list = (await (await f.admin('shipping?status=paid&exported=1&tracked=0')).json()).orders;
   assert.deepEqual(list.map(order => order.id), [1]);
@@ -937,7 +978,7 @@ test('missing terms defer the confirmation and retry with the accepted version',
   assert.equal(f.sqlite.prepare('SELECT error_code FROM shop_customer_notifications').get().error_code, 'DOCUMENT_PREPARATION_FAILED');
   f.sqlite.exec('UPDATE shop_customer_notifications SET next_attempt_at = 0');
   await processOrderNotifications({ ...env, ASSETS: f.env.ASSETS });
-  assert.equal(messages[1].attachments[0].filename, 'obchodni-podminky-2026-12-07.pdf');
+  assert.equal(messages[1].attachments[0].filename, 'obchodni-podminky-2026-12-28.pdf');
 });
 
 test('invoicing assigns gap-free sequential numbers, attaches Czech/EN PDFs, handles credit notes, and exports CSV', async t => {
@@ -994,12 +1035,12 @@ test('invoicing assigns gap-free sequential numbers, attaches Czech/EN PDFs, han
   assert.ok(enPaid, 'paid email sent for order 3');
   assert.match(enPaid.text, new RegExp(`Invoice No\\. ${year}00002 is attached`));
   assert.equal(enPaid.attachments?.length, 2);
-  assert.deepEqual(Buffer.from(enPaid.attachments[1].content), readFileSync(new URL('../public/terms/2026-12-07-en.pdf', import.meta.url)));
+  assert.deepEqual(Buffer.from(enPaid.attachments[1].content), readFileSync(new URL('../public/terms/2026-12-28-en.pdf', import.meta.url)));
   assert.deepEqual(Buffer.from(enPaid.attachments[0].content), Buffer.from(await enPdfResp.arrayBuffer()));
   assert.equal(enPaid.attachments[0].filename, `invoice-${year}00002.pdf`);
   assert.equal(enPaid.attachments[0].contentType, 'application/pdf');
   const rawMime = buildOrderMime(enPaid);
-  assert.match(rawMime, /filename="terms-and-conditions-2026-12-07.pdf"/);
+  assert.match(rawMime, /filename="terms-and-conditions-2026-12-28.pdf"/);
   assert.match(rawMime, /Content-Type: multipart\/mixed;/);
   assert.match(rawMime, new RegExp(`Content-Disposition: attachment; filename="invoice-${year}00002\\.pdf"`));
   assert.match(rawMime, /Content-Type: application\/pdf; name=/);

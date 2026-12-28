@@ -4,7 +4,7 @@ import { orderNumber, type ShopOrder } from './shop.ts';
 export type InvoiceKind = 'invoice' | 'credit_note' | 'proof';
 
 export type InvoiceOrder = Pick<ShopOrder,
-    'id' | 'variant' | 'name' | 'email' | 'phone' | 'street' | 'city' | 'postal_code'
+    'id' | 'variant' | 'name' | 'email' | 'phone' | 'street' | 'city' | 'postal_code' | 'country'
     | 'price_cents' | 'shipping_cents' | 'variable_symbol' | 'payment_method' | 'environment'
     | 'language' | 'packeta_point_id' | 'packeta_point_name'
     | 'invoice_number' | 'invoice_issued_at' | 'credit_note_number' | 'credit_note_issued_at'
@@ -413,7 +413,7 @@ export function buildInvoicePdf(order: InvoiceOrder, kind: InvoiceKind = 'invoic
             rightY += 12.5;
         }
     } else {
-        for (const line of wrapText(`${order.street}, ${formatPostal(order.postal_code)} ${order.city}, CZ`, colW, 9.5, fonts.regular)) {
+        for (const line of wrapText(`${order.street}, ${formatPostal(order.postal_code)} ${order.city}, ${order.country}`, colW, 9.5, fonts.regular)) {
             drawText(line, rightColX, rightY, 9.5, { color: dark });
             rightY += 13.5;
         }
@@ -436,6 +436,7 @@ export function buildInvoicePdf(order: InvoiceOrder, kind: InvoiceKind = 'invoic
         [en ? 'ISSUE DATE' : 'DATUM VYSTAVENÍ', issuedAt],
         [en ? 'PAYMENT METHOD' : 'ZPŮSOB ÚHRADY', order.payment_method === 'stripe'
             ? (en ? 'Card (Stripe)' : 'Platební karta (Stripe)')
+            : order.payment_method === 'cod' ? (en ? 'Cash on delivery' : 'Dobírka')
             : (en ? 'Bank transfer' : 'Bankovní převod')],
     ];
     if (showDates) {
@@ -478,7 +479,8 @@ export function buildInvoicePdf(order: InvoiceOrder, kind: InvoiceKind = 'invoic
             order.price_cents * sign,
         ],
         [
-            order.packeta_point_id ? (en ? 'Delivery within Czechia (Packeta)' : 'Doprava po ČR (Zásilkovna)')
+            order.country === 'SK' ? (en ? 'Delivery to Slovakia' : 'Doprava na Slovensko')
+                : order.packeta_point_id ? (en ? 'Delivery within Czechia (Packeta)' : 'Doprava po ČR (Zásilkovna)')
                 : (en ? 'Delivery within Czechia' : 'Doprava po ČR'),
             en ? '1 pc' : '1 ks',
             order.shipping_cents * sign,
@@ -553,8 +555,8 @@ export function buildInvoicesCsv(orders: InvoiceOrder[], periodPrefix?: string):
     const inPeriod = (issuedAt: string | null) => !periodPrefix || (issuedAt ?? '').startsWith(periodPrefix);
     const rows: string[][] = [];
     for (const order of orders) {
-        const method = order.payment_method === 'stripe' ? 'Karta (Stripe)' : 'Bankovní převod';
-        const address = order.packeta_point_id ? ['', '', '', ''] : [order.street, order.postal_code, order.city, 'CZ'];
+        const method = order.payment_method === 'stripe' ? 'Karta (Stripe)' : order.payment_method === 'cod' ? 'Dobírka' : 'Bankovní převod';
+        const address = order.packeta_point_id ? ['', '', '', ''] : [order.street, order.postal_code, order.city, order.country];
         if (order.invoice_number && inPeriod(order.invoice_issued_at)) {
             const total = order.price_cents + order.shipping_cents;
             rows.push([

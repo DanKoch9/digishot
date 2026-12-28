@@ -7,7 +7,7 @@ import { invoicePdf, buildInvoicesCsv, invoiceFilename, type InvoiceOrder } from
 import { cancelStripeOrder, refundStripeOrder } from './stripe.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
-    | 'postal_code' | 'note' | 'packeta_point_id' | 'packeta_point_name' | 'packeta_packet_id' | 'packeta_barcode'
+    | 'postal_code' | 'country' | 'note' | 'packeta_point_id' | 'packeta_point_name' | 'packeta_packet_id' | 'packeta_barcode'
     | 'packeta_status' | 'packeta_error' | 'price_cents' | 'shipping_cents'
     | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'
     | 'invoice_number' | 'invoice_issued_at' | 'credit_note_number' | 'credit_note_issued_at'
@@ -15,20 +15,21 @@ type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email'
     & { has_stripe_session: number; stripe_refunded_cents: number; stripe_refund_status: string | null; stripe_disputed: number;
         can_issue_invoice: number; notification_status: string; notification_error: string | null };
 
-const INVOICE_ORDER_COLUMNS = `id, variant, name, email, phone, street, city, postal_code,
+const INVOICE_ORDER_COLUMNS = `id, variant, name, email, phone, street, city, postal_code, country,
     price_cents, shipping_cents, variable_symbol, payment_method, environment, language,
     packeta_point_id, packeta_point_name, invoice_number, invoice_issued_at,
     credit_note_number, credit_note_issued_at, sale_date, delivery_date, proof_issued_at`;
 
 const transitions: Record<string, string[]> = {
-    awaiting_payment: ['paid', 'cancelled'],
+    awaiting_payment: ['paid', 'shipped', 'cancelled'],
     claimed_payment: ['paid', 'cancelled'],
     paid: ['shipped', 'cancelled'],
     shipped: [],
     cancelled: [],
 };
 
-const CAN_SHIP = `status = 'paid' AND credit_note_number IS NULL AND stripe_refund_requested_at IS NULL
+const CAN_SHIP = `(status = 'paid' OR (payment_method = 'cod' AND status = 'awaiting_payment'))
+    AND credit_note_number IS NULL AND stripe_refund_requested_at IS NULL
     AND stripe_refunded_cents = 0 AND stripe_disputed = 0`;
 const CAN_ISSUE_INVOICE = `o.status IN ('paid', 'shipped') AND o.invoice_number IS NULL AND o.credit_note_number IS NULL
     AND o.stripe_refunded_cents = 0 AND o.stripe_disputed = 0
@@ -100,7 +101,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             if (status !== null && !Object.hasOwn(transitions, status)) return json({ error: 'Invalid order status' }, 400);
             // Keep receipt credentials, request IDs and unrelated future columns out of the dashboard response.
             const orders = await env.DB.prepare(`SELECT o.id, o.variant, o.status, o.name, o.email, o.phone,
-                o.street, o.city, o.postal_code, o.note, o.packeta_point_id, o.packeta_point_name,
+                o.street, o.city, o.postal_code, o.country, o.note, o.packeta_point_id, o.packeta_point_name,
                 o.packeta_packet_id, o.packeta_barcode, o.packeta_status, o.packeta_error, o.price_cents, o.shipping_cents,
                 o.variable_symbol, o.due_date, o.created_at, o.payment_method, o.stripe_session_id IS NOT NULL AS has_stripe_session,
                 o.stripe_refunded_cents, o.stripe_refund_status, o.stripe_disputed,
@@ -127,7 +128,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             const before = Number(params.get('before'));
             if ((status && !Object.hasOwn(transitions, status)) || ![null, '0', '1'].includes(exported)
                 || ![null, '0', '1'].includes(tracked)) return json({ error: 'Invalid shipping filter.' }, 400);
-            const rows = await env.DB.prepare(`SELECT id, name, variant, status, created_at, packeta_point_id,
+            const rows = await env.DB.prepare(`SELECT id, name, variant, status, payment_method, created_at, packeta_point_id,
                     packeta_point_name, packeta_exported_at, packeta_barcode, (${CAN_SHIP}) AS can_ship,
                     (${PREVIOUS_PACKET}) AS previous_packet
                 FROM shop_orders WHERE environment = ? AND id < ? AND status = coalesce(?, status)
@@ -136,7 +137,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 ORDER BY id DESC LIMIT 50`)
                 .bind(env.ENVIRONMENT, before > 0 && Number.isSafeInteger(before) ? before : Number.MAX_SAFE_INTEGER,
                     status || null, exported, Number(exported), tracked, Number(tracked))
-                .all<Pick<ShopOrder, 'id' | 'name' | 'variant' | 'status' | 'created_at' | 'packeta_point_id'
+                .all<Pick<ShopOrder, 'id' | 'name' | 'variant' | 'status' | 'payment_method' | 'created_at' | 'packeta_point_id'
                     | 'packeta_point_name' | 'packeta_exported_at' | 'packeta_barcode'> & { can_ship: number; previous_packet: number }>();
             return json({ orders: rows.results.map(order => ({ ...order, number: orderNumber(order) })),
                 next_before: rows.results.length === 50 ? rows.results.at(-1)!.id : null, environment: env.ENVIRONMENT });
@@ -192,7 +193,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             }
             const rows = await env.DB.prepare(`${selection} UPDATE shop_orders
                 SET packeta_exported_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP ${guard}
-                RETURNING id, name, email, phone, packeta_point_id, price_cents, shipping_cents`)
+                RETURNING id, name, email, phone, country, packeta_point_id, price_cents, shipping_cents, payment_method`)
                 .bind(...params).all<PacketaOrder>();
             if (!rows.results.length) return json({ error: 'Orders cannot be exported. Refresh and check the selection.' }, 409);
             const csv = buildPacketaCsv(rows.results.sort((a, b) => a.id - b.id), env.PACKETA_ESHOP);
@@ -268,7 +269,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 if (kind === 'credit_note') {
                     update = env.DB.prepare(`UPDATE shop_orders SET credit_note_issued_at = (SELECT today FROM shop_business_date),
                             updated_at = CURRENT_TIMESTAMP
-                        WHERE id = ? AND environment = ? AND payment_method = 'bank_transfer'
+                        WHERE id = ? AND environment = ? AND payment_method IN ('bank_transfer', 'cod')
                           AND invoice_number IS NOT NULL AND credit_note_number IS NULL`).bind(id, env.ENVIRONMENT);
                 } else {
                     const sale = body.sale_date;
@@ -292,9 +293,10 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                     update = env.DB.prepare(`UPDATE shop_orders AS o SET ${kind}_issued_at = (SELECT today FROM shop_business_date),
                             sale_date = ?, delivery_date = ?, updated_at = CURRENT_TIMESTAMP
                         WHERE id = ? AND environment = ? AND ${eligible}
+                          AND (o.payment_method != 'cod' OR ? IS NOT NULL)
                           AND (sale_date IS NULL OR sale_date = ?)
                           AND (? IS NULL OR o.status = 'shipped')`)
-                        .bind(sale, delivery, id, env.ENVIRONMENT, sale, delivery);
+                        .bind(sale, delivery, id, env.ENVIRONMENT, delivery, sale, delivery);
                 }
                 // RETURNING precedes AFTER triggers, so read the generated number in the same batch.
                 const [updated, document] = await env.DB.batch<Partial<InvoiceOrder>>([
@@ -321,10 +323,8 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                     || !transitions[body.previous].includes(body.status)) return json({ error: 'Invalid status transition' }, 400);
                 const result = await env.DB.prepare(`UPDATE shop_orders SET status = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE id = ? AND status = ? AND environment = ?
-                    AND (? != 'shipped' OR credit_note_number IS NULL)
-                    AND (payment_method = 'bank_transfer'
-                        OR (status = 'paid' AND ? = 'shipped' AND stripe_refund_requested_at IS NULL
-                            AND stripe_refunded_cents = 0 AND stripe_disputed = 0)
+                    AND ((? = 'shipped' AND ${CAN_SHIP})
+                        OR (? != 'shipped' AND payment_method = 'bank_transfer')
                         OR (status = 'awaiting_payment' AND ? = 'cancelled' AND stripe_session_id IS NULL)) RETURNING id`)
                     .bind(body.status, id, body.previous, env.ENVIRONMENT, body.status, body.status, body.status).first();
                 if (!result && body.previous === 'awaiting_payment' && body.status === 'cancelled') {

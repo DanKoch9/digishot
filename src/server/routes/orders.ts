@@ -6,7 +6,7 @@ import { verifyPaymentDraft } from '../lib/order-draft.ts';
 import { createCheckoutSession, stripeCheckoutConfigured, STRIPE_HOLD_SECONDS } from './stripe.ts';
 
 // Keep previous public/terms PDFs available for delayed confirmations and retries.
-const TERMS_VERSION = '2026-12-07';
+const TERMS_VERSION = '2026-12-28';
 
 function customer(body: Record<string, unknown>, requirePacketa = false) {
     const hasPacketaId = body.packeta_point_id !== undefined && body.packeta_point_id !== '';
@@ -26,7 +26,7 @@ function customer(body: Record<string, unknown>, requirePacketa = false) {
         || !/^\+?[\d ()-]{9,30}$/.test(fields.phone!) || !/^\d{9,15}$/.test(fields.phone!.replace(/\D/g, ''))
         || (!packetaProvided && !/\d/.test(fields.street!)) || !/^\d{3}\s?\d{2}$/.test(fields.postal_code!)
         || (packetaProvided && !/^\d{1,12}$/.test(fields.packeta_point_id!))
-        || body.country !== 'CZ' || typeof body.variant !== 'string' || !VARIANTS.includes(body.variant)
+        || (body.country !== 'CZ' && body.country !== 'SK') || typeof body.variant !== 'string' || !VARIANTS.includes(body.variant)
         || body.accept_terms !== true || (body.language !== undefined && body.language !== 'cz' && body.language !== 'en')) return null;
     return fields as { [K in keyof typeof fields]: string };
 }
@@ -80,12 +80,14 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         const stripeOrder = env.STRIPE_CHECKOUT_ENABLED === 'true';
         const stripeConfigured = stripeCheckoutConfigured(env);
         const packetaConfigured = packetaWidgetConfigured(env);
+        // Packeta accepts only whole CZK for cash on delivery.
+        const codEnabled = packetaConfigured && (settings.price_cents + settings.shipping_cents) % 100 === 0;
         const availability = shopAvailability(!stripeOrder || stripeConfigured ? settings.enabled : 0, env.SHOP_OPENS_AT);
         if (!isPost) {
             const stock = await getShopStock(env);
             return json({ version: settings.version, ...availability,
                 ...(stripeConfigured && { stripe_publishable_key: env.VITE_STRIPE_PUBLISHABLE_KEY, stripe_checkout_enabled: stripeOrder }),
-                ...(packetaConfigured && { packeta_api_key: env.PACKETA_API_KEY!.trim() }),
+                ...(packetaConfigured && { packeta_api_key: env.PACKETA_API_KEY!.trim(), cod_enabled: codEnabled }),
                 price_cents: settings.price_cents, shipping_cents: settings.shipping_cents, currency: 'CZK',
                 country: 'CZ', sitekey: env.TURNSTILE_SITEKEY || '', test: env.ENVIRONMENT !== 'production',
                 total_stock: stock.reduce((total, { quantity }) => total + Math.max(0, quantity), 0),
@@ -104,10 +106,15 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         if (existing) return existing.authenticated === 1
             ? json({ order: paymentDetails(existing) }) : json({ error: 'Order reference already used' }, 409);
         const isLegacyDraft = body.payment_draft !== undefined;
+        const cod = body.payment_method === 'cod';
+        if (body.payment_method !== undefined && (!cod || !codEnabled || isLegacyDraft)) {
+            return json({ error: 'Payment method unavailable.' }, 400);
+        }
         const details = customer(body, !isLegacyDraft && packetaConfigured);
-        if (!details) return json({ error: 'Please check your contact and Czech shipping details and accept the order terms.' }, 400);
+        if (!details) return json({ error: 'Please check your contact and shipping details and accept the order terms.' }, 400);
         // Honor references already shown to customers using the previous checkout.
         if (isLegacyDraft) {
+            if (body.country !== 'CZ') return json({ error: 'Invalid legacy shipping country.' }, 400);
             if (body.payment_confirmed !== true) return json({ error: 'Confirm that you sent the payment.' }, 400);
             const customerHash = await hashToken(JSON.stringify({
                 name: details.name, email: details.email, phone: details.phone,
@@ -147,14 +154,14 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
                 constant_symbol, specific_symbol, due_date, environment, language, payment_method, stripe_expires_at,
                 packeta_point_id, packeta_point_name, terms_version)
-                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, price_cents, shipping_cents, iban, recipient,
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, price_cents, shipping_cents, iban, recipient,
                     message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?, ?, ?, ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
                     AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
-                    details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
-                    env.ENVIRONMENT, body.language ?? 'cz', stripeOrder ? 'stripe' : 'bank_transfer',
-                    stripeOrder ? STRIPE_HOLD_SECONDS : null, details.packeta_point_id, details.packeta_point_name,
+                    details.street, details.city, details.postal_code.replace(/\s/g, ''), body.country, details.note,
+                    env.ENVIRONMENT, body.language ?? 'cz', cod ? 'cod' : stripeOrder ? 'stripe' : 'bank_transfer',
+                    stripeOrder && !cod ? STRIPE_HOLD_SECONDS : null, details.packeta_point_id, details.packeta_point_name,
                     TERMS_VERSION, settings.version, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),

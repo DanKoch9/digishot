@@ -62,7 +62,8 @@ function packetaEnabled() {
 }
 function normalizePacketaPoint(point) {
   if (!point || typeof point !== 'object') return null;
-  if (point.country && String(point.country).trim().toLowerCase() !== 'cz') return null;
+  const country = byId('order-country').value;
+  if (point.country && String(point.country).trim().toUpperCase() !== country) return null;
   const id = String(point.id ?? '').trim();
   const name = String(point.name ?? point.place ?? point.formatedValue ?? '').trim().slice(0, 200);
   const street = String(point.street ?? point.nameStreet ?? point.address?.street ?? point.place ?? name).trim().slice(0, 160);
@@ -70,7 +71,7 @@ function normalizePacketaPoint(point) {
   const rawZip = String(point.zip ?? point.address?.zip ?? '').replace(/\s+/g, '');
   const postal_code = /^\d{5}$/.test(rawZip) ? `${rawZip.slice(0, 3)} ${rawZip.slice(3)}` : '';
   if (!/^\d{1,12}$/.test(id) || name.length < 2 || street.length < 2 || city.length < 2 || !postal_code) return null;
-  return { id, name, street, city, postal_code };
+  return { id, name, street, city, postal_code, country };
 }
 function setPacketaStatus(key = '') {
   packetaStatusKey = key;
@@ -162,10 +163,17 @@ for (const product of Object.values(VARIANTS)) {
   button.addEventListener('click', () => selectVariant(product.id)); byId('order-colours').append(button);
 }
 function translate() {
+  const cod = byId('order-cod');
+  byId('cod-option').hidden = cod.disabled = !config?.cod_enabled;
+  if (cod.disabled) cod.checked = false;
   document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
   document.title = `DigiShot | ${lang === 'en' ? 'Order' : 'Objednávka'}`;
   document.querySelectorAll('[data-text]').forEach(el => {
     let key = el.dataset.text;
+    if (cod.checked && key === 'paymentNote') key = 'codNote';
+    if (cod.checked && key === 'intro') key = 'codIntro';
+    if (cod.checked && key === 'deliveryEstimate') key = 'codEstimate';
+    if (cod.checked && key === 'summaryNote') key = 'codSummary';
     if (config?.stripe_checkout_enabled && key === 'paymentNote') key = 'stripeNote';
     if (config?.stripe_checkout_enabled && key === 'intro') key = 'stripeIntro';
     if (packetaEnabled() && key === 'deliveryInfo') key = 'packetaDeliveryInfo';
@@ -184,6 +192,7 @@ const theme = getPreference('digishot_theme');
 if (theme === 'light') document.documentElement.classList.remove('dark');
 initPreferences({ onLanguage(value) { lang = value; translate(); }, onCurrency() { setPreference('digishot_currency', 'CZK'); } });
 document.querySelectorAll('#site-preferences select')[1]?.remove();
+byId('order-cod').addEventListener('change', translate);
 selectVariant(variant); translate();
 
 function showPayment(value, focus = true) {
@@ -499,24 +508,31 @@ async function pollReturn(attempt = 0) {
 }
 byId('refresh-order').addEventListener('click', async () => { if (confirmingPayment) return; error(); try { if (!await refreshOrder()) error(t('network')); } catch (e) { error(e.message); } });
 byId('new-order').addEventListener('click', () => { forgetReceiptCredentials(); location.href = `/order?variant=${variant}`; });
+byId('order-country').addEventListener('change', () => {
+  if (packetaEnabled()) {
+    applyPacketaPoint(null);
+    setPacketaStatus('');
+  }
+});
 byId('packeta-pick')?.addEventListener('click', async () => {
   if (busy || packetaLoading || !config?.enabled || !config?.packeta_api_key) return;
   packetaLoading = true; setPacketaStatus('packetaLoading'); syncPacketaUi();
   try {
     const widgetApi = await loadPacketa();
     packetaLoading = false; setPacketaStatus(''); syncPacketaUi();
+    const country = byId('order-country').value.toLowerCase();
     widgetApi.pick(config.packeta_api_key, point => {
-      if (!point) return;
+      if (!point || country !== byId('order-country').value.toLowerCase()) return;
       const normalized = normalizePacketaPoint(point);
       if (!normalized) { setPacketaStatus('packetaInvalid'); return; }
       setPacketaStatus(''); error();
       applyPacketaPoint(normalized);
     }, {
       language: lang === 'en' ? 'en' : 'cs',
-      country: 'cz',
+      country,
       vendors: [
-        { country: 'cz', group: 'zbox' },
-        { country: 'cz' },
+        { country, group: 'zbox' },
+        { country },
       ],
     });
   } catch {
@@ -545,7 +561,7 @@ byId('order-form').addEventListener('submit', async event => {
     error([t('checkFields'), label, invalid?.validationMessage].filter(Boolean).join(' '));
     return;
   }
-  if (packetaEnabled() && !selectedPacketaPoint) {
+  if (packetaEnabled() && selectedPacketaPoint?.country !== byId('order-country').value) {
     error(t('packetaRequired'));
     byId('packeta-pick')?.focus({ preventScroll: true });
     return;
@@ -554,13 +570,13 @@ byId('order-form').addEventListener('submit', async event => {
   error(); busy = true; syncSubmit();
   try {
     credentials ||= newCredentials();
-    if (!saveReceiptCredentials(credentials) && config.stripe_checkout_enabled) throw new Error(t('receiptStorageFailed'));
+    if (!saveReceiptCredentials(credentials) && config.stripe_checkout_enabled && !byId('order-cod').checked) throw new Error(t('receiptStorageFailed'));
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     const delivery = selectedPacketaPoint ? {
       street: selectedPacketaPoint.street,
       city: selectedPacketaPoint.city,
       postal_code: selectedPacketaPoint.postal_code,
-      country: 'CZ',
+      country: selectedPacketaPoint.country,
       packeta_point_id: selectedPacketaPoint.id,
       packeta_point_name: selectedPacketaPoint.name,
     } : {};

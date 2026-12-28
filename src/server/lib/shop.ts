@@ -15,12 +15,12 @@ export interface ShopStock {
 export interface ShopOrder {
     id: number; request_id: string; receipt_hash: string; variant: string;
     name: string; email: string; phone: string; street: string; city: string;
-    postal_code: string; country: string; note: string;
+    postal_code: string; country: 'CZ' | 'SK'; note: string;
     price_cents: number; shipping_cents: number; iban: string; recipient: string;
     message_template: string; vs_prefix: string; variable_symbol: string; constant_symbol: string;
     specific_symbol: string; due_date: string; status: string; environment: string;
     created_at: string; language: 'cz' | 'en';
-    payment_method: 'bank_transfer' | 'stripe'; stripe_session_id: string | null;
+    payment_method: 'bank_transfer' | 'stripe' | 'cod'; stripe_session_id: string | null;
     stripe_expires_at: number | null; stripe_refunded_cents: number;
     packeta_point_id: string; packeta_point_name: string;
     packeta_exported_at: string | null;
@@ -142,6 +142,7 @@ export function paymentDetails(order: OrderPayment) {
     const receipt = { number, variant: order.variant, status: order.status, price_cents: order.price_cents,
         shipping_cents: order.shipping_cents, total_cents: total, currency: 'CZK', payment_method: order.payment_method,
         test: order.environment !== 'production' };
+    if (order.payment_method === 'cod') return receipt;
     if (order.payment_method === 'stripe') return { ...receipt,
         status: order.stripe_refunded_cents >= total ? 'refunded' : order.status,
         expires_at: order.stripe_expires_at,

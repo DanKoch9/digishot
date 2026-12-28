@@ -113,7 +113,6 @@ CREATE TABLE IF NOT EXISTS shop_settings (
     street TEXT NOT NULL,
     city TEXT NOT NULL,
     postal_code TEXT NOT NULL,
-    country TEXT NOT NULL CHECK (country = 'CZ'),
     note TEXT NOT NULL DEFAULT '',
     price_cents INTEGER NOT NULL,
     shipping_cents INTEGER NOT NULL,
@@ -131,7 +130,6 @@ CREATE TABLE IF NOT EXISTS shop_settings (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     language TEXT NOT NULL DEFAULT 'cz' CHECK (language IN ('cz', 'en')),
-    payment_method TEXT NOT NULL DEFAULT 'bank_transfer' CHECK (payment_method IN ('bank_transfer', 'stripe')),
     stripe_session_id TEXT,
     stripe_expires_at INTEGER,
     stripe_payment_intent_id TEXT,
@@ -155,7 +153,10 @@ CREATE TABLE IF NOT EXISTS shop_settings (
     packeta_exported_at TEXT,
     sale_date TEXT,
     delivery_date TEXT,
-    proof_issued_at TEXT
+    proof_issued_at TEXT,
+    country TEXT NOT NULL DEFAULT 'CZ' CHECK (country IN ('CZ', 'SK')),
+    payment_method TEXT NOT NULL DEFAULT 'bank_transfer' CHECK (payment_method IN ('bank_transfer', 'stripe', 'cod'))
+        CHECK (payment_method != 'cod' OR (packeta_point_id != '' AND (price_cents + shipping_cents) % 100 = 0))
 );`,
 
     `CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);`,
@@ -273,8 +274,8 @@ END;`,
     WHERE stripe_payment_intent_id IS NOT NULL;`,
     `CREATE INDEX idx_shop_orders_stripe_expiry ON shop_orders(environment, stripe_expires_at, id)
     WHERE payment_method = 'stripe' AND status = 'awaiting_payment';`,
-    `CREATE TRIGGER trg_shop_release_stripe_stock AFTER UPDATE OF status ON shop_orders
-WHEN OLD.payment_method = 'stripe' AND OLD.status = 'awaiting_payment' AND NEW.status = 'cancelled'
+    `CREATE TRIGGER trg_shop_release_unshipped_stock AFTER UPDATE OF status ON shop_orders
+WHEN OLD.payment_method IN ('stripe', 'cod') AND OLD.status = 'awaiting_payment' AND NEW.status = 'cancelled'
 BEGIN
     INSERT INTO shop_stock_history (variant, reason, quantity_before, quantity_after, order_id)
         SELECT variant, 'cancelled', quantity, quantity + 1, OLD.id FROM shop_stock WHERE variant = OLD.variant;
@@ -333,7 +334,7 @@ END;`,
     `CREATE TRIGGER trg_shop_order_credit_note AFTER UPDATE OF stripe_refund_status, credit_note_issued_at ON shop_orders
 WHEN NEW.invoice_number IS NOT NULL AND NEW.credit_note_number IS NULL AND
     ((NEW.payment_method = 'stripe' AND NEW.stripe_refund_status = 'succeeded') OR
-     (NEW.payment_method = 'bank_transfer' AND NEW.credit_note_issued_at IS NOT NULL))
+     (NEW.payment_method IN ('bank_transfer', 'cod') AND NEW.credit_note_issued_at IS NOT NULL))
 BEGIN
     INSERT INTO shop_invoice_sequences (environment, kind, year, last_number)
     SELECT NEW.environment, 'credit_note', CAST(substr(today, 1, 4) AS INTEGER), 1 FROM shop_business_date WHERE true
@@ -347,7 +348,7 @@ BEGIN
     INSERT INTO shop_customer_notifications (order_id, step) VALUES (NEW.id, 'credit_note');
 END;`,
     `CREATE TRIGGER trg_shop_invoice_immutable BEFORE UPDATE OF
-    invoice_number, invoice_issued_at, name, email, phone, street, city, postal_code,
+    invoice_number, invoice_issued_at, name, email, phone, street, city, postal_code, country,
     variant, price_cents, shipping_cents, payment_method, variable_symbol, language,
     packeta_point_id, packeta_point_name ON shop_orders
 WHEN OLD.invoice_number IS NOT NULL
