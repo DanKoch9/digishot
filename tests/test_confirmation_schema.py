@@ -336,6 +336,17 @@ class ConfirmationSchemaTests(unittest.TestCase):
             self.assertEqual(db.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall(), rows)
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
+    def test_stock_history_starts_with_existing_balances(self):
+        db = connect()
+        self.addCleanup(db.close)
+        for migration in sorted((ROOT / "migrations").glob("*.sql")):
+            if migration.name == "0017_stock_history.sql":
+                db.execute("UPDATE shop_stock SET quantity = 13, version = 2 WHERE variant = 'black'")
+            db.executescript(migration.read_text())
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM shop_stock_history WHERE reason = 'opening'").fetchone()[0], 5)
+        self.assertEqual(tuple(db.execute("""SELECT quantity_before, quantity_after, quantity, version
+            FROM shop_stock_history JOIN shop_stock USING (variant) WHERE variant = 'black'""").fetchone()), (None, 13, 13, 2))
+
     def test_bootstrap_fresh_schema_and_migrations_are_equivalent(self):
         fresh_db = connect()
         self.addCleanup(fresh_db.close)
@@ -353,7 +364,7 @@ class ConfirmationSchemaTests(unittest.TestCase):
         for migration in sorted((ROOT / "migrations").glob("*.sql")):
             migrated.executescript(migration.read_text())
         for other in (bootstrap, migrated):
-            for table in ("waitlist_signups", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications", "shop_stock", "shop_invoice_sequences", "shop_invoice_files"):
+            for table in ("waitlist_signups", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications", "shop_stock", "shop_stock_history", "shop_invoice_sequences", "shop_invoice_files"):
                 self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])
                 self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA foreign_key_list({table})")], [tuple(r) for r in other.execute(f"PRAGMA foreign_key_list({table})")])
             # Migration 0001 already created a nonunique VIP index. Preserve it

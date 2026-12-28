@@ -43,18 +43,34 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
         if (path === '/api/admin/shop/stock' && request.method === 'GET') {
             return json({ stock: await getShopStock(env) });
         }
-        if (path === '/api/admin/shop/stock/restock' && request.method === 'POST') {
-            const { variant, quantity, version } = await readJson(request);
+        if (path === '/api/admin/shop/stock/history' && request.method === 'GET') {
+            const before = Number(new URL(request.url).searchParams.get('before'));
+            const { results } = await env.DB.prepare(`SELECT id, variant, reason, quantity_before, quantity_after, order_id, created_at
+                FROM shop_stock_history WHERE id < ? ORDER BY id DESC LIMIT 51`)
+                .bind(Number.isSafeInteger(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER)
+                .all<{ id: number; order_id: number | null }>();
+            const history = results.slice(0, 50).map(({ order_id, ...entry }) => ({
+                ...entry, order_number: order_id === null ? null : orderNumber({ id: order_id }),
+            }));
+            return json({ history, next_before: results.length > 50 ? history[49].id : null });
+        }
+        const setStock = path === '/api/admin/shop/stock/set';
+        if ((setStock || path === '/api/admin/shop/stock/restock') && request.method === 'POST') {
+            const { variant, quantity, version, expected_quantity } = await readJson(request);
             if (typeof variant !== 'string' || !VARIANTS.includes(variant)
-                || typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity <= 0
+                || typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < (setStock ? 0 : 1)
+                || (setStock && !Number.isSafeInteger(expected_quantity))
                 || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) {
-                return json({ error: 'Select a product and enter a positive whole number.' }, 400);
+                return json({ error: setStock ? 'Enter a whole number of zero or more.' : 'Enter a positive whole number.' }, 400);
             }
-            // Only restocks advance the version, so an order can never invalidate a restock.
-            const item = await env.DB.prepare(`UPDATE shop_stock SET quantity = quantity + ?, version = version + 1
-                WHERE variant = ? AND version = ? AND quantity <= ? RETURNING variant, quantity, version`)
-                .bind(quantity, variant, version, Number.MAX_SAFE_INTEGER - quantity).first<ShopStock>();
-            return item ? json({ item }) : json({ error: 'Stock changed or the total is too large. Refresh before restocking.' }, 409);
+            // Restock adds to the live count. An absolute correction must also match the count the admin saw.
+            const item = await env.DB.prepare(`INSERT INTO shop_stock_history (variant, reason, quantity_before, quantity_after)
+                SELECT variant, ?, quantity, ${setStock ? '?' : 'quantity + ?'} FROM shop_stock
+                WHERE variant = ? AND version = ? AND quantity ${setStock ? '=' : '<='} ?
+                RETURNING variant, quantity_after AS quantity, ? AS version`)
+                .bind(setStock ? 'set' : 'restock', quantity, variant, version,
+                    setStock ? expected_quantity : Number.MAX_SAFE_INTEGER - quantity, version + 1).first<ShopStock>();
+            return item ? json({ item }) : json({ error: 'Stock changed or the total is too large. Refresh before trying again.' }, 409);
         }
         if (path === '/api/admin/shop/settings' && request.method === 'GET') {
             return json({ settings: await getShopSettings(env), environment: env.ENVIRONMENT,

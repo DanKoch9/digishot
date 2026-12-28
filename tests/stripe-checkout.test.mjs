@@ -271,6 +271,8 @@ test('admin cancellation closes unpaid Stripe Checkout before releasing stock an
     assert.equal(f.sessions.get('cs_test_1').status, 'expired');
     assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'cancelled');
     assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 2);
+    assert.deepEqual(f.sqlite.prepare('SELECT reason, quantity_before, quantity_after FROM shop_stock_history WHERE order_id = 1 ORDER BY id')
+        .all().map(row => [row.reason, row.quantity_before, row.quantity_after]), [['order', 2, 1], ['cancelled', 1, 2]]);
     assert.equal((await (await f.checkout()).json()).code, 'PAYMENT_EXPIRED');
 });
 

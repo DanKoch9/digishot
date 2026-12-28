@@ -226,6 +226,28 @@ CREATE TABLE IF NOT EXISTS shop_stock (
 INSERT INTO shop_stock (variant) VALUES ('blush'), ('white'), ('brown'), ('purple'), ('black')
     ON CONFLICT(variant) DO NOTHING;
 
+CREATE TABLE IF NOT EXISTS shop_stock_history (
+    id INTEGER PRIMARY KEY,
+    variant TEXT NOT NULL REFERENCES shop_stock(variant),
+    reason TEXT NOT NULL CHECK (reason IN ('opening', 'order', 'cancelled', 'restock', 'set')),
+    quantity_before INTEGER,
+    quantity_after INTEGER NOT NULL,
+    order_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO shop_stock_history (variant, reason, quantity_after)
+    SELECT variant, 'opening', quantity FROM shop_stock
+    WHERE NOT EXISTS (SELECT 1 FROM shop_stock_history);
+
+CREATE TRIGGER trg_shop_apply_stock_change AFTER INSERT ON shop_stock_history
+WHEN NEW.reason != 'opening'
+BEGIN
+    UPDATE shop_stock SET quantity = NEW.quantity_after,
+        version = version + (NEW.reason IN ('restock', 'set'))
+    WHERE variant = NEW.variant;
+END;
+
 -- Previously issued payment drafts may already be paid and can take stock below zero.
 CREATE TRIGGER IF NOT EXISTS trg_shop_order_stock AFTER INSERT ON shop_orders
 BEGIN
@@ -233,7 +255,8 @@ BEGIN
     WHERE NEW.status != 'claimed_payment' AND NOT EXISTS (
         SELECT 1 FROM shop_stock WHERE variant = NEW.variant AND quantity > 0
     );
-    UPDATE shop_stock SET quantity = quantity - 1 WHERE variant = NEW.variant;
+    INSERT INTO shop_stock_history (variant, reason, quantity_before, quantity_after, order_id)
+        SELECT variant, 'order', quantity, quantity - 1, NEW.id FROM shop_stock WHERE variant = NEW.variant;
 END;
 
 CREATE INDEX idx_shop_orders_stripe_refund_pending ON shop_orders(environment, stripe_reconcile_after, id)
@@ -248,7 +271,8 @@ CREATE INDEX idx_shop_orders_stripe_expiry ON shop_orders(environment, stripe_ex
 CREATE TRIGGER trg_shop_release_stripe_stock AFTER UPDATE OF status ON shop_orders
 WHEN OLD.payment_method = 'stripe' AND OLD.status = 'awaiting_payment' AND NEW.status = 'cancelled'
 BEGIN
-    UPDATE shop_stock SET quantity = quantity + 1 WHERE variant = OLD.variant;
+    INSERT INTO shop_stock_history (variant, reason, quantity_before, quantity_after, order_id)
+        SELECT variant, 'cancelled', quantity, quantity + 1, OLD.id FROM shop_stock WHERE variant = OLD.variant;
 END;
 
 CREATE UNIQUE INDEX idx_shop_orders_packeta_packet ON shop_orders(packeta_packet_id)

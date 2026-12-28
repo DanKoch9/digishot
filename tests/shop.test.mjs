@@ -289,6 +289,35 @@ test('restocking adds units once per version and public stock caps the exact cou
   assert.equal(stock.find(item => item.variant === 'black').quantity, 10);
 });
 
+test('setting available stock guards against intervening orders and records only successful changes', async t => {
+  const f = setup(t);
+  const set = body => f.admin('stock/set', 'POST', body);
+  const correction = { variant: 'black', quantity: 0, expected_quantity: 100, version: 0 };
+  assert.equal((await f.admin('stock/history', 'GET', null, { Cookie: '' })).status, 401);
+  assert.equal((await f.admin('stock/set', 'POST', correction, { Cookie: '' })).status, 401);
+  for (const quantity of [-1, 1.5, '0', Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal((await set({ ...correction, quantity })).status, 400);
+  }
+  assert.equal((await set({ ...correction, expected_quantity: undefined })).status, 400);
+  const order = f.body();
+  assert.equal((await f.post(order)).status, 201);
+  assert.equal((await f.post(order)).status, 200);
+  assert.equal((await set(correction)).status, 409);
+  assert.deepEqual((await (await set({ ...correction, expected_quantity: 99 })).json()).item,
+    { variant: 'black', quantity: 0, version: 1 });
+  assert.equal((await f.post(f.body())).status, 409);
+  assert.equal((await set({ ...correction, expected_quantity: 0, quantity: 5 })).status, 409);
+  assert.equal((await set({ ...correction, expected_quantity: 0, quantity: 5, version: 1 })).status, 200);
+  assert.equal((await f.admin('stock/restock', 'POST', { variant: 'black', quantity: 2, version: 2 })).status, 200);
+  const { history, next_before } = await (await f.admin('stock/history')).json();
+  assert.equal(next_before, null);
+  assert.deepEqual(history.filter(h => h.variant === 'black').map(h => [h.reason, h.quantity_before, h.quantity_after, h.order_number]), [
+    ['restock', 5, 7, null], ['set', 0, 5, null], ['set', 99, 0, null], ['order', 100, 99, 'DS-0000001'], ['opening', null, 0, null],
+  ]);
+  const older = await (await f.admin(`stock/history?before=${history[2].id}`)).json();
+  assert.deepEqual(older.history, history.slice(3));
+});
+
 test('concurrent orders can buy the last unit only once and the winner can retry', async t => {
   const f = setup(t);
   f.sqlite.exec("UPDATE shop_stock SET quantity = 1 WHERE variant = 'black'");
