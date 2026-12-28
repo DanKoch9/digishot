@@ -152,7 +152,10 @@ CREATE TABLE IF NOT EXISTS shop_settings (
     credit_note_number TEXT,
     credit_note_issued_at TEXT,
     terms_version TEXT NOT NULL DEFAULT '2026-12-07',
-    packeta_exported_at TEXT
+    packeta_exported_at TEXT,
+    sale_date TEXT,
+    delivery_date TEXT,
+    proof_issued_at TEXT
 );`,
 
     `CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);`,
@@ -184,7 +187,7 @@ END;`,
     `CREATE TABLE IF NOT EXISTS shop_customer_notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id INTEGER NOT NULL REFERENCES shop_orders(id),
-    step TEXT NOT NULL CHECK (step IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped', 'credit_note')),
+    step TEXT NOT NULL CHECK (step IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped', 'invoice', 'credit_note', 'proof')),
     status TEXT NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'sending', 'sent', 'uncertain', 'failed', 'skipped')),
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
@@ -208,7 +211,7 @@ END;`,
 WHEN NEW.status != OLD.status
 BEGIN
     UPDATE shop_customer_notifications SET status = 'skipped', error_code = 'STATUS_SUPERSEDED'
-        WHERE order_id = NEW.id AND step != NEW.status AND step NOT IN ('paid', 'credit_note') AND status = 'pending';
+        WHERE order_id = NEW.id AND step != NEW.status AND step NOT IN ('paid', 'invoice', 'credit_note', 'proof') AND status = 'pending';
     INSERT INTO shop_customer_notifications (order_id, step)
         SELECT NEW.id, NEW.status WHERE NEW.status IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped')
         ON CONFLICT(order_id, step) DO NOTHING;
@@ -291,7 +294,7 @@ END;`,
     WHERE credit_note_number IS NOT NULL;`,
     `CREATE TABLE IF NOT EXISTS shop_invoice_files (
     order_id INTEGER NOT NULL REFERENCES shop_orders(id),
-    kind TEXT NOT NULL CHECK (kind IN ('invoice', 'credit_note')),
+    kind TEXT NOT NULL CHECK (kind IN ('invoice', 'credit_note', 'proof')),
     pdf BLOB NOT NULL,
     PRIMARY KEY (order_id, kind)
 );`,
@@ -299,8 +302,20 @@ END;`,
 SELECT date('now', CASE WHEN datetime('now') >= datetime('now','start of year','+3 months','-7 days','weekday 0','+1 hour')
                          AND datetime('now') < datetime('now','start of year','+10 months','-7 days','weekday 0','+1 hour')
                     THEN '+2 hours' ELSE '+1 hour' END) AS today;`,
-    `CREATE TRIGGER trg_shop_order_invoice AFTER UPDATE OF status ON shop_orders
-WHEN NEW.status = 'paid' AND OLD.status != 'paid' AND NEW.invoice_number IS NULL
+    `CREATE TRIGGER trg_shop_purchase_proof AFTER UPDATE OF proof_issued_at ON shop_orders
+WHEN OLD.proof_issued_at IS NULL AND NEW.proof_issued_at IS NOT NULL
+BEGIN
+    INSERT INTO shop_customer_notifications (order_id, step) VALUES (NEW.id, 'proof');
+END;`,
+    `CREATE TRIGGER trg_shop_purchase_dates_immutable BEFORE UPDATE OF sale_date, delivery_date, proof_issued_at ON shop_orders
+WHEN (OLD.sale_date IS NOT NULL AND NEW.sale_date IS NOT OLD.sale_date) OR OLD.delivery_date IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'ISSUED_PURCHASE_DATES_IMMUTABLE');
+END;`,
+    `CREATE TRIGGER trg_shop_order_invoice AFTER UPDATE OF status, invoice_issued_at ON shop_orders
+WHEN NEW.invoice_number IS NULL AND (
+    (NEW.status = 'paid' AND OLD.status != 'paid') OR
+    (NEW.status IN ('paid', 'shipped') AND NEW.status = OLD.status AND NEW.invoice_issued_at IS NOT NULL))
 BEGIN
     INSERT INTO shop_invoice_sequences (environment, kind, year, last_number)
     SELECT NEW.environment, 'invoice', CAST(substr(today, 1, 4) AS INTEGER), 1 FROM shop_business_date WHERE true
@@ -311,6 +326,9 @@ BEGIN
         FROM shop_invoice_sequences, shop_business_date
         WHERE environment = NEW.environment AND kind = 'invoice' AND year = substr(today, 1, 4))
     WHERE id = NEW.id;
+    -- Normal payment emails already include the invoice.
+    INSERT INTO shop_customer_notifications (order_id, step)
+        SELECT NEW.id, 'invoice' WHERE NEW.status = OLD.status;
 END;`,
     `CREATE TRIGGER trg_shop_order_credit_note AFTER UPDATE OF stripe_refund_status, credit_note_issued_at ON shop_orders
 WHEN NEW.invoice_number IS NOT NULL AND NEW.credit_note_number IS NULL AND

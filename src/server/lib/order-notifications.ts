@@ -1,6 +1,6 @@
 import type { ServerEnv } from '../env.ts';
 import { ORDER_NOTIFICATION_TO, ORDER_NOTIFICATION_CC, orderNumber, paymentDetails, type ShopOrder } from './shop.ts';
-import { customerCreditNoteMessage, customerOrderMessage } from './order-email-template.ts';
+import { customerDocumentMessage, customerOrderMessage } from './order-email-template.ts';
 
 interface Notification { id: number; order_id: number; step: string; attempts: number; claim_token: string }
 
@@ -80,7 +80,8 @@ async function processQueue(env: ServerEnv, customer: boolean, result: Processin
             continue;
         }
         // Never ask for payment after it was received, including delayed/manual retries.
-        if (customer && order.status !== job.step && job.step !== 'paid' && job.step !== 'credit_note') {
+        const documentKind = job.step === 'invoice' || job.step === 'credit_note' || job.step === 'proof' ? job.step : null;
+        if (customer && order.status !== job.step && job.step !== 'paid' && !documentKind) {
             await env.DB.prepare(`UPDATE ${table} SET status = 'skipped', error_code = 'STATUS_SUPERSEDED'
                 WHERE ${key} = ? AND claim_token = ?`).bind(job.id, claim).run();
             result.skipped++;
@@ -90,8 +91,8 @@ async function processQueue(env: ServerEnv, customer: boolean, result: Processin
         let accepted = false;
         try {
             result.attempted++;
-            const email = !customer ? message(order) : job.step === 'credit_note'
-                ? await customerCreditNoteMessage(env, order)
+            const email = !customer ? message(order) : documentKind
+                ? await customerDocumentMessage(env, order, documentKind)
                 : await customerOrderMessage(env, order, job.step);
             sending = true;
             const delivery = await env.EMAIL!.send(email);

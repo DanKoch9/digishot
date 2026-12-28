@@ -10,14 +10,15 @@ type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email'
     | 'postal_code' | 'note' | 'packeta_point_id' | 'packeta_point_name' | 'packeta_packet_id' | 'packeta_barcode'
     | 'packeta_status' | 'packeta_error' | 'price_cents' | 'shipping_cents'
     | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'
-    | 'invoice_number' | 'invoice_issued_at' | 'credit_note_number' | 'credit_note_issued_at'>
+    | 'invoice_number' | 'invoice_issued_at' | 'credit_note_number' | 'credit_note_issued_at'
+    | 'sale_date' | 'delivery_date' | 'proof_issued_at'>
     & { has_stripe_session: number; stripe_refunded_cents: number; stripe_refund_status: string | null; stripe_disputed: number;
-        notification_status: string; notification_error: string | null };
+        can_issue_invoice: number; notification_status: string; notification_error: string | null };
 
 const INVOICE_ORDER_COLUMNS = `id, variant, name, email, phone, street, city, postal_code,
     price_cents, shipping_cents, variable_symbol, payment_method, environment, language,
     packeta_point_id, packeta_point_name, invoice_number, invoice_issued_at,
-    credit_note_number, credit_note_issued_at`;
+    credit_note_number, credit_note_issued_at, sale_date, delivery_date, proof_issued_at`;
 
 const transitions: Record<string, string[]> = {
     awaiting_payment: ['paid', 'cancelled'],
@@ -29,6 +30,11 @@ const transitions: Record<string, string[]> = {
 
 const CAN_SHIP = `status = 'paid' AND credit_note_number IS NULL AND stripe_refund_requested_at IS NULL
     AND stripe_refunded_cents = 0 AND stripe_disputed = 0`;
+const CAN_ISSUE_INVOICE = `o.status IN ('paid', 'shipped') AND o.invoice_number IS NULL AND o.credit_note_number IS NULL
+    AND o.stripe_refunded_cents = 0 AND o.stripe_disputed = 0
+    AND (o.stripe_refund_status IS NULL OR o.stripe_refund_status = 'failed')
+    AND NOT EXISTS (SELECT 1 FROM shop_customer_notifications
+        WHERE order_id = o.id AND step = 'paid' AND status IN ('pending', 'sending'))`;
 const PREVIOUS_PACKET = `packeta_packet_id IS NOT NULL OR packeta_barcode IS NOT NULL
     OR coalesce(packeta_status IN ('creating', 'created', 'uncertain'), 0)`;
 
@@ -99,7 +105,8 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 o.variable_symbol, o.due_date, o.created_at, o.payment_method, o.stripe_session_id IS NOT NULL AS has_stripe_session,
                 o.stripe_refunded_cents, o.stripe_refund_status, o.stripe_disputed,
                 o.invoice_number, o.invoice_issued_at, o.credit_note_number, o.credit_note_issued_at,
-                n.status AS notification_status, n.error_code AS notification_error
+                o.sale_date, o.delivery_date, o.proof_issued_at,
+                (${CAN_ISSUE_INVOICE}) AS can_issue_invoice, n.status AS notification_status, n.error_code AS notification_error
                 FROM shop_orders o JOIN shop_order_notifications n ON n.order_id = o.id
                 WHERE o.environment = ? AND o.id < ? AND o.status ${status === null ? '!=' : '='} ?
                 ORDER BY o.id DESC LIMIT 50`)
@@ -229,10 +236,12 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
         const invoiceMatch = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/invoice$/);
         if (invoiceMatch && request.method === 'GET') {
             const id = Number(invoiceMatch[1]);
-            const kind = new URL(request.url).searchParams.get('type') === 'credit_note' ? 'credit_note' : 'invoice';
+            const type = new URL(request.url).searchParams.get('type');
+            const kind = type === 'proof' || type === 'credit_note' ? type : 'invoice';
             const order = await env.DB.prepare(`SELECT ${INVOICE_ORDER_COLUMNS} FROM shop_orders
                 WHERE id = ? AND environment = ?`).bind(id, env.ENVIRONMENT).first<InvoiceOrder>();
-            if (!order || (kind === 'invoice' ? !order.invoice_number : !order.credit_note_number)) {
+            if (kind === 'proof' && !order?.proof_issued_at) return json({ error: 'Proof of purchase not found' }, 404);
+            if (!order || (kind === 'credit_note' ? !order.credit_note_number : !order.invoice_number)) {
                 return json({ error: kind === 'credit_note' ? 'Credit note not found for this order' : 'Invoice not found for this order' }, 404);
             }
             return new Response(await invoicePdf(env.DB, order, kind), {
@@ -247,27 +256,57 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 },
             });
         }
-        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email|refund|credit-note)$/);
+        const match = path.match(/^\/api\/admin\/shop\/orders\/(\d+)\/(status|retry-email|refund|invoice|proof|credit-note)$/);
         if (match && request.method === 'POST') {
             const body = await readJson(request);
             const id = Number(match[1]);
-            if (match[2] === 'credit-note') {
-                if (body.confirm !== 'CREDIT_NOTE') return json({ error: 'Confirm issuing a credit note.' }, 400);
-                // RETURNING precedes AFTER triggers, so read the generated number in the same batch.
-                const [updated, document] = await env.DB.batch([
-                    env.DB.prepare(`UPDATE shop_orders SET credit_note_issued_at = (SELECT today FROM shop_business_date),
+            if (match[2] === 'invoice' || match[2] === 'proof' || match[2] === 'credit-note') {
+                const kind = match[2] === 'credit-note' ? 'credit_note' : match[2];
+                const confirmation = { invoice: 'ISSUE_INVOICE', proof: 'ISSUE_PROOF', credit_note: 'CREDIT_NOTE' };
+                if (body.confirm !== confirmation[kind]) return json({ error: 'Confirm issuing the document.' }, 400);
+                let update;
+                if (kind === 'credit_note') {
+                    update = env.DB.prepare(`UPDATE shop_orders SET credit_note_issued_at = (SELECT today FROM shop_business_date),
                             updated_at = CURRENT_TIMESTAMP
                         WHERE id = ? AND environment = ? AND payment_method = 'bank_transfer'
-                          AND invoice_number IS NOT NULL AND credit_note_number IS NULL`)
-                        .bind(id, env.ENVIRONMENT),
-                    env.DB.prepare(`SELECT credit_note_number, credit_note_issued_at FROM shop_orders
+                          AND invoice_number IS NOT NULL AND credit_note_number IS NULL`).bind(id, env.ENVIRONMENT);
+                } else {
+                    const sale = body.sale_date;
+                    const delivery = body.delivery_date ?? null;
+                    const validDate = (value: unknown): value is string => typeof value === 'string'
+                        && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value))
+                        && new Date(value).toISOString().slice(0, 10) === value;
+                    const prague = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague' });
+                    const today = prague.format();
+                    if (!validDate(sale) || sale > today || (kind === 'proof' && !delivery)
+                        || (delivery !== null && (!validDate(delivery) || delivery < sale || delivery > today))) {
+                        return json({ error: 'Enter the actual sale and delivery dates in order. Future dates are not allowed.' }, 400);
+                    }
+                    const created = await env.DB.prepare('SELECT unixepoch(created_at) AS created FROM shop_orders WHERE id = ? AND environment = ?')
+                        .bind(id, env.ENVIRONMENT).first<number>('created');
+                    if (created === null || sale < prague.format(created * 1000)) {
+                        return json({ error: 'Check the order and make sure the sale date is on or after the order date.' }, 409);
+                    }
+                    const eligible = kind === 'invoice' ? CAN_ISSUE_INVOICE
+                        : "o.status = 'shipped' AND o.invoice_number IS NOT NULL AND o.delivery_date IS NULL AND o.proof_issued_at IS NULL";
+                    update = env.DB.prepare(`UPDATE shop_orders AS o SET ${kind}_issued_at = (SELECT today FROM shop_business_date),
+                            sale_date = ?, delivery_date = ?, updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ? AND environment = ? AND ${eligible}
+                          AND (sale_date IS NULL OR sale_date = ?)
+                          AND (? IS NULL OR o.status = 'shipped')`)
+                        .bind(sale, delivery, id, env.ENVIRONMENT, sale, delivery);
+                }
+                // RETURNING precedes AFTER triggers, so read the generated number in the same batch.
+                const [updated, document] = await env.DB.batch<Partial<InvoiceOrder>>([
+                    update,
+                    env.DB.prepare(`SELECT invoice_number, invoice_issued_at, credit_note_number, credit_note_issued_at, proof_issued_at FROM shop_orders
                         WHERE id = ? AND environment = ?`).bind(id, env.ENVIRONMENT),
                 ]);
                 const issued = updated.meta.changes ? document.results[0] : null;
-                if (!issued) return json({ error: 'Credit note cannot be issued for this order.' }, 409);
+                if (!issued?.[`${kind}_issued_at`]) return json({ error: 'Document cannot be issued. Check the order status and dates.' }, 409);
                 if (ctx) {
                     ctx.waitUntil(processOrderNotifications(env).catch(() => {
-                        console.error(JSON.stringify({ event: 'credit_note_email_processor_failed' }));
+                        console.error(JSON.stringify({ event: `${kind}_email_processor_failed` }));
                     }));
                 }
                 return json({ success: true, ...issued });
@@ -300,13 +339,13 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 return json({ success: true });
             }
             if (body.confirm !== 'RETRY') return json({ error: 'Confirm the retry after checking email delivery. It may duplicate an uncertain email.' }, 400);
-            if (body.step !== undefined && (typeof body.step !== 'string' || !['awaiting_payment', 'claimed_payment', 'paid', 'shipped', 'credit_note'].includes(body.step))) return json({ error: 'Invalid email step' }, 400);
+            if (body.step !== undefined && (typeof body.step !== 'string' || !['awaiting_payment', 'claimed_payment', 'paid', 'shipped', 'invoice', 'credit_note', 'proof'].includes(body.step))) return json({ error: 'Invalid email step' }, 400);
             const customer = body.step !== undefined;
             const result = await env.DB.prepare(`UPDATE ${customer ? 'shop_customer_notifications' : 'shop_order_notifications'} SET status = 'pending', attempts = 0,
                 next_attempt_at = 0, claim_token = NULL, claimed_at = NULL, error_code = NULL
                 WHERE order_id = ? AND status IN ('failed', 'uncertain')
                 AND order_id IN (SELECT id FROM shop_orders WHERE environment = ?)
-                ${customer ? `AND step = ? AND (step IN ('paid', 'credit_note') OR step = (SELECT status FROM shop_orders WHERE id = ?))` : ''} RETURNING order_id`)
+                ${customer ? `AND step = ? AND (step IN ('paid', 'invoice', 'credit_note', 'proof') OR step = (SELECT status FROM shop_orders WHERE id = ?))` : ''} RETURNING order_id`)
                 .bind(...(customer ? [id, env.ENVIRONMENT, body.step, id] : [id, env.ENVIRONMENT])).first();
             if (!result) return json({ error: 'Notification cannot be retried' }, 409);
             if (ctx) ctx.waitUntil(processOrderNotifications(env));

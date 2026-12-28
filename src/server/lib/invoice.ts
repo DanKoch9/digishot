@@ -1,13 +1,14 @@
 import { INVOICE_FONTS, type EmbeddedPdfFont } from './invoice-fonts.ts';
 import { orderNumber, type ShopOrder } from './shop.ts';
 
-export type InvoiceKind = 'invoice' | 'credit_note';
+export type InvoiceKind = 'invoice' | 'credit_note' | 'proof';
 
 export type InvoiceOrder = Pick<ShopOrder,
     'id' | 'variant' | 'name' | 'email' | 'phone' | 'street' | 'city' | 'postal_code'
     | 'price_cents' | 'shipping_cents' | 'variable_symbol' | 'payment_method' | 'environment'
     | 'language' | 'packeta_point_id' | 'packeta_point_name'
     | 'invoice_number' | 'invoice_issued_at' | 'credit_note_number' | 'credit_note_issued_at'
+    | 'sale_date' | 'delivery_date' | 'proof_issued_at'
 >;
 
 const SELLER = {
@@ -281,7 +282,8 @@ export function invoiceFilename(order: Pick<InvoiceOrder, 'id' | 'language' | 'i
     const docNum = kind === 'credit_note'
         ? (order.credit_note_number || `D-${orderNumber(order)}`)
         : (order.invoice_number || orderNumber(order));
-    const prefix = kind === 'credit_note' ? (en ? 'credit-note' : 'dobropis') : (en ? 'invoice' : 'faktura');
+    const prefix = kind === 'proof' ? (en ? 'proof-of-purchase' : 'doklad-o-koupi')
+        : kind === 'credit_note' ? (en ? 'credit-note' : 'dobropis') : (en ? 'invoice' : 'faktura');
     return `${prefix}-${docNum.replace(/[^A-Za-z0-9_-]/g, '')}.pdf`;
 }
 
@@ -303,11 +305,15 @@ export function buildInvoicePdf(order: InvoiceOrder, kind: InvoiceKind = 'invoic
     const fonts = getFonts();
     const en = order.language === 'en';
     const isCredit = kind === 'credit_note';
+    const isProof = kind === 'proof';
+    if (isProof && (!order.invoice_number || !order.sale_date || !order.delivery_date || !order.proof_issued_at)) {
+        throw new Error('Incomplete proof of purchase');
+    }
     const sign = isCredit ? -1 : 1;
     const docNumber = isCredit
         ? (order.credit_note_number || `D-${orderNumber(order)}`)
         : (order.invoice_number || orderNumber(order));
-    const issuedAt = formatDate(isCredit ? order.credit_note_issued_at : order.invoice_issued_at, en);
+    const issuedAt = formatDate(isProof ? order.proof_issued_at : isCredit ? order.credit_note_issued_at : order.invoice_issued_at, en);
     const totalCents = (order.price_cents + order.shipping_cents) * sign;
 
     const ops: string[] = [];
@@ -358,7 +364,7 @@ export function buildInvoicePdf(order: InvoiceOrder, kind: InvoiceKind = 'invoic
     drawText('DigiShot', LEFT, cursorY + 6, 22, { bold: true, color: dark });
     drawText('trydigishot.com', LEFT, cursorY + 21, 9, { color: muted });
 
-    const title = isCredit
+    const title = isProof ? (en ? 'PROOF OF PURCHASE' : 'DOKLAD O ZAKOUPENÍ') : isCredit
         ? (en ? `CREDIT NOTE No. ${docNumber}` : `OPRAVNÝ DOKLAD (DOBROPIS) č. ${docNumber}`)
         : (en ? `INVOICE No. ${docNumber}` : `FAKTURA č. ${docNumber}`);
     drawText(title, RIGHT, cursorY + 4, 15, { bold: true, align: 'right', color: isCredit ? danger : dark });
@@ -378,7 +384,7 @@ export function buildInvoicePdf(order: InvoiceOrder, kind: InvoiceKind = 'invoic
     const rightColX = LEFT + colW + colGap;
 
     drawText(en ? 'SUPPLIER' : 'DODAVATEL', LEFT, cursorY, 8, { bold: true, color: muted });
-    drawText(en ? 'CUSTOMER' : 'ODBĚRATEL', rightColX, cursorY, 8, { bold: true, color: muted });
+    drawText(en ? 'CUSTOMER / DELIVERY DESTINATION' : 'ODBĚRATEL / MÍSTO URČENÍ', rightColX, cursorY, 8, { bold: true, color: muted });
 
     let leftY = cursorY + 16;
     drawText(SELLER.name, LEFT, leftY, 11, { bold: true, color: dark }); leftY += 15;
@@ -421,7 +427,8 @@ export function buildInvoicePdf(order: InvoiceOrder, kind: InvoiceKind = 'invoic
     cursorY = Math.max(leftY, rightY) + 26;
 
     // Metadata box
-    const metaH = isCredit && order.invoice_number ? 68 : 48;
+    const showDates = isProof || (kind === 'invoice' && order.sale_date && !order.proof_issued_at);
+    const metaH = showDates ? 84 : isCredit && order.invoice_number ? 68 : 48;
     fillRect(LEFT, cursorY, WIDTH, metaH, 0.94, 0.95, 0.93);
     const cols = [
         [en ? 'ORDER NUMBER' : 'ČÍSLO OBJEDNÁVKY', orderNumber(order)],
@@ -431,11 +438,16 @@ export function buildInvoicePdf(order: InvoiceOrder, kind: InvoiceKind = 'invoic
             ? (en ? 'Card (Stripe)' : 'Platební karta (Stripe)')
             : (en ? 'Bank transfer' : 'Bankovní převod')],
     ];
-    const metaColW = WIDTH / 4;
+    if (showDates) {
+        cols.push([en ? 'SALE DATE' : 'DATUM PRODEJE', formatDate(order.sale_date, en)]);
+        if (order.delivery_date) cols.push([en ? 'DELIVERY DATE' : 'DATUM DODÁVKY', formatDate(order.delivery_date, en)]);
+        if (isProof) cols.push([en ? 'ORIGINAL INVOICE' : 'PŮVODNÍ FAKTURA', docNumber]);
+    }
     cols.forEach(([label, value], i) => {
-        const cx = LEFT + 12 + i * metaColW;
-        drawText(label, cx, cursorY + 17, 7.2, { bold: true, color: muted });
-        drawText(value, cx, cursorY + 34, 9.5, { bold: true, color: dark });
+        const cx = LEFT + 12 + (i % 4) * WIDTH / 4;
+        const top = cursorY + Math.floor(i / 4) * 37;
+        drawText(label, cx, top + 17, 7.2, { bold: true, color: muted });
+        drawText(value, cx, top + 34, 9.5, { bold: true, color: dark });
     });
     if (isCredit && order.invoice_number) {
         const refText = en

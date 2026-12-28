@@ -1,6 +1,6 @@
 import { ORDER_NOTIFICATION_TO, orderNumber, paymentDetails, type ShopOrder } from './shop.ts';
 import type { OrderEmailAttachment, OrderEmailMessage } from './order-email-message.ts';
-import { invoicePdf, invoiceFilename } from './invoice.ts';
+import { invoicePdf, invoiceFilename, type InvoiceKind } from './invoice.ts';
 import type { ServerEnv } from '../env.ts';
 
 export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, step: string): Promise<OrderEmailMessage> {
@@ -101,16 +101,24 @@ export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, ste
         attachments };
 }
 
-export async function customerCreditNoteMessage(env: ServerEnv, order: ShopOrder): Promise<OrderEmailMessage> {
+export async function customerDocumentMessage(env: ServerEnv, order: ShopOrder, kind: InvoiceKind): Promise<OrderEmailMessage> {
     const en = order.language === 'en';
+    const number = kind === 'credit_note' ? order.credit_note_number : order.invoice_number;
+    if (!number) throw new Error('Order document has not been issued');
+    const title = kind === 'proof' ? (en ? 'Proof of purchase' : 'Doklad o zakoupení')
+        : kind === 'invoice' ? (en ? 'Invoice' : 'Faktura') : (en ? 'Credit note' : 'Dobropis');
     const money = (cents: number) => new Intl.NumberFormat(en ? 'en-GB' : 'cs-CZ', {
         style: 'currency', currency: 'CZK',
     }).format(cents / 100);
     const total = order.price_cents + order.shipping_cents;
     const test = order.environment !== 'production' ? '[TEST] ' : '';
-    const lines = [
-        `${test}DigiShot / ${orderNumber(order)}`, '',
-        ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
+    const details = kind === 'proof' ? [
+        en ? `Attached is your proof of purchase for invoice No. ${number}, including the sale and delivery dates.`
+            : `V příloze posíláme doklad o zakoupení k faktuře č. ${number} včetně data prodeje a dodávky.`,
+    ] : kind === 'invoice' ? [
+        en ? `Invoice No. ${number} for your original payment is attached as a PDF. No further payment is needed.`
+            : `V příloze posíláme fakturu č. ${number} v PDF za původní platbu. Nic dalšího už neplať.`,
+    ] : [
         en
             ? `We have issued credit note No. ${order.credit_note_number} for your refunded order ${orderNumber(order)}.`
             : `K vrácené objednávce ${orderNumber(order)} jsme vystavili opravný doklad (dobropis) č. ${order.credit_note_number}.`,
@@ -123,7 +131,11 @@ export async function customerCreditNoteMessage(env: ServerEnv, order: ShopOrder
         en
             ? `Credit note No. ${order.credit_note_number} is attached as a PDF.`
             : `Dobropis č. ${order.credit_note_number} je přiložen v PDF.`,
-        '',
+    ];
+    const lines = [
+        `${test}DigiShot / ${orderNumber(order)}`, '',
+        ...(test ? [en ? 'TEST ORDER — Do not send money.' : 'TESTOVACÍ OBJEDNÁVKA — Neposílej peníze.', ''] : []),
+        ...details, '',
         en ? 'Questions about your order? Reply to this email.' : 'Dotazy k objednávce? Odpověz na tento e-mail.',
     ];
     const text = lines.join('\n');
@@ -133,13 +145,13 @@ export async function customerCreditNoteMessage(env: ServerEnv, order: ShopOrder
         to: order.email,
         language: en ? 'en' : 'cs',
         replyTo: ORDER_NOTIFICATION_TO,
-        subject: `${test}DigiShot ${orderNumber(order)} — ${en ? `Credit note ${order.credit_note_number}` : `Dobropis ${order.credit_note_number}`}`,
+        subject: `${test}DigiShot ${orderNumber(order)} — ${title} ${number}`,
         text,
         html: `<div style="max-width:600px;margin:auto;padding:32px;background:#eef2eb;color:#17211a;font:15px/1.7 Arial,sans-serif;white-space:pre-wrap">${escaped}</div>`,
         attachments: [{
-            filename: invoiceFilename(order, 'credit_note'),
+            filename: invoiceFilename(order, kind),
             contentType: 'application/pdf',
-            content: await invoicePdf(env.DB, order, 'credit_note'),
+            content: await invoicePdf(env.DB, order, kind),
         }],
     };
 }

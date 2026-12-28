@@ -181,6 +181,8 @@
 .email-admin .studio-order-emails { padding-top: 14px; border-top: 1px solid var(--studio-line); font-size: 10px; color: var(--studio-muted); overflow-wrap: anywhere; }
 .email-admin .studio-order-emails summary { cursor: pointer; width: fit-content; color: var(--studio-ink); font-weight: 500; }
 .email-admin .studio-order-emails p { margin-top: 8px; }
+.email-admin .studio-order-emails form { margin-top: 12px; align-items: flex-end; }
+.email-admin .studio-order-emails input { display: block; margin-top: 4px; padding: 8px; font-size: 12px; }
 .email-admin .studio-badge[data-status="awaiting_payment"] { background: #f6eedc; color: #8b6c30; }
 .email-admin .studio-badge[data-status="paid"], .email-admin .studio-badge[data-status="shipped"] { background: #e9f1e3; color: #4f7040; }
 .email-admin .studio-badge[data-status="cancelled"] { background: #eff1ed; color: var(--studio-muted); }

@@ -387,6 +387,57 @@ test('orders deep link auto-connects; settings and status actions use the shared
     assert.deepEqual(JSON.parse(retry[1].body), { confirm: 'RETRY', step: 'awaiting_payment' });
 });
 
+test('orders offer one confirmed invoice action for an eligible historical order', async () => {
+    let issued = false;
+    const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) => {
+        if (path.endsWith('/orders/1/invoice') && options.method === 'POST') {
+            issued = true;
+            return json({ invoice_number: '202600001' });
+        }
+        if (path.includes('/orders')) return json({ orders: [{ ...order, status: 'shipped',
+            can_issue_invoice: !issued, invoice_number: issued ? '202600001' : null }], next_before: null });
+        return shopReply(path, options);
+    } });
+    const buttons = node => [node, ...node.children.flatMap(buttons)];
+    const list = app.nodes.get('orders');
+    const form = buttons(list).find(node => node.children.some(child => child.textContent === 'Issue and email invoice'));
+    const dates = buttons(form).filter(node => node.type === 'date');
+    dates[0].value = '2026-11-19';
+    dates[1].value = '2026-11-23';
+    form.emit('submit');
+    await flush();
+    const request = app.calls.find(([path]) => path.endsWith('/orders/1/invoice'));
+    assert.deepEqual(JSON.parse(request[1].body), { confirm: 'ISSUE_INVOICE', sale_date: '2026-11-19', delivery_date: '2026-11-23' });
+    assert.doesNotMatch(textOf(list), /Issue and email invoice/);
+    assert.match(textOf(list), /Download invoice/);
+});
+
+test('shipped orders can complete proof of purchase without changing the invoice sale date', async () => {
+    let delivery = null;
+    const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) => {
+        if (path.endsWith('/orders/1/proof') && options.method === 'POST') {
+            delivery = JSON.parse(options.body).delivery_date;
+            return json({ success: true });
+        }
+        if (path.includes('/orders')) return json({ orders: [{ ...order, status: 'shipped', invoice_number: '202600001',
+            sale_date: '2026-11-19', delivery_date: delivery, proof_issued_at: delivery }], next_before: null });
+        return shopReply(path, options);
+    } });
+    const nodes = node => [node, ...node.children.flatMap(nodes)];
+    const list = app.nodes.get('orders');
+    const form = nodes(list).find(node => node.children.some(child => child.textContent === 'Email proof of purchase'));
+    const [sale, delivered] = nodes(form).filter(node => node.type === 'date');
+    assert.equal(sale.readOnly, true);
+    assert.equal(delivered.required, true);
+    delivered.value = '2026-11-23';
+    form.emit('submit');
+    await flush();
+    const request = app.calls.find(([path]) => path.endsWith('/orders/1/proof'));
+    assert.deepEqual(JSON.parse(request[1].body), { confirm: 'ISSUE_PROOF', sale_date: '2026-11-19', delivery_date: '2026-11-23' });
+    assert.doesNotMatch(textOf(list), /Email proof of purchase/);
+    assert.match(textOf(list), /Download proof of purchase/);
+});
+
 test('wiping while orders load prevents late responses from restoring customer data', async () => {
     let resolveOrders;
     const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) =>

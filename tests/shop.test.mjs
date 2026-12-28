@@ -801,6 +801,93 @@ test('bulk shipping is manual, atomic and queues one shipped email per order', a
   assert.equal(f.verifications(), 3);
 });
 
+test('admins can issue a missing invoice once without replaying payment or shipping emails', async t => {
+  const f = setup(t);
+  for (const language of ['cz', 'en']) assert.equal((await f.post(f.body({ language }))).status, 201);
+  const today = f.sqlite.prepare('SELECT today FROM shop_business_date').get().today;
+  const issue = id => f.admin(`orders/${id}/invoice`, 'POST', { confirm: 'ISSUE_INVOICE', sale_date: today,
+    delivery_date: id === 2 ? today : null });
+  assert.equal((await issue(1)).status, 409);
+
+  // Simulate payments recorded before invoice numbering was introduced.
+  const trigger = f.sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'trg_shop_order_invoice'").get().sql;
+  f.sqlite.exec(`DROP TRIGGER trg_shop_order_invoice;
+    UPDATE shop_orders SET status = 'paid';
+    UPDATE shop_orders SET status = 'shipped' WHERE id = 2;
+    ${trigger};`);
+  assert.equal((await issue(1)).status, 409, 'an active payment email would also send the PDF');
+  f.sqlite.exec(`UPDATE shop_customer_notifications SET status = 'sent', provider_message_id = 'original'
+    WHERE step IN ('paid', 'shipped');
+    UPDATE shop_orders SET stripe_refunded_cents = 100 WHERE id = 2;`);
+  assert.equal((await issue(2)).status, 409);
+  f.sqlite.exec('UPDATE shop_orders SET stripe_refunded_cents = 0 WHERE id = 2');
+  assert.equal((await f.admin('orders/1/invoice', 'POST', {})).status, 400);
+  assert.equal((await f.previewAdmin('orders/1/invoice', 'POST', { confirm: 'ISSUE_INVOICE', sale_date: today })).status, 409);
+  const orders = async () => (await (await f.admin('orders')).json()).orders;
+  assert.deepEqual((await orders()).map(o => o.can_issue_invoice), [1, 1]);
+  const attempts = await Promise.all([issue(1), issue(1)]);
+  assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
+  const second = await (await issue(2)).json();
+  assert.equal(second.invoice_number, `${today.slice(0, 4)}00002`);
+  assert.equal(second.invoice_issued_at, today);
+  assert.deepEqual((await orders()).map(o => [o.sale_date, o.delivery_date]), [[today, today], [today, null]]);
+  assert.deepEqual((await orders()).map(o => [o.status, o.can_issue_invoice]), [['shipped', 0], ['paid', 0]]);
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM shop_customer_notifications WHERE step = 'paid' AND provider_message_id = 'original'").get().n, 2);
+
+  f.sqlite.exec(`UPDATE shop_orders SET environment = 'preview';
+    UPDATE shop_customer_notifications SET status = 'failed' WHERE step = 'invoice' AND order_id = 1;`);
+  assert.equal((await f.previewAdmin('orders/1/retry-email', 'POST', { step: 'invoice', confirm: 'RETRY' })).status, 200);
+  const buyer = [];
+  const env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
+    if (message.to === 'jan@example.com') buyer.push(message);
+    return { messageId: 'accepted' };
+  } } };
+  await Promise.all([processOrderNotifications(env), processOrderNotifications(env)]);
+  assert.equal(buyer.length, 2);
+  assert.ok(buyer.some(m => m.subject.includes('Faktura') && m.text.includes('Nic dalšího')));
+  assert.ok(buyer.some(m => m.subject.includes('Invoice') && m.text.includes('No further payment')));
+  for (const message of buyer) {
+    assert.equal(message.attachments.length, 1);
+    assert.match(message.attachments[0].filename, /^(faktura|invoice)-\d{9}\.pdf$/);
+  }
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM shop_invoice_files WHERE kind = 'invoice'").get().n, 2);
+});
+
+test('proof of purchase requires verified dates and preserves the archived invoice', async t => {
+  const f = setup(t);
+  await f.post(f.body());
+  f.sqlite.exec("UPDATE shop_orders SET created_at = '2024-02-01 23:10:00'");
+  await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' });
+  const invoice = async () => new Uint8Array(await (await f.admin('orders/1/invoice')).arrayBuffer());
+  const original = await invoice();
+  const proof = (sale_date, delivery_date) => f.admin('orders/1/proof', 'POST', { confirm: 'ISSUE_PROOF', sale_date, delivery_date });
+  assert.equal((await proof('2024-02-02', '2024-02-04')).status, 409);
+  await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' });
+  assert.equal((await f.admin('orders/1/invoice?type=proof')).status, 404);
+  for (const dates of [['2024-02-02', null], ['2024-02-02', '2024-02-30'], ['2024-02-02', '2099-01-01'],
+    ['2024-02-05', '2024-02-04'], [null, '2024-02-04']]) {
+    assert.equal((await proof(...dates)).status, 400);
+  }
+  assert.equal((await proof('2024-02-01', '2024-02-04')).status, 409, 'the order was placed after midnight in Prague');
+  assert.equal((await proof('2024-02-02', '2024-02-04')).status, 200);
+  assert.equal((await proof('2024-02-02', '2024-02-05')).status, 409);
+  assert.throws(() => f.sqlite.exec("UPDATE shop_orders SET delivery_date = '2024-02-05'"), /IMMUTABLE/);
+  const download = await f.admin('orders/1/invoice?type=proof');
+  assert.match(download.headers.get('Content-Disposition'), /doklad-o-koupi-/);
+  const pdf = new Uint8Array(await download.arrayBuffer());
+  assert.notDeepEqual(pdf, original);
+  assert.deepEqual(await invoice(), original);
+  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
+  const sent = [];
+  await processOrderNotifications({ ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
+    if (message.subject.includes('Doklad o zakoupení')) sent.push(message);
+    return { messageId: 'accepted' };
+  } } });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].attachments[0].content, pdf);
+  assert.equal(f.sqlite.prepare("SELECT last_number FROM shop_invoice_sequences WHERE kind = 'invoice'").get().last_number, 1);
+});
+
 test('a bank credit blocks fulfillment and uses the leased customer email queue', async t => {
   const f = setup(t);
   f.env.PACKETA_API_KEY = '702e54adc2bbdef5';
