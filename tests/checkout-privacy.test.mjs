@@ -50,7 +50,7 @@ test('malformed receipt credentials cannot become an API URL or authorization he
 });
 
 test('checkout never initializes analytics even if its loader is included accidentally', () => {
-  for (const pathname of ['/order', '/order/', '/order/index.html', '/ORDER', '/return', '/return/']) {
+  for (const pathname of ['/order', '/order/', '/order/index.html', '/order/confirm', '/ORDER', '/return', '/return/']) {
     const window = { location: { origin: 'https://trydigishot.com', pathname } };
     vm.runInNewContext(analyticsSource, { window, document: new Proxy({}, { get() { throw new Error('Analytics accessed the checkout document'); } }) });
     assert.equal(window.dataLayer, undefined, pathname);

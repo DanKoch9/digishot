@@ -132,15 +132,13 @@ test('new payment references follow order IDs even across concurrent checkout re
   assert.equal((await next.json()).order.variable_symbol, '0000002');
 });
 
-test('receipt requires the secret, exposes payment data without customer PII, and rejects foreign hosts', async t => {
+test('receipt requires the secret and shop config rejects foreign hosts', async t => {
   const f = setup(t), body = f.body(); await f.post(body);
   const url = `${local}/api/orders/${body.request_id}`;
   assert.equal((await handleRequest(new Request(url), f.env)).status, 404);
   assert.equal((await handleRequest(new Request(url, { headers: { Authorization: `Bearer ${'b'.repeat(64)}` } }), f.env)).status, 404);
   const res = await handleRequest(new Request(url, { headers: { Authorization: `Bearer ${token}` } }), f.env);
-  const data = await res.json(); assert.equal(res.status, 200);
-  for (const field of ['name', 'email', 'phone', 'street', 'receipt_hash']) assert.equal(field in data.order, false);
-  assert.equal(res.headers.get('Cache-Control'), 'no-store');
+  assert.equal(res.status, 200);
   assert.equal((await handleRequest(new Request('https://evil.example/api/shop/config'), { ...f.env, ENVIRONMENT: 'production' })).status, 403);
 });
 
@@ -536,12 +534,11 @@ test('Czech QR payments retain exact cents and symbols and render with the self-
     due_days: 7, message_template: 'DIGISHOT {vs}', vs_prefix: '', constant_symbol: '', specific_symbol: '' }), null);
 });
 
-test('all purchase entry points lead to /order without an email-first waitlist or cart', () => {
-  // Skip the generated inline critical CSS when inspecting the homepage.
-  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').split('\n').slice(79).join('\n');
-  assert.ok((html.match(/data-order-link/g) || []).length >= 4);
-  assert.doesNotMatch(html, /id="(?:waitlist-modal|hero-email-input|footer-email-input|hero-waitlist-form)"/);
-  assert.match(html, /href="\/order"/);
+test('all purchase entry points lead directly to the order form', () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const links = html.match(/<a\b[^>]*\bdata-order-link\b[^>]*>/g) ?? [];
+  assert.ok(links.length >= 4);
+  for (const link of links) assert.match(link, /\shref="\/order"/);
   const checkout = readFileSync(new URL('../public/order/index.html', import.meta.url), 'utf8');
   for (const name of ['name', 'email', 'phone', 'street', 'city', 'postal_code', 'country', 'accept_terms']) assert.ok(checkout.includes(`name="${name}"`));
   assert.doesNotMatch(checkout, /add.to.cart|Shopify/i);

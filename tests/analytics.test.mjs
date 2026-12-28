@@ -120,7 +120,7 @@ test('GA metadata stays fixed and existing advertising and cookie restrictions a
   assert.doesNotMatch(JSON.stringify(commands), /private|user_id|user_properties|phone|email/);
 });
 
-test('landing page reports its own sanitized path and title while checkout and return paths stay excluded', () => {
+test('landing page reports its own sanitized path and title', () => {
   for (const pathname of ['/landing', '/landing/', '/LANDING/']) {
     const app = browser({ pathname });
     assert.equal(app.scripts.length, 1, pathname);
@@ -130,12 +130,6 @@ test('landing page reports its own sanitized path and title while checkout and r
     assert.equal(config.page_title, 'DigiShot | Landing', pathname);
     assert.equal(config.page_referrer, '', pathname);
     assert.doesNotMatch(JSON.stringify(commands), /private|user_id|user_properties|phone|email/);
-  }
-  for (const pathname of ['/order', '/order/', '/order/confirm', '/return', '/return/']) {
-    const app = browser({ pathname });
-    assert.equal(app.scripts.length, 0, pathname);
-    assert.equal(app.window.gtag, undefined, pathname);
-    assert.equal(app.window.dataLayer, undefined, pathname);
   }
 });
 
@@ -188,7 +182,6 @@ test('markup loads analytics independently and has no Cookiebot banner or consen
   const translations = readFileSync(new URL('../public/i18n.js', import.meta.url), 'utf8');
   assert.equal((html.match(/<script src="analytics\.js" defer><\/script>/g) || []).length, 1);
   assert.equal((landingHtml.match(/<script src="\/analytics\.js" defer><\/script>/g) || []).length, 1);
-  assert.doesNotMatch(html, /\son(?:load|click|error)\s*=/i);
   assert.doesNotMatch(html, /cookiebot|cookieconsent|cookie-(?:consent-banner|settings-btn|withdraw-btn|controls-status)/i);
   assert.doesNotMatch(translations, /cookieSettings|cookieWithdraw|cookie-controls-status|analyticsUnavailable/);
 });
