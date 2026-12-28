@@ -12,7 +12,7 @@ function element(tag, className, text) {
 // Orders share the dashboard's connection, request cancellation and action lock.
 export function createOrders({ api, run, status, focusKey }) {
     const money = cents => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
-    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled', credit_note: 'Credit note' };
+    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled', invoice: 'Invoice', credit_note: 'Credit note', proof: 'Proof of purchase' };
     const emailStatus = value => value === 'sent' ? 'accepted by email provider' : value;
     let settings, nextBefore, count = 0, loaded = false;
     let orderStatus = '', viewRevision = 0;
@@ -45,6 +45,55 @@ export function createOrders({ api, run, status, focusKey }) {
             await loadOrders();
             status('Email queued for retry.', 'success');
         }, 'Check provider delivery logs first. Retrying an uncertain email may send a duplicate. Retry?');
+    }
+
+    function purchaseDocument(order) {
+        const proof = !!order.invoice_number;
+        const panel = element('details', 'studio-order-emails');
+        const form = element('form', 'studio-order-actions');
+        const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague' }).format(new Date());
+        const sale = element('input');
+        sale.type = 'date';
+        sale.required = true;
+        sale.max = today;
+        sale.value = order.sale_date || '';
+        sale.readOnly = !!order.sale_date;
+        const saleLabel = element('label', '', 'Sale date');
+        saleLabel.append(sale);
+        form.append(saleLabel);
+        const delivery = element('input');
+        if (order.status === 'shipped') {
+            delivery.type = 'date';
+            delivery.required = proof;
+            delivery.min = sale.value;
+            delivery.max = today;
+            sale.addEventListener('change', () => { delivery.min = sale.value; });
+            const deliveryLabel = element('label', '', proof ? 'Delivery date' : 'Delivery date if delivered');
+            deliveryLabel.append(delivery);
+            form.append(deliveryLabel);
+        }
+        const submit = element('button', 'studio-button studio-secondary', proof ? 'Email proof of purchase' : 'Issue and email invoice');
+        submit.type = 'submit';
+        submit.dataset.orderAction = '';
+        form.append(submit);
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            const destination = order.packeta_point_id ? order.packeta_point_name : `${order.street}, ${order.postal_code} ${order.city}`;
+            if (!confirm([`${submit.textContent} for ${order.payment.number} to ${order.email}?`,
+                `Sale date: ${sale.value}`, `Delivery date: ${delivery.value || 'pending'}`, `Destination: ${destination}`,
+                proof ? 'The original invoice will stay unchanged.' : 'Check that no invoice was issued elsewhere.',
+                'The document will be dated today. This cannot be undone.'].join('\n'))) return;
+            run(async () => {
+                const res = await api(`orders/${order.id}/${proof ? 'proof' : 'invoice'}`, 'POST', {
+                    confirm: proof ? 'ISSUE_PROOF' : 'ISSUE_INVOICE', sale_date: sale.value, delivery_date: delivery.value || null,
+                });
+                await loadOrders();
+                status(proof ? 'Proof of purchase queued for email.' : `Invoice ${res.invoice_number} issued and queued for email.`, 'success');
+            });
+        });
+        panel.append(element('summary', '', proof ? 'Proof of purchase' : 'Issue missing invoice'),
+            element('p', '', 'Use the confirmed sale date. For delivered orders, use the actual delivery or pickup date, not the shipping date.'), form);
+        return panel;
     }
 
     function renderOrder(order) {
@@ -93,6 +142,7 @@ export function createOrders({ api, run, status, focusKey }) {
         }
         else payment.append(element('p', '', `Variable symbol: ${order.variable_symbol}`), element('p', '', `Pay by ${order.due_date}`));
         if (order.invoice_number) payment.append(element('p', '', `Invoice: ${order.invoice_number}${order.invoice_issued_at ? ` (${order.invoice_issued_at})` : ''}`));
+        if (order.sale_date) payment.append(element('p', '', `Sale: ${order.sale_date}${order.delivery_date ? ` · Delivered: ${order.delivery_date}` : ''}`));
         if (order.credit_note_number) payment.append(element('p', '', `Credit note: ${order.credit_note_number}${order.credit_note_issued_at ? ` (${order.credit_note_issued_at})` : ''}`));
         details.append(customer, payment);
         const notifications = element('details', 'studio-order-emails');
@@ -139,6 +189,11 @@ export function createOrders({ api, run, status, focusKey }) {
             invoiceLink.rel = 'noopener noreferrer';
             actions.append(invoiceLink);
         }
+        if (order.proof_issued_at) {
+            const link = element('a', 'studio-button studio-secondary', 'Download proof of purchase (PDF)');
+            link.href = `/api/admin/shop/orders/${order.id}/invoice?type=proof`;
+            actions.append(link);
+        }
         if (order.credit_note_number) {
             const creditLink = element('a', 'studio-button studio-secondary', 'Download credit note (PDF)');
             creditLink.href = `/api/admin/shop/orders/${order.id}/invoice?type=credit_note`;
@@ -154,9 +209,12 @@ export function createOrders({ api, run, status, focusKey }) {
         }
         if (['failed', 'uncertain'].includes(order.notification_status)) actions.append(retryButton(order));
         for (const job of order.customer_emails || []) {
-            if ([order.status, 'paid', 'credit_note'].includes(job.step) && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
+            if ([order.status, 'paid', 'invoice', 'credit_note', 'proof'].includes(job.step) && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
         }
         article.append(top, details, notifications);
+        if (order.can_issue_invoice || (order.invoice_number && order.status === 'shipped' && !order.delivery_date)) {
+            article.append(purchaseDocument(order));
+        }
         if (actions.children.length) {
             const footer = element('div', 'studio-campaign-bottom');
             footer.append(actions);

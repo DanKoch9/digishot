@@ -290,6 +290,15 @@ class ConfirmationSchemaTests(unittest.TestCase):
         db.execute("UPDATE shop_orders SET stripe_refund_status = 'succeeded' WHERE id = 1")
         db.execute("UPDATE shop_orders SET credit_note_email_status = 'sending' WHERE id = 1")
         db.executescript((ROOT / "migrations/0015_shop_documents.sql").read_text())
+        db.execute("INSERT INTO shop_invoice_files (order_id, kind, pdf) VALUES (1, 'invoice', ?)", (b"%PDF-original",))
+        db.execute("""UPDATE shop_customer_notifications SET status = 'sending', attempts = 2,
+            claim_token = 'active', claimed_at = 123 WHERE order_id = 3 AND step = 'shipped'""")
+        db.executescript((ROOT / "migrations/0018_invoice_emails.sql").read_text())
+        self.assertEqual(db.execute("SELECT pdf FROM shop_invoice_files WHERE order_id = 1 AND kind = 'invoice'").fetchone()[0],
+                         b"%PDF-original")
+        self.assertEqual(tuple(db.execute("""SELECT status, attempts, claim_token, claimed_at
+            FROM shop_customer_notifications WHERE order_id = 3 AND step = 'shipped'""").fetchone()),
+                         ("sending", 2, "active", 123))
         self.assertEqual(dict(db.execute("SELECT step, status FROM shop_customer_notifications WHERE order_id = 1")),
                          {"claimed_payment": "sent", "paid": "pending", "shipped": "pending", "credit_note": "uncertain"})
         self.assertEqual(db.execute("SELECT provider_message_id FROM shop_customer_notifications WHERE id = 1").fetchone()[0], "accepted")
