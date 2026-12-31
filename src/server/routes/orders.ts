@@ -1,6 +1,6 @@
 import type { ServerEnv } from '../env.ts';
 import { checkNativeRateLimit, checkDailyRateLimit, DailyLimitExceededError, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
-import { cleanString, getShopSettings, getShopStock, hashToken, json, ORDER_PAYMENT_COLUMNS, packetaWidgetConfigured, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, VARIANTS, type OrderPayment } from '../lib/shop.ts';
+import { cleanString, getShopSettings, getShopStock, hashToken, json, ORDER_PAYMENT_COLUMNS, packetaWidgetConfigured, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, validIban, VARIANTS, type OrderPayment } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 import { verifyPaymentDraft } from '../lib/order-draft.ts';
 import { createCheckoutSession, stripeCheckoutConfigured, STRIPE_HOLD_SECONDS } from './stripe.ts';
@@ -77,16 +77,19 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             return order ? json({ order: paymentDetails(order) }) : json({ error: 'Order not found' }, 404);
         }
         const settings = await getShopSettings(env);
-        const stripeOrder = env.STRIPE_CHECKOUT_ENABLED === 'true';
+        const stripeEnabled = env.STRIPE_CHECKOUT_ENABLED === 'true';
         const stripeConfigured = stripeCheckoutConfigured(env);
+        const qrEnabled = stripeEnabled && stripeConfigured
+            && (env.ENVIRONMENT === 'preview' || env.ENVIRONMENT === 'local') && validIban(settings.iban);
         const packetaConfigured = packetaWidgetConfigured(env);
         // Packeta accepts only whole CZK for cash on delivery.
         const codEnabled = packetaConfigured && (settings.price_cents + settings.shipping_cents) % 100 === 0;
-        const availability = shopAvailability(!stripeOrder || stripeConfigured ? settings.enabled : 0, env.SHOP_OPENS_AT);
+        const availability = shopAvailability(!stripeEnabled || stripeConfigured ? settings.enabled : 0, env.SHOP_OPENS_AT);
         if (!isPost) {
             const stock = await getShopStock(env);
             return json({ version: settings.version, ...availability,
-                ...(stripeConfigured && { stripe_publishable_key: env.VITE_STRIPE_PUBLISHABLE_KEY, stripe_checkout_enabled: stripeOrder }),
+                ...(stripeConfigured && { stripe_publishable_key: env.VITE_STRIPE_PUBLISHABLE_KEY, stripe_checkout_enabled: stripeEnabled }),
+                ...(qrEnabled && { qr_enabled: true }),
                 ...(packetaConfigured && { packeta_api_key: env.PACKETA_API_KEY!.trim(), cod_enabled: codEnabled }),
                 price_cents: settings.price_cents, shipping_cents: settings.shipping_cents, currency: 'CZK',
                 country: 'CZ', sitekey: env.TURNSTILE_SITEKEY || '', test: env.ENVIRONMENT !== 'production',
@@ -106,10 +109,12 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         if (existing) return existing.authenticated === 1
             ? json({ order: paymentDetails(existing) }) : json({ error: 'Order reference already used' }, 409);
         const isLegacyDraft = body.payment_draft !== undefined;
-        const cod = body.payment_method === 'cod';
-        if (body.payment_method !== undefined && (!cod || !codEnabled || isLegacyDraft)) {
+        const selected = body.payment_method;
+        const selectable = selected === 'cod' ? codEnabled : qrEnabled && (selected === 'bank_transfer' || selected === 'stripe');
+        if (selected !== undefined && (isLegacyDraft || !selectable)) {
             return json({ error: 'Payment method unavailable.' }, 400);
         }
+        const method = selected ?? (stripeEnabled ? 'stripe' : 'bank_transfer');
         const details = customer(body, !isLegacyDraft && packetaConfigured);
         if (!details) return json({ error: 'Please check your contact and shipping details and accept the order terms.' }, 400);
         // Honor references already shown to customers using the previous checkout.
@@ -160,8 +165,8 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
                     AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), body.country, details.note,
-                    env.ENVIRONMENT, body.language ?? 'cz', cod ? 'cod' : stripeOrder ? 'stripe' : 'bank_transfer',
-                    stripeOrder && !cod ? STRIPE_HOLD_SECONDS : null, details.packeta_point_id, details.packeta_point_name,
+                    env.ENVIRONMENT, body.language ?? 'cz', method,
+                    method === 'stripe' ? STRIPE_HOLD_SECONDS : null, details.packeta_point_id, details.packeta_point_name,
                     TERMS_VERSION, settings.version, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),

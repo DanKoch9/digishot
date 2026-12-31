@@ -83,6 +83,23 @@ function setup(t, origin = local) {
     return { env, order, sessions, creates, gateway, refunds, cookie, sqlite: db.sqlite, post, checkout };
 }
 
+test('dev checkout offers QR alongside Stripe without creating a Stripe hold for transfers', async t => {
+    const f = setup(t);
+    f.sqlite.exec("UPDATE shop_settings SET iban = ''");
+    const unavailable = await f.post('/api/orders', { ...f.order, payment_method: 'bank_transfer' });
+    assert.equal(unavailable.status, 400);
+    f.sqlite.exec("UPDATE shop_settings SET iban = 'CZ5855000000001265098001'");
+    const config = await handleRequest(new Request(local + '/api/shop/config'), f.env);
+    assert.equal((await config.json()).qr_enabled, true);
+    const bank = await f.post('/api/orders', { ...f.order, payment_method: 'bank_transfer' });
+    const { order } = await bank.json();
+    assert.equal(order.payment_method, 'bank_transfer');
+    assert.match(order.spayd, /\*ACC:CZ5855000000001265098001\*AM:1569\.00\*CC:CZK\*/);
+    assert.equal(f.sqlite.prepare('SELECT stripe_expires_at FROM shop_orders').get().stripe_expires_at, null);
+    const card = await f.post('/api/orders', { ...f.order, request_id: crypto.randomUUID(), payment_method: 'stripe' });
+    assert.equal((await card.json()).order.payment_method, 'stripe');
+});
+
 test('duplicate submissions reserve one camera and concurrent checkout retries reuse its Session', async t => {
     const f = setup(t);
     const responses = await Promise.all([f.post('/api/orders', f.order), f.post('/api/orders', f.order)]);
@@ -296,11 +313,14 @@ test('admin cancellation preserves a Stripe payment that completes before Checko
 test('production live mode requires an explicit switch and accepts a paid webhook after rollback', async t => {
     const origin = 'https://trydigishot.com';
     const f = setup(t, origin);
+    f.sqlite.exec("UPDATE shop_settings SET iban = 'CZ5855000000001265098001'");
     Object.assign(f.env, { STRIPE_SECRET_KEY: 'rk_live_fixture', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_live_fixture' });
     const bank = await f.post('/api/orders', { ...f.order, request_id: crypto.randomUUID() });
     assert.equal((await bank.json()).order.payment_method, 'bank_transfer');
 
     f.env.STRIPE_CHECKOUT_ENABLED = 'true';
+    const qr = await f.post('/api/orders', { ...f.order, payment_method: 'bank_transfer' });
+    assert.equal(qr.status, 400);
     const card = await f.post('/api/orders', { ...f.order, price_cents: 1, shipping_cents: 0 });
     assert.equal((await card.json()).order.total_cents, 156900);
     assert.ok((await f.checkout()).ok);

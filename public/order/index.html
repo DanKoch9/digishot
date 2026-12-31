@@ -59,6 +59,11 @@
             <div class="shop-fields shop-note-field">
               <label class="full-field"><span data-text="note">Poznámka k doručení (nepovinné)</span><textarea name="note" maxlength="500" rows="2"></textarea></label>
             </div>
+            <div id="online-options" hidden>
+              <h2 class="shop-section-label" data-text="paymentMethod">03 / Platba</h2>
+              <label class="shop-consent"><input id="order-card" type="radio" name="payment_method" value="stripe" checked disabled><span data-text="stripeTitle">Platba kartou</span></label>
+              <label class="shop-consent"><input id="order-qr" type="radio" name="payment_method" value="bank_transfer" disabled><span data-text="qrOption">QR platba – bankovní převod v Kč</span></label>
+            </div>
             <label id="cod-option" class="shop-consent" hidden><input id="order-cod" type="checkbox" name="payment_method" value="cod" disabled><span data-text="codOption">Dobírka – zaplatím při vyzvednutí</span></label>
             <label class="shop-consent"><input type="checkbox" name="accept_terms" required><span data-text="consent">Potvrzuji správnost údajů, souhlasím s obchodními podmínkami a odesílám objednávku s povinností platby.</span></label>
             <p class="shop-fineprint"><a href="/terms" data-text="termsLink">Obchodní podmínky</a> · <a href="/privacy" data-text="privacyLink">Ochrana osobních údajů</a></p>
@@ -108,6 +113,16 @@
               <img id="card-payment-camera" width="56" height="56" alt="">
               <span id="card-payment-product"></span>
               <strong id="card-payment-total"></strong>
+            </div>
+            <div id="card-security" hidden>
+              <strong>
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <rect x="4" y="10" width="16" height="11" rx="3"/>
+                  <path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/>
+                </svg>
+                <span data-text="stripeSecurity"></span>
+              </strong>
+              <p data-text="stripePrivacy"></p>
             </div>
             <div class="card-payment-form">
               <p id="card-payment-status" class="shop-fineprint" role="status" hidden></p>

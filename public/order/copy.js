@@ -1,5 +1,6 @@
 export const COPY = {
   cz: {
+    paymentMethod: '03 / Platba', qrOption: 'QR platba – bankovní převod v Kč',
     codOption: 'Dobírka – zaplatím při vyzvednutí',
     codIntro: 'Vyplň doručovací údaje a objednej na dobírku.',
     codTitle: 'Objednávka přijata.',
@@ -27,6 +28,8 @@ export const COPY = {
     deliveryEstimate: 'Doručení za 3–5 pracovních dnů od přijetí platby.',
     paymentTitle: 'Zaplať.\nA potvrď nám to.',
     stripeNote: 'Po odeslání objednávky zaplatíš kartou přes Stripe v Kč.',
+    stripeSecurity: 'Platbu zabezpečuje Stripe',
+    stripePrivacy: 'Platbu zpracovává Stripe. DigiShot nikdy neobdrží celé číslo karty ani bezpečnostní kód.',
     stripeIntro: 'Vyplň doručovací údaje a pokračuj k platbě kartou.',
     stripeTitle: 'Platba kartou', stripeTest: 'TESTOVACÍ PLATBA STRIPE · Použij testovací kartu.',
     stripePending: 'Čekáme na potvrzení platby od Stripe. Stav se automaticky aktualizuje.',
@@ -70,6 +73,7 @@ export const COPY = {
     confirmedTitle: 'Tvůj DigiShot.\nTvůj příběh.', cancelledTitle: 'Objednávka je zrušená.', expired: 'Datum splatnosti uplynulo. Než zaplatíš, napiš nám prosím e-mail.',
   },
   en: {
+    paymentMethod: '03 / Payment', qrOption: 'QR payment – bank transfer in CZK',
     codOption: 'Cash on delivery – pay at pickup',
     codIntro: 'Enter your delivery details to order with payment at pickup.',
     codTitle: 'Order received.',
@@ -97,6 +101,8 @@ export const COPY = {
     deliveryEstimate: 'Delivery in 3–5 working days after payment.',
     paymentTitle: 'Pay.\nThen let us know.',
     stripeNote: 'After placing your order, pay by card in CZK through Stripe.',
+    stripeSecurity: 'Secured by Stripe',
+    stripePrivacy: 'Stripe processes your payment. DigiShot never receives your full card number or security code.',
     stripeIntro: 'Enter your delivery details to continue to card payment.',
     stripeTitle: 'Card payment', stripeTest: 'STRIPE TEST PAYMENT · Use a test card.',
     stripePending: 'Waiting for Stripe to confirm your payment. This status updates automatically.',

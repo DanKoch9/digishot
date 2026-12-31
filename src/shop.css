@@ -21,6 +21,9 @@
 .card-payment-summary { display: flex; align-items: center; gap: 12px; margin: 20px 0; padding: 8px 12px; border-radius: 10px; background: var(--shop-panel); }
 .card-payment-summary img { flex: none; object-fit: contain; }
 .card-payment-summary strong { margin-inline-start: auto; white-space: nowrap; }
+#card-security { margin-bottom: 20px; font-size: .875rem; }
+#card-security strong { display: flex; align-items: center; gap: 7px; }
+#card-security p { margin: 4px 0 0 23px; color: var(--shop-muted); font-size: .8125rem; line-height: 1.55; }
 .card-payment-form { min-height: 240px; }
 .shop-page fieldset { border: 0; min-width: 0; }
 .shop-page fieldset:disabled { opacity: .55; }

@@ -164,8 +164,14 @@ for (const product of Object.values(VARIANTS)) {
 }
 function translate() {
   const cod = byId('order-cod');
+  const card = byId('order-card');
+  const qr = byId('order-qr');
+  byId('online-options').hidden = card.disabled = qr.disabled = !config?.qr_enabled;
+  cod.type = config?.qr_enabled ? 'radio' : 'checkbox';
   byId('cod-option').hidden = cod.disabled = !config?.cod_enabled;
   if (cod.disabled) cod.checked = false;
+  if (qr.disabled) qr.checked = false;
+  if (!qr.checked && !cod.checked) card.checked = true;
   document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
   document.title = `DigiShot | ${lang === 'en' ? 'Order' : 'Objednávka'}`;
   document.querySelectorAll('[data-text]').forEach(el => {
@@ -174,8 +180,8 @@ function translate() {
     if (cod.checked && key === 'intro') key = 'codIntro';
     if (cod.checked && key === 'deliveryEstimate') key = 'codEstimate';
     if (cod.checked && key === 'summaryNote') key = 'codSummary';
-    if (config?.stripe_checkout_enabled && key === 'paymentNote') key = 'stripeNote';
-    if (config?.stripe_checkout_enabled && key === 'intro') key = 'stripeIntro';
+    if (config?.stripe_checkout_enabled && card.checked && key === 'paymentNote') key = 'stripeNote';
+    if (config?.stripe_checkout_enabled && card.checked && key === 'intro') key = 'stripeIntro';
     if (packetaEnabled() && key === 'deliveryInfo') key = 'packetaDeliveryInfo';
     el.textContent = t(key);
   });
@@ -192,7 +198,7 @@ const theme = getPreference('digishot_theme');
 if (theme === 'light') document.documentElement.classList.remove('dark');
 initPreferences({ onLanguage(value) { lang = value; translate(); }, onCurrency() { setPreference('digishot_currency', 'CZK'); } });
 document.querySelectorAll('#site-preferences select')[1]?.remove();
-byId('order-cod').addEventListener('change', translate);
+for (const id of ['order-card', 'order-qr', 'order-cod']) byId(id).addEventListener('change', translate);
 selectVariant(variant); translate();
 
 function showPayment(value, focus = true) {
@@ -212,6 +218,7 @@ function showPayment(value, focus = true) {
   byId('payment-status').textContent = stripeExpired ? t('stripeExpired') : stripeUnpaid && isReturn ? t('stripePending') : view.status;
   byId('resume-payment').hidden = !(stripeUnpaid && isReturn && !stripeExpired);
   byId('card-payment').hidden = !cardPayment;
+  byId('card-security').hidden = !cardPayment || !value.test;
   if (cardPayment) {
     const product = VARIANTS[value.variant];
     const camera = byId('card-payment-camera');
@@ -570,8 +577,8 @@ byId('order-form').addEventListener('submit', async event => {
   error(); busy = true; syncSubmit();
   try {
     credentials ||= newCredentials();
-    if (!saveReceiptCredentials(credentials) && config.stripe_checkout_enabled && !byId('order-cod').checked) throw new Error(t('receiptStorageFailed'));
     const fields = Object.fromEntries(new FormData(event.currentTarget));
+    if (!saveReceiptCredentials(credentials) && config.stripe_checkout_enabled && (!fields.payment_method || fields.payment_method === 'stripe')) throw new Error(t('receiptStorageFailed'));
     const delivery = selectedPacketaPoint ? {
       street: selectedPacketaPoint.street,
       city: selectedPacketaPoint.city,
