@@ -88,7 +88,9 @@ export function renderVariant(variantId) {
   });
 
   document.querySelectorAll('.variant-select-card').forEach(button => {
-    button.setAttribute('aria-pressed', String(button.dataset.variant === variantId));
+    const selected = button.dataset.variant === variantId;
+    button.setAttribute('aria-pressed', String(selected));
+    if (selected) document.getElementById('selected-color').textContent = button.textContent.trim();
   });
 
   // Update Modal Variant Buttons Active State

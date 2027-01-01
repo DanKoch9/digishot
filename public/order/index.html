@@ -64,6 +64,10 @@
               <label class="payment-option">
                 <input id="order-card" type="radio" name="payment_method" value="stripe" checked disabled>
                 <span data-text="stripeTitle">Platba kartou</span>
+                <span class="flex gap-2 ml-auto bg-white p-2 rounded">
+                  <img src="/assets/logos/apple-pay.svg" alt="Apple Pay" width="28" height="12">
+                  <img src="/assets/logos/google-pay.svg" alt="Google Pay" width="30" height="12">
+                </span>
               </label>
               <label id="qr-option" class="payment-option" hidden>
                 <input id="order-qr" type="radio" name="payment_method" value="bank_transfer" disabled>
