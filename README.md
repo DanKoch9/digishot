@@ -46,7 +46,7 @@ digishot/
 │   ├── product.js                # Camera colors, selectors and pricing
 │   ├── images.js                 # Generated image manifest and image helper
 │   ├── dialogs.js                # Shared focus management and scroll lock
-│   ├── effects.js                # Audio, flash and confetti
+│   ├── effects.js                # UI click sound
 ├── src/
 │   ├── assets/                   # Original PNG artwork; never served directly
 │   │   ├── cameras/
@@ -85,7 +85,7 @@ browser fallbacks and the lightbox; they are intentional, not duplicate sources.
 ---
 
 ## Analytics & Site Preferences
-- **Automatic GA4**: `public/analytics.js` loads Google Analytics (`G-MD685Y3XDW`) and sends an initial page view once the document is parsed on `https://trydigishot.com` and `https://www.trydigishot.com`. Local and preview origins do not load analytics.
+- **Automatic GA4**: `public/analytics.js` loads Google Analytics (`G-Q3JYTK9CNQ`) and sends an initial page view once the document is parsed on `https://trydigishot.com` and `https://www.trydigishot.com`. Local and preview origins do not load analytics.
 - **No consent banner**: Cookiebot and the footer cookie controls are removed. Analytics storage is enabled immediately; advertising storage, advertising personalization and Google signals remain disabled. GA cookies are host-only, expire after 180 days and do not refresh their expiry on each visit.
 - **Site preferences**: Theme and language preferences are stored in `localStorage`.
 - **Dark Pattern Eradication**: Completely removed algorithmic fake queue generators (`Math.random() * 300 + 1421`), unverified social proof badges, and artificial database offsets under EU Directive 2005/29/EC, the Omnibus Directive 2019/2161, and EU Digital Services Act Article 25.
@@ -139,10 +139,7 @@ code that uses them.
 ---
 
 ## 🎨 Interactive Features Rebuilt
-1. **Interactive Camera Flash**: Click the camera render for procedural Web Audio shutter sound + capacitor whine + fullscreen flash overlay with vintage camera HUD.
-2. **Interactive Phone Cable Sync**: Click `⚡ Zapojit kabel do telefonu` in the "How It Works" section to simulate instant USB-C photo transfer with live progress bar and memory dump.
-3. **Interactive Before/After Slider**: Real-time slider comparing sterile smartphone AI photos vs raw DigiShot xenon flash & grain.
-4. **Interactive 5-Colorway Picker**: Smooth transitions across all 5 editions with live stock counters and box contents.
-5. **Interactive Gallery & Lightbox**: Open high-resolution photo views from the gallery thumbnails.
-6. **Bilingual i18n**: Instant client-side toggle between Czech and English.
-7. **Dark / Light Mode**: Sleek Y2K dark mode (`#090A0E`) and retro light mode with persistent preference.
+1. **Interactive 5-Colorway Picker**: Smooth transitions across all 5 editions with live stock counters and box contents.
+2. **Interactive Gallery & Lightbox**: Open high-resolution photo views from the gallery thumbnails.
+3. **Bilingual i18n**: Instant client-side toggle between Czech and English.
+4. **Dark / Light Mode**: Sleek Y2K dark mode (`#090A0E`) and retro light mode with persistent preference.

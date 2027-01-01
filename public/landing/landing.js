@@ -3,9 +3,9 @@ import { renderPricing, setShopPrice, stockAnnouncement } from '../product.js';
 let settings;
 const copy = {
   cz: { 'landing-title': 'Cvak. Blesk. Hotovo.', 'landing-subtitle': 'Foťák bez displeje. Fotky jako z roku 2005. Tvůj příští příběh začíná tady.',
-    'landing-cta-text': 'Objednat foťák →', 'landing-microcopy': 'Vybereš barvu, vyplníš adresu a zaplatíš pohodlně kartou.' },
+    'landing-cta-text': 'Objednat foťák', 'landing-microcopy': 'Vybereš barvu, vyplníš adresu a zaplatíš pohodlně kartou.' },
   en: { 'landing-title': 'Snap. Flash. Done.', 'landing-subtitle': 'A screenless camera. Photos like it’s 2005. Your next story starts here.',
-    'landing-cta-text': 'Order camera →', 'landing-microcopy': 'Choose your colour, add your address and pay by card.' },
+    'landing-cta-text': 'Order camera', 'landing-microcopy': 'Choose your colour, add your address and pay by card.' },
 };
 function render(lang) {
   document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
@@ -16,13 +16,12 @@ function render(lang) {
   availability.hidden = !availability.textContent;
 }
 if (getPreference('digishot_theme') === 'light') document.documentElement.classList.remove('dark');
-initPreferences({ onLanguage: render, onCurrency() {} });
-document.querySelectorAll('#site-preferences select')[1]?.remove();
+initPreferences({ onLanguage: render });
 render(getPreference('digishot_lang') === 'en' ? 'en' : 'cz');
 fetch('/api/shop/config', { cache: 'no-store' }).then(async response => {
   if (!response.ok) return;
   settings = await response.json();
   setShopPrice(settings.price_cents);
-  renderPricing('CZK');
+  renderPricing();
   render(document.documentElement.lang === 'en' ? 'en' : 'cz');
 }).catch(() => {});

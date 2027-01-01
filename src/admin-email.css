@@ -184,7 +184,7 @@
 .email-admin .studio-order-emails form { margin-top: 12px; align-items: flex-end; }
 .email-admin .studio-order-emails input { display: block; margin-top: 4px; padding: 8px; font-size: 12px; }
 .email-admin .studio-badge[data-status="awaiting_payment"] { background: #f6eedc; color: #8b6c30; }
-.email-admin .studio-badge[data-status="paid"], .email-admin .studio-badge[data-status="shipped"] { background: #e9f1e3; color: #4f7040; }
+.email-admin .studio-badge[data-status="paid"], .email-admin .studio-badge[data-status="exported"] { background: #e9f1e3; color: #4f7040; }
 .email-admin .studio-badge[data-status="cancelled"] { background: #eff1ed; color: var(--studio-muted); }
 .email-admin .studio-load-older { margin-top: 20px; }
 .email-admin .studio-payment-settings { padding: 26px; margin-bottom: 28px; border: 1px solid var(--studio-line); background: var(--studio-surface); border-radius: 10px; }

@@ -5,9 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { BOOTSTRAP_STATEMENTS } from '../src/server/lib/schema.ts';
 import { PASSWORD_HASH, PASSWORD } from './helpers/admin-session.mjs';
-import { workerModules } from './helpers/worker-modules.mjs';
+import { bootstrapD1, workerModules } from './helpers/worker-modules.mjs';
 
 const origin = 'https://admin.trydigishot.com';
 const fixture = `
@@ -47,7 +46,7 @@ test('PBKDF2 login and persisted login caps run inside the real Durable Object r
     let mf = runtime();
     t.after(() => mf.dispose());
     const db = await mf.getD1Database('DB');
-    await db.batch(BOOTSTRAP_STATEMENTS.map(sql => db.prepare(sql)));
+    await bootstrapD1(db);
     const login = password => mf.dispatchFetch(origin + '/api/admin/auth/login', {
         method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ password }),
     });

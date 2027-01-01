@@ -3,9 +3,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { BOOTSTRAP_STATEMENTS } from '../src/server/lib/schema.ts';
 import { PASSWORD_HASH, SESSION_TOKEN, digest } from './helpers/admin-session.mjs';
-import { workerModules } from './helpers/worker-modules.mjs';
+import { bootstrapD1, workerModules } from './helpers/worker-modules.mjs';
 
 // Wrap the real entrypoint to observe native email arguments and waitUntil.
 // Routing, SQL, order notifications and Durable Objects are production code.
@@ -19,7 +18,7 @@ const fixture = `
         const customer = isCampaign ? 'subscriber@example.com' : 'buyer@example.com';
         let calls = 0;
         const env = {
-            ...bindings, ENVIRONMENT: 'production',
+            ...bindings, ENVIRONMENT: 'production', BANK_TRANSFER_ENABLED: 'true',
             ORDER_SENDING_ENABLED: 'true',
             ALLOWED_ORIGINS: 'https://trydigishot.com',
             TURNSTILE_HOSTNAMES: 'trydigishot.com', TURNSTILE_SECRET: 'fixture-secret',
@@ -45,7 +44,7 @@ const fixture = `
                     !raw.includes('charset=UTF-8') || !raw.includes('Content-Transfer-Encoding: base64')) {
                     throw new Error('Expected encoded MIME alternatives');
                 }
-                if (!isCampaign && !raw.includes('filename="obchodni-podminky-2026-12-28.pdf"')) {
+                if (!isCampaign && !raw.includes('filename="obchodni-podminky-2027-01-01.pdf"')) {
                     throw new Error('Missing customer terms');
                 }
                 calls++;
@@ -92,17 +91,13 @@ const fixture = `
         const soldOut = await checkout();
         await Promise.all(tasks);
         const notification = await env.DB.prepare('SELECT status, provider_message_id FROM shop_order_notifications').first();
-        const statusUpdates = [];
-        for (const [previous, status] of [['awaiting_payment', 'paid'], ['paid', 'shipped']]) {
-            const updated = await worker.fetch(new Request('https://admin.trydigishot.com/api/admin/shop/orders/1/status', {
-                method: 'POST', headers: adminHeaders,
-                body: JSON.stringify({ previous, status }),
-            }), env, ctx);
-            statusUpdates.push(updated.status);
-            await Promise.all(tasks);
-        }
+        const updated = await worker.fetch(new Request('https://admin.trydigishot.com/api/admin/shop/orders/1/status', {
+            method: 'POST', headers: adminHeaders,
+            body: JSON.stringify({ previous: 'awaiting_payment', status: 'paid' }),
+        }), env, ctx);
+        await Promise.all(tasks);
         const customerEmails = (await env.DB.prepare('SELECT step, status FROM shop_customer_notifications ORDER BY id').all()).results;
-        return Response.json({ calls, status: response.status, order: (await response.json()).order, notification, customerEmails, statusUpdates,
+        return Response.json({ calls, status: response.status, order: (await response.json()).order, notification, customerEmails, paymentUpdate: updated.status,
             restockStatus: restock.status, soldOutStatus: soldOut.status, soldOutCode: (await soldOut.json()).code });
     } };
 `;
@@ -117,8 +112,8 @@ test('actual entrypoint sends order notifications and campaign emails through th
             compatibilityDate: '2025-02-04', compatibilityFlags: ['nodejs_compat'],
             d1Databases: ['DB'],
             serviceBindings: { ASSETS(request) {
-                assert.equal(new URL(request.url).pathname, '/terms/2026-12-28-cz.pdf');
-                return new Response(readFileSync(new URL('../public/terms/2026-12-28-cz.pdf', import.meta.url)));
+                assert.equal(new URL(request.url).pathname, '/terms/2027-01-01-cz.pdf');
+                return new Response(readFileSync(new URL('../public/terms/2027-01-01-cz.pdf', import.meta.url)));
             } },
             durableObjects: { SHOP_RATE_LIMITER: { className: 'WaitlistRateLimiter', useSQLite: true } },
             outboundService: async request => {
@@ -131,7 +126,7 @@ test('actual entrypoint sends order notifications and campaign emails through th
     }));
     t.after(() => mf.dispose());
     const db = await mf.getD1Database('DB');
-    await db.batch(BOOTSTRAP_STATEMENTS.map(sql => db.prepare(sql)));
+    await bootstrapD1(db);
     const response = await mf.dispatchFetch('https://example.test/');
     assert.equal(response.status, 200, await response.clone().text());
     const order = await response.json();
@@ -139,13 +134,13 @@ test('actual entrypoint sends order notifications and campaign emails through th
     assert.equal(order.status, 201);
     assert.equal(order.soldOutStatus, 409);
     assert.equal(order.soldOutCode, 'OUT_OF_STOCK');
-    assert.equal(order.calls, 4);
+    assert.equal(order.calls, 3);
     assert.equal(order.order.total_cents, 149000);
     assert.equal(order.order.status, 'awaiting_payment');
     assert.deepEqual(order.notification, { status: 'sent', provider_message_id: 'native-accepted-order' });
-    assert.deepEqual(order.statusUpdates, [200, 200]);
+    assert.equal(order.paymentUpdate, 200);
     assert.deepEqual(order.customerEmails, [
-        { step: 'awaiting_payment', status: 'sent' }, { step: 'paid', status: 'sent' }, { step: 'shipped', status: 'sent' },
+        { step: 'awaiting_payment', status: 'sent' }, { step: 'paid', status: 'sent' },
     ]);
 
     const newsletter = await mf.dispatchFetch('https://example.test/campaign');

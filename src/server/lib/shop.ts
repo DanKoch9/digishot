@@ -136,7 +136,7 @@ export function orderNumber(order: Pick<ShopOrder, 'id'>): string {
     return `DS-${String(order.id).padStart(7, '0')}`;
 }
 
-export function paymentDetails(order: OrderPayment) {
+export function paymentDetails(order: OrderPayment, env?: Pick<ServerEnv, 'BANK_TRANSFER_ENABLED'>) {
     const number = orderNumber(order);
     const total = order.price_cents + order.shipping_cents;
     const receipt = { number, variant: order.variant, status: order.status, price_cents: order.price_cents,
@@ -147,6 +147,7 @@ export function paymentDetails(order: OrderPayment) {
         status: order.stripe_refunded_cents >= total ? 'refunded' : order.status,
         expires_at: order.stripe_expires_at,
     };
+    if (env?.BANK_TRANSFER_ENABLED !== 'true') return receipt;
     const message = order.message_template.replaceAll('{order}', number).replaceAll('{vs}', order.variable_symbol).slice(0, 60);
     // ASCII transliteration keeps Czech bank interoperability and compact codes.
     const encode = (text: string) => encodeURIComponent(text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase())

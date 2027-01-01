@@ -12,7 +12,7 @@ function element(tag, className, text) {
 // Orders share the dashboard's connection, request cancellation and action lock.
 export function createOrders({ api, run, status, focusKey }) {
     const money = cents => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK' }).format(cents / 100);
-    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', shipped: 'Shipped', cancelled: 'Cancelled', invoice: 'Invoice', credit_note: 'Credit note', proof: 'Proof of purchase' };
+    const labels = { awaiting_payment: 'Awaiting payment', claimed_payment: 'Claimed payment', paid: 'Paid', exported: 'Exported', cancelled: 'Cancelled', invoice: 'Invoice', credit_note: 'Credit note', proof: 'Proof of purchase' };
     const emailStatus = value => value === 'sent' ? 'accepted by email provider' : value;
     let settings, nextBefore, count = 0, loaded = false;
     let orderStatus = '', viewRevision = 0;
@@ -63,7 +63,7 @@ export function createOrders({ api, run, status, focusKey }) {
         saleLabel.append(sale);
         form.append(saleLabel);
         const delivery = element('input');
-        if (order.status === 'shipped') {
+        if (order.packeta_exported_at) {
             delivery.type = 'date';
             delivery.required = proof || cod;
             delivery.min = sale.value;
@@ -105,8 +105,9 @@ export function createOrders({ api, run, status, focusKey }) {
         const top = element('div', 'studio-campaign-top');
         const title = element('div');
         title.append(heading, element('p', 'studio-campaign-date', `${order.created_at} UTC · ${order.variant} · 1 camera`));
-        const badge = element('span', 'studio-badge', labels[order.status] || order.status);
-        badge.dataset.status = order.status;
+        const stage = order.packeta_exported_at && order.status !== 'cancelled' ? 'exported' : order.status;
+        const badge = element('span', 'studio-badge', labels[stage] || stage);
+        badge.dataset.status = stage;
         top.append(title, badge);
         const details = element('div', 'studio-order-details');
         const customer = element('div');
@@ -155,12 +156,9 @@ export function createOrders({ api, run, status, focusKey }) {
             notifications.append(element('p', '', `Customer · ${labels[job.step]} · ${emailStatus(job.status)}${job.error_code ? ` (${job.error_code})` : ''}`));
         }
         const actions = element('div', 'studio-order-actions');
-        const transitions = { awaiting_payment: [cod ? 'shipped' : 'paid', 'cancelled'], claimed_payment: ['paid', 'cancelled'], paid: ['shipped', 'cancelled'] };
-        for (const value of transitions[order.status] || []) {
-            if (value === 'shipped' && order.credit_note_number) continue;
-            if (stripe && (value === 'paid'
-                || order.status === 'paid' && (value === 'cancelled' || order.stripe_refund_status
-                    || order.stripe_refunded_cents || order.stripe_disputed))) continue;
+        const transitions = { awaiting_payment: stripe || cod ? ['cancelled'] : ['paid', 'cancelled'],
+            claimed_payment: ['paid', 'cancelled'], paid: stripe ? [] : ['cancelled'] };
+        for (const value of order.packeta_exported_at ? [] : transitions[order.status] || []) {
             const cancelStripe = stripe && value === 'cancelled';
             actions.append(action(cancelStripe ? 'Cancel order' : `Mark ${labels[value].toLowerCase()}`, async () => {
                 await api(`orders/${order.id}/status`, 'POST', { status: value, previous: order.status });
@@ -169,7 +167,7 @@ export function createOrders({ api, run, status, focusKey }) {
             }, cancelStripe ? `Cancel order ${order.payment.number} and close Stripe checkout?`
                 : `${order.payment.number}: mark ${labels[value].toLowerCase()}?${value === 'paid' ? ' Verify the transfer in your bank first.' : ''}`));
         }
-        if (stripe && ['paid', 'shipped'].includes(order.status) && order.has_stripe_session && !order.stripe_disputed
+        if (stripe && order.status === 'paid' && order.has_stripe_session && !order.stripe_disputed
             && order.stripe_refund_status !== 'succeeded') {
             const label = order.stripe_refund_status === 'pending' ? 'Check or retry refund' : 'Refund remaining payment';
             const refund = element('button', 'studio-button studio-secondary', label);
@@ -215,7 +213,7 @@ export function createOrders({ api, run, status, focusKey }) {
             if ([order.status, 'paid', 'invoice', 'credit_note', 'proof'].includes(job.step) && ['failed', 'uncertain'].includes(job.status)) actions.append(retryButton(order, job.step));
         }
         article.append(top, details, notifications);
-        if (order.can_issue_invoice || (order.invoice_number && order.status === 'shipped' && !order.delivery_date)) {
+        if (order.can_issue_invoice || (order.invoice_number && order.packeta_exported_at && !order.delivery_date)) {
             article.append(purchaseDocument(order));
         }
         if (actions.children.length) {
@@ -374,7 +372,6 @@ export function createShipping({ api, run, status, invalidateOrders }) {
         all.disabled = locked || !rows.size;
         byId('shipping-count').textContent = `Select all loaded (${orders.length} of ${rows.size} selected)`;
         byId('shipping-export').disabled = locked || !orders.length || missingPoint;
-        byId('shipping-ship').disabled = locked || !orders.length || cannotShip;
         byId('shipping-hint').textContent = [
             missingPoint ? 'CSV export requires a pickup point on every selected order.' : '',
             cannotShip ? 'Shipping requires payment or cash on delivery and no credit, refund or dispute.' : '',
@@ -476,19 +473,10 @@ export function createShipping({ api, run, status, invalidateOrders }) {
         link.href = URL.createObjectURL(file);
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        invalidateOrders();
         await refresh();
         status(environment === 'production' ? `Exported ${orders.length} orders. Upload the CSV manually in Packeta.`
             : 'Test CSV downloaded. Do not upload it to Packeta.', 'success');
-    }));
-    byId('shipping-ship').addEventListener('click', () => run(async () => {
-        const orders = selected();
-        const missing = orders.filter(order => !order.packeta_barcode).length;
-        const warning = missing ? `\n${missing} will have no tracking link.` : '';
-        if (!confirm(`Mark ${orders.length} orders shipped and queue customer emails?${warning}`)) return;
-        const { shipped } = await api('shipping/ship', 'POST', { ids: orders.map(order => order.id), confirm: 'SHIP' });
-        invalidateOrders();
-        await refresh();
-        status(`Marked ${shipped} orders shipped.`, 'success');
     }));
     return { refresh, updateControls, reset };
 }

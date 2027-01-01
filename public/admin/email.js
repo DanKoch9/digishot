@@ -28,7 +28,7 @@ const orderViews = {
     'awaiting-payment-orders': 'awaiting_payment',
     'claimed-payment-orders': 'claimed_payment',
     'paid-orders': 'paid',
-    'shipped-orders': 'shipped',
+    'exported-orders': 'exported',
     'cancelled-orders': 'cancelled',
 };
 const shopApi = (path, method = 'GET', body) => api(`/${path}`, body, method, '/api/admin/shop');

@@ -34,7 +34,7 @@ export const VARIANTS = {
 };
 
 export function deliveryLabel(language) {
-  return language === 'en' ? 'Delivery in 3–5 working days' : 'Doručení za 3–5 pracovních dnů';
+  return language === 'en' ? 'Delivery in 3–5 working days from receipt of your order' : 'Doručení za 3–5 pracovních dnů od obdržení objednávky';
 }
 
 export function stockAnnouncement(settings, language) {
@@ -119,9 +119,9 @@ export function setShopPrice(cents) { if (Number.isSafeInteger(cents) && cents >
 
 const LIST_PRICE_CENTS = 189000;
 
-export function renderPricing(currency) {
+export function renderPricing() {
   const en = document.documentElement?.lang === 'en';
-  const fmt = cents => new Intl.NumberFormat(currency === 'EUR' ? 'en-GB' : 'cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
+  const fmt = cents => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
   const active = fmt(shopPriceCents);
   const saving = LIST_PRICE_CENTS - shopPriceCents;
   const save = saving > 0 ? `−${fmt(saving)}` : '';

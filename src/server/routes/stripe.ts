@@ -52,7 +52,7 @@ export async function createCheckoutSession(request: Request, env: ServerEnv) {
         WHERE request_id = ? AND receipt_hash = ? AND environment = ? AND payment_method = 'stripe'`)
         .bind(order_id, await hashToken(token), env.ENVIRONMENT).first<PendingOrder & { status: string }>();
     if (!order) return json({ error: 'Order not found' }, 404);
-    if (order.status === 'paid' || order.status === 'shipped') {
+    if (order.status === 'paid') {
         return json({ error: 'Payment already confirmed', code: 'PAYMENT_PENDING' }, 409);
     }
     if (order.status !== 'awaiting_payment' || order.stripe_expires_at <= Date.now() / 1000) {
@@ -124,7 +124,7 @@ async function applyPaidSession(env: ServerEnv, session: Stripe.Checkout.Session
         WHERE request_id = ? AND environment = ? AND payment_method = 'stripe'`)
         .bind(orderId, env.ENVIRONMENT).first<{ stripe_session_id: string; stripe_payment_intent_id: string | null; status: string; total: number }>();
     if (previous && (previous.stripe_session_id !== session.id || previous.total !== session.amount_total
-        || !['paid', 'shipped'].includes(previous.status)
+        || previous.status !== 'paid'
         || (previous.stripe_payment_intent_id && previous.stripe_payment_intent_id !== intent))) {
         console.error(JSON.stringify({ event: 'stripe_paid_order_mismatch', stripe_session_id: session.id }));
     } else if (previous && !previous.stripe_payment_intent_id) {
@@ -226,7 +226,7 @@ export async function refundStripeOrder(env: ServerEnv, id: number, ctx?: Execut
     try {
         const order = await env.DB.prepare(`SELECT request_id, stripe_session_id, stripe_payment_intent_id
             FROM shop_orders WHERE id = ? AND environment = ? AND payment_method = 'stripe'
-              AND status IN ('paid', 'shipped') AND stripe_disputed = 0`)
+              AND status = 'paid' AND stripe_disputed = 0`)
             .bind(id, env.ENVIRONMENT).first<{ request_id: string; stripe_session_id: string; stripe_payment_intent_id: string | null }>();
         if (!order?.stripe_session_id) return json({ error: 'This order cannot be refunded here' }, 409);
         if (!order.stripe_payment_intent_id) {
@@ -237,7 +237,7 @@ export async function refundStripeOrder(env: ServerEnv, id: number, ctx?: Execut
             stripe_refund_requested_at = CASE WHEN stripe_refund_status = 'pending'
                 THEN stripe_refund_requested_at ELSE ? END,
             stripe_reconcile_after = unixepoch() + 60
-            WHERE id = ? AND environment = ? AND payment_method = 'stripe' AND status IN ('paid', 'shipped')
+            WHERE id = ? AND environment = ? AND payment_method = 'stripe' AND status = 'paid'
               AND stripe_payment_intent_id IS NOT NULL AND stripe_disputed = 0
               AND stripe_refunded_cents < price_cents + shipping_cents
             RETURNING id, stripe_payment_intent_id, stripe_refund_requested_at, stripe_refund_status, price_cents + shipping_cents AS total`)

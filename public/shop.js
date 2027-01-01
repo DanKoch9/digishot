@@ -41,7 +41,7 @@ export function createShop({ getLanguage, getVariant }) {
       const response = await fetch('/api/shop/config', { cache: 'no-store' });
       if (!response.ok) throw new Error('Shop configuration unavailable');
       settings = await response.json(); countdown.update(settings);
-      setShopPrice(settings.price_cents); renderPricing('CZK'); render();
+      setShopPrice(settings.price_cents); renderPricing(); render();
       const delay = shopOpeningDelay(settings);
       if (delay !== null) refreshTimer = setTimeout(refresh, delay);
     } catch {
@@ -50,8 +50,6 @@ export function createShop({ getLanguage, getVariant }) {
   }
   function init() {
     render();
-    document.querySelectorAll('#site-preferences select')[1]?.remove();
-    const euro = document.getElementById('currency-eur'); if (euro) euro.hidden = true;
     void refresh();
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) void refresh();

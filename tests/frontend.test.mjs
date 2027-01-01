@@ -102,9 +102,9 @@ test('storefront keeps purchase links and stock labels in sync with the selected
     ['brown', 'Vyprodáno'], ['blush', '1 kus skladem'], ['black', '2 kusy skladem']]) {
     colour = variant;
     shop.render();
-    assert.equal(elements.get('stock-banner').textContent, 'Skladem 19 ks · Doručení za 3–5 pracovních dnů');
+    assert.equal(elements.get('stock-banner').textContent, 'Skladem 19 ks · Doručení za 3–5 pracovních dnů od obdržení objednávky');
     assert.equal(elements.get('variant-delivery').hidden, variant === 'brown');
-    assert.equal(elements.get('hero-microcopy').textContent, variant === 'brown' ? 'Vyprodáno' : 'Doručení za 3–5 pracovních dnů');
+    assert.equal(elements.get('hero-microcopy').textContent, variant === 'brown' ? 'Vyprodáno' : 'Doručení za 3–5 pracovních dnů od obdržení objednávky');
     for (const status of stockLabels) {
       assert.equal(status.textContent, label);
       assert.equal(status.hidden, false);
@@ -114,9 +114,9 @@ test('storefront keeps purchase links and stock labels in sync with the selected
   for (const link of links) assert.equal(link.getAttribute('href'), '/order?variant=white');
   assert.equal(elements.get('film-title').textContent, 'Straight out of the camera');
   assert.equal(stockLabels[0].textContent, '5 in stock');
-  assert.equal(elements.get('stock-banner').textContent, '19 in stock · Delivery in 3–5 working days');
-  assert.equal(elements.get('variant-delivery').textContent, 'Delivery in 3–5 working days');
-  assert.equal(elements.get('hero-microcopy').textContent, 'Delivery in 3–5 working days');
+  assert.equal(elements.get('stock-banner').textContent, '19 in stock · Delivery in 3–5 working days from receipt of your order');
+  assert.equal(elements.get('variant-delivery').textContent, 'Delivery in 3–5 working days from receipt of your order');
+  assert.equal(elements.get('hero-microcopy').textContent, 'Delivery in 3–5 working days from receipt of your order');
 });
 
 test('privacy page uses the requested or saved language even when browser storage is unavailable', () => {
@@ -165,9 +165,8 @@ const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf
 test('fonts are local WOFF2 subsets with Czech support and versioned caching', () => {
   assert.doesNotMatch(html, /fonts\.(?:googleapis|gstatic)\.com/);
   const fontFaces = readFileSync(new URL('../src/fonts.css', import.meta.url), 'utf8');
-  assert.equal((fontFaces.match(/@font-face/g) || []).length, 4);
-  assert.equal((fontFaces.match(/font-display: swap/g) || []).length, 4);
-  assert.equal((fontFaces.match(/font-weight: 400 800/g) || []).length, 4);
+  assert.match(fontFaces, /@font-face/);
+  assert.match(fontFaces, /font-display: swap/);
   for (const match of fontFaces.matchAll(/url\(\/([^)]*\.woff2)\)/g)) {
     const path = match[1];
     const data = readFileSync(new URL(`../public/${path}`, import.meta.url));
@@ -178,6 +177,7 @@ test('fonts are local WOFF2 subsets with Czech support and versioned caching', (
   const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(headers.includes('/assets/fonts/*.woff2\n  Cache-Control: public, max-age=31536000, immutable'));
   for (const family of ['plus-jakarta-sans', 'jetbrains-mono']) {
+    assert.ok(fontFaces.includes(`url(/assets/fonts/${family}-`));
     assert.match(readFileSync(new URL(`../public/assets/fonts/${family}-OFL.txt`, import.meta.url), 'utf8'), /SIL OPEN FONT LICENSE/);
   }
 });

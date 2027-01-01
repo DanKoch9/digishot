@@ -11,6 +11,7 @@ declare global {
             EMAIL_ADMIN_TOKEN?: string;
             EMAIL_ADMIN_TOKEN_DEV?: string;
             SHOP_OPENS_AT?: string;
+            BANK_TRANSFER_ENABLED?: string;
         }
     }
 }

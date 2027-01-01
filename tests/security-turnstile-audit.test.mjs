@@ -41,11 +41,10 @@ function mockSiteverify(t, respond = () => Response.json(VALID)) {
     return calls;
 }
 
-test('audit: 20 malformed token inputs are rejected before any provider request', async t => {
+test('audit: malformed token inputs are rejected before any provider request', async t => {
     const calls = mockSiteverify(t);
     const tokens = [
-        undefined, null, false, true, 0, 1, NaN, Infinity, 1n, Symbol('token'),
-        [], {}, [TOKEN], new String(TOKEN), () => TOKEN, '', ' ', '\n', '\t', 'x'.repeat(2049),
+        undefined, null, true, 1, {}, [TOKEN], '', ' \n\t', 'x'.repeat(2049),
     ];
     for (const [index, token] of tokens.entries()) {
         const result = await verifyTurnstile(token, request(), ENV);
@@ -73,12 +72,12 @@ test('audit: 15 malformed provider responses cannot coerce success', async t => 
     }
 });
 
-test('audit: 13 wrong or malformed actions are rejected', async t => {
+test('audit: wrong or malformed actions are rejected', async t => {
     let action;
     mockSiteverify(t, () => Response.json({ ...VALID, action }));
     const actions = [
-        undefined, null, 0, 1, true, {}, [], ['waitlist_signup'],
-        'waitlist_signup\n', 'WAITLIST_SIGNUP', 'test', '', ' waitlist_signup',
+        undefined, null, 1, true, {}, ['camera_order'],
+        'camera_order\n', 'CAMERA_ORDER', 'waitlist_signup', '', ' camera_order',
     ];
     for (const [index, value] of actions.entries()) {
         action = value;

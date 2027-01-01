@@ -5,7 +5,7 @@ import type { ServerEnv } from '../env.ts';
 
 export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, step: string): Promise<OrderEmailMessage> {
     const en = order.language === 'en';
-    const pay = paymentDetails(order);
+    const pay = paymentDetails(order, env);
     const stripe = order.payment_method === 'stripe';
     const money = (cents: number) => new Intl.NumberFormat(en ? 'en-GB' : 'cs-CZ', {
         style: 'currency', currency: 'CZK',
@@ -15,38 +15,32 @@ export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, ste
         : { blush: 'Růžová', white: 'Bílá', brown: 'Hnědá', purple: 'Fialová', black: 'Černá' };
     const subjects: Record<string, string> = en
         ? { awaiting_payment: 'Order received — awaiting payment', claimed_payment: 'Payment awaiting confirmation',
-            paid: 'Payment received', shipped: 'Your camera has shipped' }
+            paid: 'Payment received' }
         : { awaiting_payment: 'Objednávka přijata — čekáme na platbu', claimed_payment: 'Platba čeká na potvrzení',
-            paid: 'Platba přijata', shipped: 'Foťák je na cestě' };
+            paid: 'Platba přijata' };
     const updates: Record<string, string> = en
         ? { awaiting_payment: stripe ? 'Complete your Stripe payment in the tab where you placed your order.'
                 : 'Thank you for your order. Please pay by bank transfer using the details below.',
             claimed_payment: 'Thanks for letting us know you’ve sent the payment. We’ll email you once we’ve confirmed it.',
             paid: stripe ? 'Stripe has confirmed your payment.'
-                : 'We have received your payment. We are preparing your camera for shipping. You do not need to pay again.',
-            shipped: stripe ? 'Your DigiShot has been shipped.'
-                : 'Your DigiShot has been shipped to the address below. Thank you for your order.' }
+                : 'We have received your payment. We are preparing your camera for shipping. You do not need to pay again.' }
         : { awaiting_payment: stripe ? 'Platbu přes Stripe dokonči na kartě, kde jsi vytvořil/a objednávku.'
                 : 'Děkujeme za objednávku. Zaplať prosím převodem podle údajů níže.',
             claimed_payment: 'Díky, že jsi nám dal/a vědět o odeslání platby. Jakmile platbu ověříme, pošleme ti e-mail.',
             paid: stripe ? 'Stripe potvrdil platbu.'
-                : 'Platbu jsme přijali. Připravujeme tvůj foťák k odeslání. Znovu už nic neplať.',
-            shipped: stripe ? 'Tvůj DigiShot jsme odeslali.'
-                : 'Tvůj DigiShot jsme odeslali na adresu níže. Děkujeme za objednávku.' };
+                : 'Platbu jsme přijali. Připravujeme tvůj foťák k odeslání. Znovu už nic neplať.' };
     const cod = order.payment_method === 'cod';
+    if (order.payment_method === 'bank_transfer' && !('message' in pay)) {
+        updates.awaiting_payment = en ? 'Bank transfers are unavailable. Please contact us about your order.'
+            : 'Bankovní převody nejsou dostupné. Kontaktuj nás prosím ohledně objednávky.';
+    }
     if (cod) {
         subjects.awaiting_payment = en ? 'Order received — cash on delivery' : 'Objednávka přijata — dobírka';
         updates.awaiting_payment = en ? 'Thank you for your order.' : 'Děkujeme za objednávku.';
-        updates.shipped = en ? 'Your DigiShot has shipped.' : 'Tvůj DigiShot jsme odeslali.';
     }
-    const lateInvoice = step === 'paid' && (order.status !== 'paid' || !!order.credit_note_number);
+    const lateInvoice = step === 'paid' && (order.status !== 'paid' || !!order.packeta_exported_at || !!order.credit_note_number);
     if (lateInvoice) {
         updates.paid = en ? 'Here is the invoice for your original payment.' : 'Posíláme fakturu za původní platbu.';
-    }
-    if (order.packeta_packet_id?.startsWith('TEST-')) {
-        subjects.shipped = en ? 'Simulated shipment' : 'Simulace odeslání';
-        updates.shipped = en ? 'This is a test. No parcel was sent to Packeta.'
-            : 'Toto je test. Zásilka nebyla předána Zásilkovně.';
     }
     const test = order.environment !== 'production' ? '[TEST] ' : '';
     const lines = [
@@ -57,14 +51,7 @@ export async function customerOrderMessage(env: ServerEnv, order: ShopOrder, ste
             : 'Dobírka. Zaplať Zásilkovně při vyzvednutí. U Z-BOXu zaplať online před otevřením schránky.', ''] : []),
         ...(cod && order.country === 'SK' ? [en ? 'Packeta converts the total to euros at its exchange rate.'
             : 'Packeta přepočte celkovou částku na eura podle svého kurzu.', ''] : []),
-        ...(lateInvoice ? [] : step !== 'shipped'
-            ? [cod ? (en ? 'Estimated delivery: 3–4 working days after confirmation.' : 'Odhad doručení: 3–4 pracovní dny od potvrzení objednávky.')
-                : en ? 'Estimated delivery: 3–5 working days after payment.' : 'Odhad doručení: 3–5 pracovních dnů od přijetí platby.', '']
-            : order.packeta_barcode
-                ? [en
-                    ? `Track your parcel: https://tracking.packeta.com/en/?id=${encodeURIComponent(order.packeta_barcode)}`
-                    : `Sledování zásilky: https://tracking.packeta.com/cs/?id=${encodeURIComponent(order.packeta_barcode)}`, '']
-                : []),
+        ...(lateInvoice ? [] : [en ? 'Estimated delivery: 3–5 working days from receipt of your order.' : 'Odhad doručení: 3–5 pracovních dnů od obdržení objednávky.', '']),
         `DigiShot · ${colours[order.variant]} · 1 ${en ? 'camera' : 'kus'}`,
         `${en ? 'Camera' : 'Foťák'}: ${money(order.price_cents)}`,
         `${en ? 'Shipping' : 'Doručení'}: ${money(order.shipping_cents)}`,

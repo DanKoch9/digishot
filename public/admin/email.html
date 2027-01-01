@@ -32,7 +32,7 @@
                 <button type="button" data-view="awaiting-payment-orders" aria-controls="orders-view">Awaiting payment</button>
                 <button type="button" data-view="claimed-payment-orders" aria-controls="orders-view">Claimed payment</button>
                 <button type="button" data-view="paid-orders" aria-controls="orders-view">Paid</button>
-                <button type="button" data-view="shipped-orders" aria-controls="orders-view">Shipped</button>
+                <button type="button" data-view="exported-orders" aria-controls="orders-view">Exported</button>
                 <button type="button" data-view="cancelled-orders" aria-controls="orders-view">Cancelled</button>
             </div>
         </div>
@@ -123,7 +123,7 @@
         </section>
         <section id="shipping-view" aria-labelledby="shipping-title" hidden>
             <div class="studio-page-heading">
-                <div><h1 id="shipping-title">Shipping</h1><p>Export pickup orders, upload the CSV to <a href="https://client.packeta.com/" target="_blank" rel="noopener noreferrer">Packeta</a> using the Zásilkovna template, then sync tracking before marking orders shipped.</p></div>
+                <div><h1 id="shipping-title">Shipping</h1><p>Export pickup orders, upload the CSV to <a href="https://client.packeta.com/" target="_blank" rel="noopener noreferrer">Packeta</a> using the Zásilkovna template, then sync tracking if needed. Export does not email customers.</p></div>
                 <button id="shipping-refresh" class="studio-button studio-secondary" type="button" disabled>Refresh</button>
             </div>
             <p id="shipping-offline" class="studio-muted">Sign in to manage shipping.</p>
@@ -136,7 +136,7 @@
                     <select id="shipping-status" aria-label="Order status">
                         <option value="">All statuses</option><option value="awaiting_payment">Awaiting payment</option>
                         <option value="claimed_payment">Claimed payment</option><option value="paid">Paid</option>
-                        <option value="shipped">Shipped</option><option value="cancelled">Cancelled</option>
+                        <option value="cancelled">Cancelled</option>
                     </select>
                     <select id="shipping-exported" aria-label="CSV export">
                         <option value="">All exports</option><option value="0">Not exported</option><option value="1">Exported</option>
@@ -149,7 +149,6 @@
                     <label class="studio-checkbox"><input type="checkbox" id="shipping-all"><span id="shipping-count">Select all loaded</span></label>
                     <div class="studio-order-actions">
                         <button id="shipping-export" class="studio-button studio-primary" type="button" disabled>Export Packeta CSV</button>
-                        <button id="shipping-ship" class="studio-button studio-secondary" type="button" disabled>Mark shipped</button>
                     </div>
                 </div>
                 <p id="shipping-hint" class="studio-field-help"></p>

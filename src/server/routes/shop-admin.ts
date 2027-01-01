@@ -8,7 +8,7 @@ import { cancelStripeOrder, refundStripeOrder } from './stripe.ts';
 
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
     | 'postal_code' | 'country' | 'note' | 'packeta_point_id' | 'packeta_point_name' | 'packeta_packet_id' | 'packeta_barcode'
-    | 'packeta_status' | 'packeta_error' | 'price_cents' | 'shipping_cents'
+    | 'packeta_status' | 'packeta_error' | 'packeta_exported_at' | 'price_cents' | 'shipping_cents'
     | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'
     | 'invoice_number' | 'invoice_issued_at' | 'credit_note_number' | 'credit_note_issued_at'
     | 'sale_date' | 'delivery_date' | 'proof_issued_at'>
@@ -21,17 +21,17 @@ const INVOICE_ORDER_COLUMNS = `id, variant, name, email, phone, street, city, po
     credit_note_number, credit_note_issued_at, sale_date, delivery_date, proof_issued_at`;
 
 const transitions: Record<string, string[]> = {
-    awaiting_payment: ['paid', 'shipped', 'cancelled'],
+    awaiting_payment: ['paid', 'cancelled'],
     claimed_payment: ['paid', 'cancelled'],
-    paid: ['shipped', 'cancelled'],
-    shipped: [],
+    paid: ['cancelled'],
     cancelled: [],
 };
 
 const CAN_SHIP = `(status = 'paid' OR (payment_method = 'cod' AND status = 'awaiting_payment'))
     AND credit_note_number IS NULL AND stripe_refund_requested_at IS NULL
     AND stripe_refunded_cents = 0 AND stripe_disputed = 0`;
-const CAN_ISSUE_INVOICE = `o.status IN ('paid', 'shipped') AND o.invoice_number IS NULL AND o.credit_note_number IS NULL
+const CAN_ISSUE_INVOICE = `(o.status = 'paid' OR (o.payment_method = 'cod' AND o.status = 'awaiting_payment' AND o.packeta_exported_at IS NOT NULL))
+    AND o.invoice_number IS NULL AND o.credit_note_number IS NULL
     AND o.stripe_refunded_cents = 0 AND o.stripe_disputed = 0
     AND (o.stripe_refund_status IS NULL OR o.stripe_refund_status = 'failed')
     AND NOT EXISTS (SELECT 1 FROM shop_customer_notifications
@@ -98,18 +98,20 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             const url = new URL(request.url);
             const before = Number(url.searchParams.get('before'));
             const status = url.searchParams.get('status');
-            if (status !== null && !Object.hasOwn(transitions, status)) return json({ error: 'Invalid order status' }, 400);
+            if (status !== null && status !== 'exported' && !Object.hasOwn(transitions, status)) return json({ error: 'Invalid order status' }, 400);
             // Keep receipt credentials, request IDs and unrelated future columns out of the dashboard response.
             const orders = await env.DB.prepare(`SELECT o.id, o.variant, o.status, o.name, o.email, o.phone,
                 o.street, o.city, o.postal_code, o.country, o.note, o.packeta_point_id, o.packeta_point_name,
-                o.packeta_packet_id, o.packeta_barcode, o.packeta_status, o.packeta_error, o.price_cents, o.shipping_cents,
+                o.packeta_packet_id, o.packeta_barcode, o.packeta_status, o.packeta_error, o.packeta_exported_at, o.price_cents, o.shipping_cents,
                 o.variable_symbol, o.due_date, o.created_at, o.payment_method, o.stripe_session_id IS NOT NULL AS has_stripe_session,
                 o.stripe_refunded_cents, o.stripe_refund_status, o.stripe_disputed,
                 o.invoice_number, o.invoice_issued_at, o.credit_note_number, o.credit_note_issued_at,
                 o.sale_date, o.delivery_date, o.proof_issued_at,
                 (${CAN_ISSUE_INVOICE}) AS can_issue_invoice, n.status AS notification_status, n.error_code AS notification_error
                 FROM shop_orders o JOIN shop_order_notifications n ON n.order_id = o.id
-                WHERE o.environment = ? AND o.id < ? AND o.status ${status === null ? '!=' : '='} ?
+                WHERE o.environment = ? AND o.id < ?
+                  AND CASE WHEN o.packeta_exported_at IS NOT NULL AND o.status != 'cancelled' THEN 'exported' ELSE o.status END
+                      ${status === null ? '!=' : '='} ?
                 ORDER BY o.id DESC LIMIT 50`)
                 .bind(env.ENVIRONMENT, before > 0 && Number.isSafeInteger(before) ? before : 10000000, status ?? 'cancelled').all<AdminOrder>();
             const notifications = orders.results.length ? await env.DB.prepare(`SELECT order_id, step, status, error_code
@@ -165,15 +167,13 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 RETURNING id`).bind(JSON.stringify(result.matches), env.ENVIRONMENT).all<{ id: number }>();
             return json({ imported: updated.results.length, skipped: result.total - updated.results.length });
         }
-        if ((path === '/api/admin/shop/shipping/export' || path === '/api/admin/shop/shipping/ship') && request.method === 'POST') {
+        if (path === '/api/admin/shop/shipping/export' && request.method === 'POST') {
             const { ids, confirm } = await readJson(request);
             if (!Array.isArray(ids) || !ids.length || ids.some(id => !Number.isSafeInteger(id) || id < 1)
                 || new Set(ids).size !== ids.length) return json({ error: 'Select valid orders.' }, 400);
-            const ship = path.endsWith('/ship');
-            if (ship && confirm !== 'SHIP') return json({ error: 'Confirm marking orders shipped.' }, 400);
             // Recheck the entire selection in the write so a stale row cannot cause a partial batch.
-            let eligible = ship ? CAN_SHIP : "packeta_point_id != ''";
-            if (!ship && confirm !== 'EXPORT_RISKY') {
+            let eligible = "packeta_point_id != ''";
+            if (confirm !== 'EXPORT_RISKY') {
                 eligible += ` AND ${CAN_SHIP} AND packeta_exported_at IS NULL AND NOT (${PREVIOUS_PACKET})`;
             }
             const selection = `WITH selected AS MATERIALIZED (
@@ -181,16 +181,6 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             )`;
             const guard = 'WHERE id IN (SELECT id FROM selected) AND (SELECT count(*) FROM selected) = ?';
             const params = [env.ENVIRONMENT, JSON.stringify(ids), ids.length];
-            if (ship) {
-                const rows = await env.DB.prepare(`${selection} UPDATE shop_orders
-                    SET status = 'shipped', updated_at = CURRENT_TIMESTAMP ${guard} RETURNING id`)
-                    .bind(...params).all<{ id: number }>();
-                if (!rows.results.length) return json({ error: 'Orders cannot be shipped. Refresh and check the selection.' }, 409);
-                if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
-                    console.error(JSON.stringify({ event: 'order_status_email_processor_failed' }));
-                }));
-                return json({ shipped: rows.results.length });
-            }
             const rows = await env.DB.prepare(`${selection} UPDATE shop_orders
                 SET packeta_exported_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP ${guard}
                 RETURNING id, name, email, phone, country, packeta_point_id, price_cents, shipping_cents, payment_method`)
@@ -289,13 +279,13 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                         return json({ error: 'Check the order and make sure the sale date is on or after the order date.' }, 409);
                     }
                     const eligible = kind === 'invoice' ? CAN_ISSUE_INVOICE
-                        : "o.status = 'shipped' AND o.invoice_number IS NOT NULL AND o.delivery_date IS NULL AND o.proof_issued_at IS NULL";
+                        : "o.status = 'paid' AND o.invoice_number IS NOT NULL AND o.delivery_date IS NULL AND o.proof_issued_at IS NULL";
                     update = env.DB.prepare(`UPDATE shop_orders AS o SET ${kind}_issued_at = (SELECT today FROM shop_business_date),
                             sale_date = ?, delivery_date = ?, updated_at = CURRENT_TIMESTAMP
                         WHERE id = ? AND environment = ? AND ${eligible}
                           AND (o.payment_method != 'cod' OR ? IS NOT NULL)
                           AND (sale_date IS NULL OR sale_date = ?)
-                          AND (? IS NULL OR o.status = 'shipped')`)
+                          AND (? IS NULL OR o.packeta_exported_at IS NOT NULL)`)
                         .bind(sale, delivery, id, env.ENVIRONMENT, delivery, sale, delivery);
                 }
                 // RETURNING precedes AFTER triggers, so read the generated number in the same batch.
@@ -323,10 +313,10 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                     || !transitions[body.previous].includes(body.status)) return json({ error: 'Invalid status transition' }, 400);
                 const result = await env.DB.prepare(`UPDATE shop_orders SET status = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE id = ? AND status = ? AND environment = ?
-                    AND ((? = 'shipped' AND ${CAN_SHIP})
-                        OR (? != 'shipped' AND payment_method = 'bank_transfer')
+                    AND packeta_exported_at IS NULL
+                    AND (payment_method = 'bank_transfer'
                         OR (status = 'awaiting_payment' AND ? = 'cancelled' AND stripe_session_id IS NULL)) RETURNING id`)
-                    .bind(body.status, id, body.previous, env.ENVIRONMENT, body.status, body.status, body.status).first();
+                    .bind(body.status, id, body.previous, env.ENVIRONMENT, body.status).first();
                 if (!result && body.previous === 'awaiting_payment' && body.status === 'cancelled') {
                     return await cancelStripeOrder(env, id);
                 }
@@ -339,7 +329,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 return json({ success: true });
             }
             if (body.confirm !== 'RETRY') return json({ error: 'Confirm the retry after checking email delivery. It may duplicate an uncertain email.' }, 400);
-            if (body.step !== undefined && (typeof body.step !== 'string' || !['awaiting_payment', 'claimed_payment', 'paid', 'shipped', 'invoice', 'credit_note', 'proof'].includes(body.step))) return json({ error: 'Invalid email step' }, 400);
+            if (body.step !== undefined && (typeof body.step !== 'string' || !['awaiting_payment', 'claimed_payment', 'paid', 'invoice', 'credit_note', 'proof'].includes(body.step))) return json({ error: 'Invalid email step' }, 400);
             const customer = body.step !== undefined;
             const result = await env.DB.prepare(`UPDATE ${customer ? 'shop_customer_notifications' : 'shop_order_notifications'} SET status = 'pending', attempts = 0,
                 next_attempt_at = 0, claim_token = NULL, claimed_at = NULL, error_code = NULL

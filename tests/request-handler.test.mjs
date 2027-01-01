@@ -74,25 +74,18 @@ test('health paths normalize trailing slashes and retain supported methods and r
     }
 });
 
-test('retired waitlist routes return 404', async () => {
-    for (const path of ['/api/waitlist', '/api/waitlist/config///']) {
+test('unknown and retired API paths return JSON while other missing paths return an ordinary 404', async () => {
+    for (const path of ['/api', '/api/', '/api/unknown///', '/api/waitlist', '/api/waitlist/config///']) {
         for (const method of ['GET', 'POST', 'OPTIONS']) {
-            const response = await handleRequest(new Request(`http://localhost:8787${path}`, { method }), env);
+            const response = await handleRequest(new Request(`http://localhost:8787${path}`, {
+                method,
+                headers: { Origin: 'http://localhost:8787', Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' },
+            }), env);
             assert.equal(response.status, 404);
+            assert.deepEqual(await response.json(), { success: false, error: `Route not found: ${path.replace(/\/+$/, '')}` });
+            assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8787');
             assert.equal(response.headers.get('Cache-Control'), 'no-store');
         }
-    }
-});
-
-test('unknown API paths return JSON while other missing paths return an ordinary 404', async () => {
-    for (const path of ['/api', '/api/', '/api/unknown///']) {
-        const response = await handleRequest(new Request(`http://localhost:8787${path}`, {
-            headers: { Origin: 'http://localhost:8787', Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' },
-        }), env);
-        assert.equal(response.status, 404);
-        assert.deepEqual(await response.json(), { success: false, error: `Route not found: ${path.replace(/\/+$/, '')}` });
-        assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8787');
-        assert.equal(response.headers.get('Cache-Control'), 'no-store');
     }
     for (const path of ['/missing', '/apiary', '/healthcheck']) {
         const response = await handleRequest(new Request(`http://localhost:8787${path}`), env);
