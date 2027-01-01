@@ -61,10 +61,19 @@
             </div>
             <div id="online-options" hidden>
               <h2 class="shop-section-label" data-text="paymentMethod">03 / Platba</h2>
-              <label class="shop-consent"><input id="order-card" type="radio" name="payment_method" value="stripe" checked disabled><span data-text="stripeTitle">Platba kartou</span></label>
-              <label class="shop-consent"><input id="order-qr" type="radio" name="payment_method" value="bank_transfer" disabled><span data-text="qrOption">QR platba – bankovní převod v Kč</span></label>
+              <label class="payment-option">
+                <input id="order-card" type="radio" name="payment_method" value="stripe" checked disabled>
+                <span data-text="stripeTitle">Platba kartou</span>
+              </label>
+              <label class="payment-option">
+                <input id="order-qr" type="radio" name="payment_method" value="bank_transfer" disabled>
+                <span><span data-text="qrOption">QR platba</span><small data-text="qrDetail">Bankovní převod v Kč</small></span>
+              </label>
             </div>
-            <label id="cod-option" class="shop-consent" hidden><input id="order-cod" type="checkbox" name="payment_method" value="cod" disabled><span data-text="codOption">Dobírka – zaplatím při vyzvednutí</span></label>
+            <label id="cod-option" class="payment-option" hidden>
+              <input id="order-cod" type="checkbox" name="payment_method" value="cod" disabled>
+              <span><span data-text="codOption">Dobírka</span><small data-text="codDetail">Zaplatím při vyzvednutí</small></span>
+            </label>
             <label class="shop-consent"><input type="checkbox" name="accept_terms" required><span data-text="consent">Potvrzuji správnost údajů, souhlasím s obchodními podmínkami a odesílám objednávku s povinností platby.</span></label>
             <p class="shop-fineprint"><a href="/terms" data-text="termsLink">Obchodní podmínky</a> · <a href="/privacy" data-text="privacyLink">Ochrana osobních údajů</a></p>
             <div id="order-turnstile"></div>

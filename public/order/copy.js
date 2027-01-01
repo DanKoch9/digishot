@@ -1,7 +1,7 @@
 export const COPY = {
   cz: {
-    paymentMethod: '03 / Platba', qrOption: 'QR platba – bankovní převod v Kč',
-    codOption: 'Dobírka – zaplatím při vyzvednutí',
+    paymentMethod: '03 / Platba', qrOption: 'QR platba', qrDetail: 'Bankovní převod v Kč',
+    codOption: 'Dobírka', codDetail: 'Zaplatím při vyzvednutí',
     codIntro: 'Vyplň doručovací údaje a objednej na dobírku.',
     codTitle: 'Objednávka přijata.',
     codNote: 'Zaplatíš Zásilkovně při vyzvednutí. U Z-BOXu zaplatíš online před otevřením schránky. Na Slovensku přepočte Packeta částku na eura.',
@@ -73,8 +73,8 @@ export const COPY = {
     confirmedTitle: 'Tvůj DigiShot.\nTvůj příběh.', cancelledTitle: 'Objednávka je zrušená.', expired: 'Datum splatnosti uplynulo. Než zaplatíš, napiš nám prosím e-mail.',
   },
   en: {
-    paymentMethod: '03 / Payment', qrOption: 'QR payment – bank transfer in CZK',
-    codOption: 'Cash on delivery – pay at pickup',
+    paymentMethod: '03 / Payment', qrOption: 'QR payment', qrDetail: 'Bank transfer in CZK',
+    codOption: 'Cash on delivery', codDetail: 'Pay at pickup',
     codIntro: 'Enter your delivery details to order with payment at pickup.',
     codTitle: 'Order received.',
     codNote: 'Pay Packeta at pickup. For Z-BOX, pay online before opening the locker. In Slovakia, Packeta converts the total to euros.',
