@@ -113,7 +113,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     document, window, navigator, File, atob, location, URLSearchParams, Intl, AbortController, AbortSignal,
     crypto: credentialError ? { randomUUID() { throw new Error('Credentials unavailable'); } } : webcrypto,
     VARIANTS, COPY, stockLabel,
-    getPreference: key => key === 'digishot_lang' ? lang : null, setPreference() {}, initPreferences() {},
+    getPreference: key => key === 'digishot_lang' ? lang : null, initPreferences() {},
     createShopCountdown: () => ({ render() {}, update() {} }), shopOpeningDelay: () => null, shopOpeningMessage: () => '',
     receiptView: paymentOrder ? receiptView : () => ({ payable: false, details: [], status: 'paid', title: 'Paid' }),
     paymentQr: () => ({ svg: '<svg></svg>', png: 'data:image/png;base64,cGF5bWVudCBRUiBieXRlcw==' }),

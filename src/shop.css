@@ -95,24 +95,10 @@
 .bank-payment .shop-primary { margin-top: 0; }
 #bank-payment-status:empty { display: none; }
 #confirm-payment.is-confirmed:disabled { opacity: 1; background: rgb(162 185 151 / .15); color: inherit; border: 1px solid #a2b997; }
-#payment-confirmation:empty { display: none; }
 .payment-qr { background: white; padding: 12px; border-radius: 12px; margin: 24px auto; max-width: 320px; }
 .payment-qr svg { display: block; width: 100%; height: auto; }
 .payment-total { display: block; font-size: 2rem; font-weight: 800; letter-spacing: -.04em; }
 .shop-footer { border-top: 1px solid var(--shop-line); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 24px 5vw; color: var(--shop-muted); font: 500 10px var(--font-mono); }
-.shop-admin-shell { max-width: 1200px; margin: 0 auto; padding: 40px 24px 80px; }
-.shop-admin-shell h1 { font-size: 2.2rem; }
-.shop-admin-connect { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 24px 0; }
-.shop-admin-connect label { flex: 1; min-width: 200px; }
-.shop-admin-columns { display: grid; grid-template-columns: 330px 1fr; gap: 48px; align-items: start; }
-.shop-admin-settings { display: grid; gap: 15px; }
-.shop-admin-settings label { font-size: .75rem; }
-.shop-admin-orders article { border-top: 1px solid var(--shop-line); padding: 22px 0; }
-.shop-admin-orders h3 { font-weight: 750; }
-.shop-admin-orders p { font-size: .8rem; margin: 7px 0; overflow-wrap: anywhere; white-space: pre-line; }
-.shop-admin-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.shop-admin-actions button { min-height: 36px; font-size: .7rem; padding: 8px 12px; }
-.shop-admin-columns h2 { font-size: 1.25rem; font-weight: 750; margin: 10px 0 20px; }
 .shop-page :focus-visible { outline: 2px solid #a2b997; outline-offset: 4px; }
 .shop-page h1:focus { outline: none; }
 @keyframes shop-arrive { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -121,7 +107,7 @@
   .shop-wordmark { font-size: 1.6rem; }
   .shop-back { font-size: 10px; }
   .shop-shell { padding: 32px 20px 56px; }
-  .checkout-layout, .payment-layout, .shop-admin-columns { grid-template-columns: 1fr; gap: 36px; }
+  .checkout-layout, .payment-layout { grid-template-columns: 1fr; gap: 36px; }
   .checkout-summary { position: static; order: -1; padding: 20px 24px; }
   .shop-camera-stage { aspect-ratio: auto; height: 180px; }
   .shop-camera-stage img { width: 220px; height: 220px; }

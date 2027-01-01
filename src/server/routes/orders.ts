@@ -2,7 +2,6 @@ import type { ServerEnv } from '../env.ts';
 import { checkNativeRateLimit, checkDailyRateLimit, DailyLimitExceededError, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
 import { cleanString, getShopSettings, getShopStock, hashToken, json, ORDER_PAYMENT_COLUMNS, packetaWidgetConfigured, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, validIban, VARIANTS, type OrderPayment } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
-import { verifyPaymentDraft } from '../lib/order-draft.ts';
 import { createCheckoutSession, stripeCheckoutConfigured, STRIPE_HOLD_SECONDS } from './stripe.ts';
 
 // Keep previous public/terms PDFs available for delayed confirmations and retries.
@@ -113,48 +112,15 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         // A lost response can be retried after a single-use Turnstile token was spent.
         if (existing) return existing.authenticated === 1
             ? json({ order: paymentDetails(existing, env) }) : json({ error: 'Order reference already used' }, 409);
-        const isLegacyDraft = body.payment_draft !== undefined;
         const selected = body.payment_method;
         const selectable = (selected === 'cod' && codEnabled)
             || (selected === 'stripe' && stripeEnabled && stripeConfigured)
             || (selected === 'bank_transfer' && qrEnabled);
-        if ((isLegacyDraft && !bankEnabled) || (selected !== undefined && (isLegacyDraft || !selectable))) {
+        if (body.payment_draft !== undefined || (selected !== undefined && !selectable)) {
             return json({ error: 'Payment method unavailable.' }, 400);
         }
-        const details = customer(body, !isLegacyDraft && packetaConfigured);
+        const details = customer(body, packetaConfigured);
         if (!details) return json({ error: 'Please check your contact and shipping details and accept the order terms.' }, 400);
-        // Honor references already shown to customers using the previous checkout.
-        if (isLegacyDraft) {
-            if (body.country !== 'CZ') return json({ error: 'Invalid legacy shipping country.' }, 400);
-            if (body.payment_confirmed !== true) return json({ error: 'Confirm that you sent the payment.' }, 400);
-            const customerHash = await hashToken(JSON.stringify({
-                name: details.name, email: details.email, phone: details.phone,
-                street: details.street, city: details.city, postal_code: details.postal_code,
-                note: details.note, variant: body.variant, language: body.language ?? 'cz',
-            }));
-            const payment = await verifyPaymentDraft(body.payment_draft, env, requestId, tokenHash, customerHash);
-            if (!payment) return json({ error: 'Payment details expired or changed. Please contact us if you already paid.' }, 409);
-            const result = await env.DB.batch([
-                env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
-                    postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
-                    variable_symbol, constant_symbol, specific_symbol, due_date, environment, language, terms_version, status)
-                    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CZ', ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'claimed_payment'
-                    WHERE NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
-                    .bind(requestId, tokenHash, payment.variant, details.name, details.email.toLowerCase(), details.phone,
-                        details.street, details.city, details.postal_code.replace(/\s/g, ''), details.note,
-                        payment.price_cents, payment.shipping_cents, payment.iban, payment.recipient, payment.message_template,
-                        payment.variable_symbol, payment.constant_symbol, payment.specific_symbol, payment.due_date,
-                        env.ENVIRONMENT, body.language ?? 'cz', TERMS_VERSION, requestId),
-                env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
-                    WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
-            ]);
-            const order = result[1].results[0] as OrderPayment | undefined;
-            if (!order) return json({ error: 'Order reference already used' }, 409);
-            if (ctx) ctx.waitUntil(processOrderNotifications(env).catch(() => {
-                console.error(JSON.stringify({ event: 'order_notification_processor_failed' }));
-            }));
-            return json({ order: paymentDetails(order, env) }, 201);
-        }
         if (!availability.enabled) return json({ error: 'Orders are currently unavailable', code: 'SHOP_NOT_OPEN', ...availability }, 503);
         const method = selected ?? (stripeEnabled ? 'stripe' : bankEnabled ? 'bank_transfer' : null);
         if (!method) return json({ error: 'Choose a payment method.' }, 400);

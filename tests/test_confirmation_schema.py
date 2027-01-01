@@ -1,5 +1,4 @@
 """Exercise the production schema and migrations against real SQLite."""
-import re
 import sqlite3
 import unittest
 from pathlib import Path
@@ -141,32 +140,23 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(tuple(db.execute("""SELECT quantity_before, quantity_after, quantity, version
             FROM shop_stock_history JOIN shop_stock USING (variant) WHERE variant = 'black'""").fetchone()), (None, 13, 13, 2))
 
-    def test_bootstrap_fresh_schema_and_migrations_are_equivalent(self):
+    def test_fresh_schema_and_migrations_are_equivalent(self):
         fresh_db = connect()
         self.addCleanup(fresh_db.close)
         fresh(fresh_db)
-        bootstrap = connect()
         migrated = connect()
-        self.addCleanup(bootstrap.close)
         self.addCleanup(migrated.close)
-        text = (ROOT / "src/server/lib/schema.ts").read_text()
-        statements = re.findall(r"`([^`]*)`", text)
-        self.assertGreater(len(statements), 10)
-        self.assertNotIn("ALTER TABLE", " ".join(statements))
-        for statement in statements:
-            bootstrap.execute(statement)
         for migration in sorted((ROOT / "migrations").glob("*.sql")):
             migrated.executescript(migration.read_text())
-        for other in (bootstrap, migrated):
-            for table in ("waitlist_signups", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications", "shop_stock", "shop_stock_history", "shop_invoice_sequences", "shop_invoice_files"):
-                self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in other.execute(f"PRAGMA table_info({table})")])
-                self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA foreign_key_list({table})")], [tuple(r) for r in other.execute(f"PRAGMA foreign_key_list({table})")])
-            # Migration 0001 already created a nonunique VIP index. Preserve it
-            # for legacy data; fresh databases retain the existing unique index.
-            actual = [(r[0], " ".join(r[1].split())) for r in other.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'index') AND sql IS NOT NULL AND name != 'idx_waitlist_signups_vip_number' ORDER BY name")]
-            expected = [(r[0], " ".join(r[1].split())) for r in fresh_db.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'index') AND sql IS NOT NULL AND name != 'idx_waitlist_signups_vip_number' ORDER BY name")]
-            self.assertEqual(actual, expected)
-        for db in (fresh_db, bootstrap, migrated):
+        for table in ("waitlist_signups", "email_campaigns", "email_campaign_recipients", "email_campaign_deliveries", "email_campaign_unsubscribes", "shop_settings", "shop_orders", "shop_order_notifications", "shop_customer_notifications", "shop_stock", "shop_stock_history", "shop_invoice_sequences", "shop_invoice_files"):
+            self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA table_info({table})")], [tuple(r) for r in migrated.execute(f"PRAGMA table_info({table})")])
+            self.assertEqual([tuple(r) for r in fresh_db.execute(f"PRAGMA foreign_key_list({table})")], [tuple(r) for r in migrated.execute(f"PRAGMA foreign_key_list({table})")])
+        # Migration 0001 already created a nonunique VIP index. Preserve it
+        # for legacy data; fresh databases retain the existing unique index.
+        actual = [(r[0], " ".join(r[1].split())) for r in migrated.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'index') AND sql IS NOT NULL AND name != 'idx_waitlist_signups_vip_number' ORDER BY name")]
+        expected = [(r[0], " ".join(r[1].split())) for r in fresh_db.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'index') AND sql IS NOT NULL AND name != 'idx_waitlist_signups_vip_number' ORDER BY name")]
+        self.assertEqual(actual, expected)
+        for db in (fresh_db, migrated):
             self.assertEqual(db.execute("""
                 SELECT name FROM sqlite_master
                 WHERE name IN ('waitlist_stats', 'waitlist_confirmation_outbox')

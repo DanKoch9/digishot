@@ -1,5 +1,5 @@
 import { stockLabel, VARIANTS } from '../product.js';
-import { getPreference, initPreferences, setPreference } from '../preferences.js';
+import { getPreference, initPreferences } from '../preferences.js';
 import { paymentQr } from './qr.js';
 import { COPY } from './copy.js';
 import { receiptView } from './receipt.js';
@@ -197,8 +197,7 @@ function translate() {
 }
 const theme = getPreference('digishot_theme');
 if (theme === 'light') document.documentElement.classList.remove('dark');
-initPreferences({ onLanguage(value) { lang = value; translate(); }, onCurrency() { setPreference('digishot_currency', 'CZK'); } });
-document.querySelectorAll('#site-preferences select')[1]?.remove();
+initPreferences({ onLanguage(value) { lang = value; translate(); } });
 for (const id of ['order-card', 'order-qr', 'order-cod']) byId(id).addEventListener('change', translate);
 selectVariant(variant); translate();
 

@@ -2,7 +2,6 @@ import { PASSWORD_HASH, seedAdminSession, DEV_SESSION_TOKEN } from './helpers/ad
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createHash, createHmac } from 'node:crypto';
 import { createDatabase } from './helpers/sqlite-d1.mjs';
 import { handleRequest } from '../src/server/request-handler.ts';
 import { processOrderNotifications } from '../src/server/lib/order-notifications.ts';
@@ -14,7 +13,6 @@ import { validIban, validateSettings, paymentDetails, shopAvailability } from '.
 import { formatShopCountdown, shopOpeningDelay, shopOpeningMessage } from '../public/shop-opening.js';
 import { QrCode } from '../public/lib/qrcodegen.js';
 import { receiptView } from '../public/order/receipt.js';
-import { verifyPaymentDraft } from '../src/server/lib/order-draft.ts';
 
 const iban = 'CZ5855000000001265098001';
 const token = 'a'.repeat(64);
@@ -564,70 +562,10 @@ test('all purchase entry points lead directly to the order form', () => {
   assert.doesNotMatch(checkout, /add.to.cart|Shopify/i);
 });
 
-function signedLegacyPayment(f, body) {
-  const hash = value => createHash('sha256').update(value).digest('hex');
-  const { name, email, phone, street, city, postal_code, note, variant, language = 'cz' } = body;
-  const symbol = '2612345678';
-  const payment = { id: 0, variant, status: 'awaiting_payment', price_cents: 149000, shipping_cents: 7900,
-    iban, recipient: 'DigiShot', variable_symbol: symbol, constant_symbol: '', specific_symbol: '',
-    due_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10), environment: f.env.ENVIRONMENT,
-    message_template: `Díky VS ${symbol} / ${symbol}` };
-  const encoded = Buffer.from(JSON.stringify({
-    scope: 'digishot-payment-v1', environment: f.env.ENVIRONMENT, request_id: body.request_id,
-    receipt_hash: hash(body.receipt_token), customer_hash: hash(JSON.stringify({ name, email, phone, street, city, postal_code, note, variant, language })),
-    payment,
-  })).toString('base64');
-  return { order: paymentDetails(payment, f.env), payment_draft: `${encoded}.${createHmac('sha256', f.env.TURNSTILE_SECRET).update(encoded).digest('hex')}` };
-}
-
-test('an already-issued payment draft keeps its reference and becomes a claimed order when submitted', async t => {
-  const f = setup(t), body = f.body();
-  const preview = signedLegacyPayment(f, body);
-  const payload = { ...body, payment_draft: preview.payment_draft, payment_confirmed: true,
-    status: 'paid', price_cents: 1, 'cf-turnstile-response': 'expired-token' };
-  // A verified draft retains its original terms even when the shop is paused or repriced.
-  f.sqlite.exec('UPDATE shop_settings SET price_cents = 200000, shipping_cents = 20000, enabled = 0, version = version + 1');
-  f.sqlite.exec("UPDATE shop_stock SET quantity = 0 WHERE variant = 'black'");
-  const saved = await f.post(payload);
-  assert.equal(saved.status, 201);
-  const { order } = await saved.json();
-  assert.equal(order.status, 'claimed_payment');
-  for (const key of ['spayd', 'message', 'variable_symbol', 'iban', 'due_date', 'total_cents', 'variant']) {
-    assert.equal(order[key], preview.order[key], key);
-  }
-  assert.equal(f.verifications(), 0, 'the signed preview replaces the spent single-use Turnstile token');
-  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
-  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_order_notifications').get().n, 1);
-  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_customer_notifications').get().n, 1);
-  const retry = await f.post(payload);
-  assert.equal(retry.status, 200);
-  assert.deepEqual((await retry.json()).order, order);
-  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 1);
-  assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, -1);
-  const confirmed = await f.admin('orders/1/status', 'POST', { previous: 'claimed_payment', status: 'paid' });
-  assert.equal(confirmed.status, 200);
-  assert.equal(f.sqlite.prepare('SELECT status FROM shop_orders').get().status, 'paid');
-});
-
-test('payment drafts reject missing confirmation, tampering, changed customers and use in another environment', async t => {
-  const f = setup(t), body = f.body();
-  const preview = signedLegacyPayment(f, body);
-  const payload = { ...body, payment_draft: preview.payment_draft, payment_confirmed: true };
-  assert.equal((await f.post({ ...payload, payment_confirmed: false })).status, 400);
-  assert.equal((await f.post({ ...payload, email: 'someone@example.com' })).status, 409);
-  assert.equal((await f.post({ ...payload, variant: 'white' })).status, 409);
-  assert.equal((await f.post({ ...payload, receipt_token: 'b'.repeat(64) })).status, 409);
-  assert.equal((await f.post({ ...payload, request_id: crypto.randomUUID() })).status, 409);
-  const [encoded, signature] = preview.payment_draft.split('.');
-  const modified = JSON.parse(Buffer.from(encoded, 'base64').toString());
-  modified.payment.price_cents = 1;
-  assert.equal((await f.post({ ...payload,
-    payment_draft: `${Buffer.from(JSON.stringify(modified)).toString('base64')}.${signature}` })).status, 409);
-  assert.equal(await verifyPaymentDraft(preview.payment_draft, { ...f.env, ENVIRONMENT: 'preview' },
-    body.request_id, modified.receipt_hash, modified.customer_hash), null);
-  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
-  t.mock.method(Date, 'now', () => Date.parse(`${preview.order.due_date}T00:00:00Z`) + 86400000);
-  assert.equal((await f.post(payload)).status, 409);
+test('retired payment drafts cannot create a new bank transfer order', async t => {
+  const f = setup(t);
+  const response = await f.post(f.body({ payment_draft: 'old', payment_confirmed: true }));
+  assert.equal(response.status, 400);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM shop_orders').get().n, 0);
 });
 
@@ -654,18 +592,6 @@ test('reporting payment requires receipt credentials and updates the existing or
   ]);
   assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'claimed_payment', status: 'paid' })).status, 200);
   assert.equal((await (await claim()).json()).order.status, 'paid');
-});
-
-test('submitting an old payment draft rolls back the order and notifications if its reference conflicts', async t => {
-  const f = setup(t), body = f.body();
-  const preview = signedLegacyPayment(f, body);
-  await f.post(f.body());
-  f.sqlite.prepare('UPDATE shop_orders SET variable_symbol = ?').run(preview.order.variable_symbol);
-  const response = await f.post({ ...body, payment_draft: preview.payment_draft, payment_confirmed: true });
-  assert.equal(response.status, 503);
-  for (const table of ['shop_orders', 'shop_order_notifications', 'shop_customer_notifications']) {
-    assert.equal(f.sqlite.prepare(`SELECT COUNT(*) n FROM ${table}`).get().n, 1);
-  }
 });
 
 test('Packeta COD bypasses Stripe, exports the full total and invoices only after pickup', async t => {

@@ -2,7 +2,7 @@ export function getPreference(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 
-export function setPreference(key, value) {
+function setPreference(key, value) {
   try { localStorage.setItem(key, value); } catch {}
 }
 
@@ -24,12 +24,11 @@ function themeIcon(dark) {
   return icon;
 }
 
-export function initPreferences({ onLanguage, onCurrency }) {
+export function initPreferences({ onLanguage }) {
   const root = document.getElementById('site-preferences');
   if (!root) return;
   root.className = 'site-preferences';
   const language = document.createElement('select');
-  const currency = document.createElement('select');
   const theme = document.createElement('button');
   for (const [value, label] of [['cz', 'CZ'], ['en', 'EN']]) {
     const option = document.createElement('option');
@@ -37,19 +36,11 @@ export function initPreferences({ onLanguage, onCurrency }) {
     option.textContent = label;
     language.append(option);
   }
-  for (const [value, label] of [['CZK', 'Kč'], ['EUR', '€']]) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    currency.append(option);
-  }
   theme.type = 'button';
   function render() {
     const en = getPreference('digishot_lang') === 'en';
     language.value = en ? 'en' : 'cz';
-    currency.value = getPreference('digishot_currency') === 'EUR' ? 'EUR' : 'CZK';
     language.setAttribute('aria-label', en ? 'Language' : 'Jazyk');
-    currency.setAttribute('aria-label', en ? 'Currency' : 'Měna');
     const dark = document.documentElement.classList.contains('dark');
     theme.replaceChildren(themeIcon(dark));
     theme.setAttribute('aria-label', en ? 'Dark theme' : 'Tmavý režim');
@@ -60,17 +51,12 @@ export function initPreferences({ onLanguage, onCurrency }) {
     onLanguage(language.value);
     render();
   });
-  currency.addEventListener('change', () => {
-    setPreference('digishot_currency', currency.value);
-    onCurrency(currency.value);
-    render();
-  });
   theme.addEventListener('click', () => {
     const dark = !document.documentElement.classList.contains('dark');
     document.documentElement.classList.toggle('dark', dark);
     setPreference('digishot_theme', dark ? 'dark' : 'light');
     render();
   });
-  root.replaceChildren(language, currency, theme);
+  root.replaceChildren(language, theme);
   render();
 }

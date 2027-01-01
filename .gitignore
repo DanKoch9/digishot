@@ -7,8 +7,6 @@ __pycache__/
 *.md
 !README.md
 !EMAIL_CAMPAIGNS.md
-!STRIPE_INTEGRATION_TODO.md
-!tests/fixtures/confirmation.md
 *.pyc
 .wrangler/
 .workfiles/

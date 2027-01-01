@@ -16,13 +16,12 @@ function render(lang) {
   availability.hidden = !availability.textContent;
 }
 if (getPreference('digishot_theme') === 'light') document.documentElement.classList.remove('dark');
-initPreferences({ onLanguage: render, onCurrency() {} });
-document.querySelectorAll('#site-preferences select')[1]?.remove();
+initPreferences({ onLanguage: render });
 render(getPreference('digishot_lang') === 'en' ? 'en' : 'cz');
 fetch('/api/shop/config', { cache: 'no-store' }).then(async response => {
   if (!response.ok) return;
   settings = await response.json();
   setShopPrice(settings.price_cents);
-  renderPricing('CZK');
+  renderPricing();
   render(document.documentElement.lang === 'en' ? 'en' : 'cz');
 }).catch(() => {});

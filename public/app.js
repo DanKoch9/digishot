@@ -4,29 +4,11 @@ import { setResponsiveImage } from './images.js';
 import { createDialogManager } from './dialogs.js';
 import { sound } from './effects.js';
 import { createShop } from './shop.js';
-import { initPreferences } from './preferences.js';
+import { getPreference, initPreferences } from './preferences.js';
 
 // App State
 let currentLang = 'cz';
-let currentCurrency = 'CZK';
 let selectedVariant = 'blush';
-const STORAGE_KEY_THEME = 'digishot_theme';
-const STORAGE_KEY_LANG = 'digishot_lang';
-const STORAGE_KEY_CURRENCY = 'digishot_currency';
-
-function getStoredItem(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch (e) {
-    return null;
-  }
-}
-
-function setStoredItem(key, val) {
-  try {
-    localStorage.setItem(key, val);
-  } catch (e) {}
-}
 
 const dialogs = createDialogManager();
 const shop = createShop({ getLanguage: () => currentLang, getVariant: () => selectedVariant });
@@ -37,122 +19,17 @@ function updateVariant(variantId) {
   shop.render();
 }
 
-function updatePricing() {
-  renderPricing(currentCurrency);
-}
-
 function updateLanguage(lang) {
-  currentLang = I18N[lang] ? lang : 'cz';
-  setStoredItem(STORAGE_KEY_LANG, currentLang);
+  currentLang = Object.hasOwn(I18N, lang) ? lang : 'cz';
   renderTranslations(currentLang);
   renderVariant(selectedVariant);
   shop.render();
-  updatePricing();
+  renderPricing();
 }
 
 function init() {
-  // Theme Toggle & Persistence
-  const themeBtn = document.getElementById('theme-toggle');
-  const themeMoon = document.getElementById('theme-moon');
-  const themeSun = document.getElementById('theme-sun');
-  function syncThemeIcons() {
-    const isDark = document.documentElement.classList.contains('dark');
-    if (isDark) {
-      if (themeMoon) themeMoon.classList.remove('hidden');
-      if (themeSun) themeSun.classList.add('hidden');
-    } else {
-      if (themeMoon) themeMoon.classList.add('hidden');
-      if (themeSun) themeSun.classList.remove('hidden');
-    }
-  }
-  function applyTheme(theme) {
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-    syncThemeIcons();
-    setStoredItem(STORAGE_KEY_THEME, theme);
-  }
-
-  const savedTheme = getStoredItem(STORAGE_KEY_THEME);
-  if (savedTheme === 'dark' || savedTheme === 'light') {
-    applyTheme(savedTheme);
-  } else {
-    syncThemeIcons();
-  }
-
-  if (themeBtn) {
-    themeBtn.addEventListener('click', function() {
-      sound.playClick();
-      const isDark = document.documentElement.classList.contains('dark');
-      applyTheme(isDark ? 'light' : 'dark');
-    });
-  }
-
-  // Currency Toggle & Persistence
-  const btnCzk = document.getElementById('currency-czk');
-  const btnEur = document.getElementById('currency-eur');
-  function syncCurrencyUI(curr) {
-    currentCurrency = curr;
-    setStoredItem(STORAGE_KEY_CURRENCY, curr);
-    if (btnCzk && btnEur) {
-      if (curr === 'CZK') {
-        btnCzk.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer bg-[#A2B997] text-black shadow-sm';
-        btnEur.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
-      } else {
-        btnEur.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer bg-[#A2B997] text-black shadow-sm';
-        btnCzk.className = 'currency-btn px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
-      }
-    }
-    updatePricing();
-  }
-  if (btnCzk && btnEur) {
-    btnCzk.addEventListener('click', function() {
-      sound.playClick();
-      syncCurrencyUI('CZK');
-    });
-    btnEur.addEventListener('click', function() {
-      sound.playClick();
-      syncCurrencyUI('EUR');
-    });
-  }
-
-  // Language Dropdown
-  const langBtn = document.getElementById('lang-menu-btn');
-  const langMenu = document.getElementById('lang-dropdown-menu');
-  const langArrow = document.getElementById('lang-arrow');
-  if (langBtn && langMenu) {
-    langBtn.addEventListener('click', function(e) {
-      e.stopPropagation();
-      langMenu.classList.toggle('hidden');
-      if (langArrow) langArrow.classList.toggle('rotate-180');
-    });
-    document.addEventListener('click', function(e) {
-      if (!langMenu.contains(e.target) && !langBtn.contains(e.target)) {
-        langMenu.classList.add('hidden');
-        if (langArrow) langArrow.classList.remove('rotate-180');
-      }
-    });
-  }
-  document.querySelectorAll('.lang-option-btn').forEach(btn => {
-    btn.addEventListener('click', function() {
-      sound.playClick();
-      const l = this.getAttribute('data-lang');
-      updateLanguage(l);
-      if (langMenu) langMenu.classList.add('hidden');
-      if (langArrow) langArrow.classList.remove('rotate-180');
-    });
-  });
-
-  // Mobile Language Toggle
-  document.querySelectorAll('.mobile-lang-btn').forEach(btn => {
-    btn.addEventListener('click', function() {
-      sound.playClick();
-      const l = this.getAttribute('data-lang');
-      updateLanguage(l);
-    });
-  });
+  const theme = getPreference('digishot_theme');
+  if (theme === 'dark' || theme === 'light') document.documentElement.classList.toggle('dark', theme === 'dark');
 
   // Mobile Menu Drawer
   const mobileMenuToggle = document.getElementById('mobile-menu-toggle');
@@ -223,13 +100,6 @@ function init() {
     });
   }
 
-  document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape' && langMenu && !langMenu.classList.contains('hidden')) {
-      langMenu.classList.add('hidden');
-      if (langArrow) langArrow.classList.remove('rotate-180');
-    }
-  });
-
   // Back to top
   const backToTop = document.getElementById('back-to-top-btn');
   if (backToTop) {
@@ -239,21 +109,8 @@ function init() {
     });
   }
 
-  const savedLang = getStoredItem(STORAGE_KEY_LANG);
-  if (savedLang === 'en' || savedLang === 'cz') {
-    currentLang = savedLang;
-  }
-
-  const savedCurrency = getStoredItem(STORAGE_KEY_CURRENCY);
-  if (savedCurrency === 'EUR' || savedCurrency === 'CZK') {
-    syncCurrencyUI(savedCurrency);
-  } else {
-    updatePricing();
-  }
-
-  updateLanguage(currentLang);
-
-  initPreferences({ onLanguage: updateLanguage, onCurrency: syncCurrencyUI });
+  updateLanguage(getPreference('digishot_lang'));
+  initPreferences({ onLanguage: updateLanguage });
   const mobileBar = document.getElementById('mobile-bottom-bar');
   const hero = document.getElementById('hero-purchase');
   if (mobileBar && hero && typeof IntersectionObserver !== 'undefined') {

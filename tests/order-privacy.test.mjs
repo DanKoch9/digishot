@@ -53,7 +53,7 @@ test('shop admin lists only its environment and explicitly limits returned order
     assert.deepEqual(data.orders[0].payment, { number: 'DS-0000002', total_cents: 156900 });
     assert.deepEqual(Object.keys(data.orders[0]).sort(), [
         'id', 'variant', 'status', 'name', 'email', 'phone', 'street', 'city', 'postal_code', 'country', 'note',
-        'packeta_point_id', 'packeta_point_name', 'packeta_packet_id', 'packeta_barcode', 'packeta_status', 'packeta_error',
+        'packeta_point_id', 'packeta_point_name', 'packeta_packet_id', 'packeta_barcode', 'packeta_status', 'packeta_error', 'packeta_exported_at',
         'price_cents', 'shipping_cents', 'variable_symbol', 'due_date', 'created_at',
         'invoice_number', 'invoice_issued_at', 'credit_note_number', 'credit_note_issued_at',
         'sale_date', 'delivery_date', 'proof_issued_at', 'can_issue_invoice',

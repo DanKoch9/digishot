@@ -3,9 +3,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { BOOTSTRAP_STATEMENTS } from '../src/server/lib/schema.ts';
 import { PASSWORD_HASH, SESSION_TOKEN, digest } from './helpers/admin-session.mjs';
-import { workerModules } from './helpers/worker-modules.mjs';
+import { bootstrapD1, workerModules } from './helpers/worker-modules.mjs';
 
 // Wrap the real entrypoint to observe native email arguments and waitUntil.
 // Routing, SQL, order notifications and Durable Objects are production code.
@@ -127,7 +126,7 @@ test('actual entrypoint sends order notifications and campaign emails through th
     }));
     t.after(() => mf.dispose());
     const db = await mf.getD1Database('DB');
-    await db.batch(BOOTSTRAP_STATEMENTS.map(sql => db.prepare(sql)));
+    await bootstrapD1(db);
     const response = await mf.dispatchFetch('https://example.test/');
     assert.equal(response.status, 200, await response.clone().text());
     const order = await response.json();
