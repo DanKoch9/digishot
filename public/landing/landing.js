@@ -3,9 +3,9 @@ import { renderPricing, setShopPrice, stockAnnouncement } from '../product.js';
 let settings;
 const copy = {
   cz: { 'landing-title': 'Cvak. Blesk. Hotovo.', 'landing-subtitle': 'Foťák bez displeje. Fotky jako z roku 2005. Tvůj příští příběh začíná tady.',
-    'landing-cta-text': 'Objednat foťák →', 'landing-microcopy': 'Vybereš barvu, vyplníš adresu a zaplatíš pohodlně kartou.' },
+    'landing-cta-text': 'Objednat foťák', 'landing-microcopy': 'Vybereš barvu, vyplníš adresu a zaplatíš pohodlně kartou.' },
   en: { 'landing-title': 'Snap. Flash. Done.', 'landing-subtitle': 'A screenless camera. Photos like it’s 2005. Your next story starts here.',
-    'landing-cta-text': 'Order camera →', 'landing-microcopy': 'Choose your colour, add your address and pay by card.' },
+    'landing-cta-text': 'Order camera', 'landing-microcopy': 'Choose your colour, add your address and pay by card.' },
 };
 function render(lang) {
   document.documentElement.lang = lang === 'en' ? 'en' : 'cs';

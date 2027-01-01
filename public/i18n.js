@@ -2,7 +2,7 @@ export const I18N = {
   cz: {
     navVariants: 'Barevné edice',
     navGallery: 'Galerie fotek',
-    navCta: 'Objednat foťák →',
+    navCta: 'Objednat foťák',
     heroTitle: 'DigiShot',
     heroSubtitle: 'Digitální foťák bez displeje.',
     payMethodCard: 'Karta',
@@ -35,7 +35,7 @@ export const I18N = {
   en: {
     navVariants: 'Color Editions',
     navGallery: 'Photo Gallery',
-    navCta: 'Order camera →',
+    navCta: 'Order camera',
     heroTitle: 'DigiShot',
     heroSubtitle: 'A digital camera with no screen.',
     payMethodCard: 'Card',
@@ -144,8 +144,6 @@ export function renderTranslations(lang) {
   });
 
   // Footer
-  const fOrder = document.getElementById('footer-order-btn-text');
-  if (fOrder) fOrder.innerText = t.navCta;
   const fSupport = document.getElementById('footer-support-title');
   if (fSupport) fSupport.innerText = t.footerSupportTitle;
   const fCopy = document.getElementById('footer-copyright');
