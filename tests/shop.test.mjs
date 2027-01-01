@@ -555,7 +555,9 @@ test('Czech QR payments retain exact cents and symbols and render with the self-
 test('all purchase entry points lead directly to the order form', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const links = html.match(/<a\b[^>]*\bdata-order-link\b[^>]*>/g) ?? [];
-  assert.ok(links.length >= 4);
+  for (const cta of ['hero', 'variants', 'mobile_bar']) {
+    assert.ok(links.some(link => link.includes(`data-cta="${cta}"`)), `Missing ${cta} order link`);
+  }
   for (const link of links) assert.match(link, /\shref="\/order"/);
   const checkout = readFileSync(new URL('../public/order/index.html', import.meta.url), 'utf8');
   for (const name of ['name', 'email', 'phone', 'street', 'city', 'postal_code', 'country', 'accept_terms']) assert.ok(checkout.includes(`name="${name}"`));
