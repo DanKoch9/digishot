@@ -102,9 +102,9 @@ test('storefront keeps purchase links and stock labels in sync with the selected
     ['brown', 'Vyprodáno'], ['blush', '1 kus skladem'], ['black', '2 kusy skladem']]) {
     colour = variant;
     shop.render();
-    assert.equal(elements.get('stock-banner').textContent, 'Skladem 19 ks · Doručení za 3–5 pracovních dnů');
+    assert.equal(elements.get('stock-banner').textContent, 'Skladem 19 ks · Doručení za 3–5 pracovních dnů od obdržení objednávky');
     assert.equal(elements.get('variant-delivery').hidden, variant === 'brown');
-    assert.equal(elements.get('hero-microcopy').textContent, variant === 'brown' ? 'Vyprodáno' : 'Doručení za 3–5 pracovních dnů');
+    assert.equal(elements.get('hero-microcopy').textContent, variant === 'brown' ? 'Vyprodáno' : 'Doručení za 3–5 pracovních dnů od obdržení objednávky');
     for (const status of stockLabels) {
       assert.equal(status.textContent, label);
       assert.equal(status.hidden, false);
@@ -114,9 +114,9 @@ test('storefront keeps purchase links and stock labels in sync with the selected
   for (const link of links) assert.equal(link.getAttribute('href'), '/order?variant=white');
   assert.equal(elements.get('film-title').textContent, 'Straight out of the camera');
   assert.equal(stockLabels[0].textContent, '5 in stock');
-  assert.equal(elements.get('stock-banner').textContent, '19 in stock · Delivery in 3–5 working days');
-  assert.equal(elements.get('variant-delivery').textContent, 'Delivery in 3–5 working days');
-  assert.equal(elements.get('hero-microcopy').textContent, 'Delivery in 3–5 working days');
+  assert.equal(elements.get('stock-banner').textContent, '19 in stock · Delivery in 3–5 working days from receipt of your order');
+  assert.equal(elements.get('variant-delivery').textContent, 'Delivery in 3–5 working days from receipt of your order');
+  assert.equal(elements.get('hero-microcopy').textContent, 'Delivery in 3–5 working days from receipt of your order');
 });
 
 test('privacy page uses the requested or saved language even when browser storage is unavailable', () => {

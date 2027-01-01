@@ -65,7 +65,7 @@
                 <input id="order-card" type="radio" name="payment_method" value="stripe" checked disabled>
                 <span data-text="stripeTitle">Platba kartou</span>
               </label>
-              <label class="payment-option">
+              <label id="qr-option" class="payment-option" hidden>
                 <input id="order-qr" type="radio" name="payment_method" value="bank_transfer" disabled>
                 <span><span data-text="qrOption">QR platba</span><small data-text="qrDetail">Bankovní převod v Kč</small></span>
               </label>
@@ -79,11 +79,11 @@
             <div id="order-turnstile"></div>
             <p id="verification-status" class="shop-fineprint" aria-live="polite"></p>
             <button id="verification-retry" type="button" class="shop-text-button" hidden data-text="verifyAgain">Obnovit ověření</button>
-            <p id="order-delivery" class="shop-notice" hidden><strong data-text="deliveryEstimate">Doručení za 3–5 pracovních dnů od přijetí platby.</strong></p>
+            <p id="order-delivery" class="shop-notice" hidden><strong data-text="deliveryEstimate">Doručení za 3–5 pracovních dnů od obdržení objednávky.</strong></p>
             <button id="order-submit" class="shop-primary" type="submit" disabled>
               <span><span id="order-submit-label">Objednat</span><small id="order-submit-note"><br><span data-text="submitNote">s povinností platby</span></small></span>
             </button>
-            <p class="shop-fineprint" data-text="paymentNote">Po odeslání objednávky zaplatíš převodem v Kč.</p>
+            <p class="shop-fineprint" data-text="paymentNote"></p>
           </fieldset>
         </form>
       </div>
@@ -141,11 +141,11 @@
           </div>
           <a id="resume-payment" class="shop-secondary" href="/order" data-text="resumePayment" hidden>Zpět k platbě</a>
         </div>
-        <p id="payment-saved" class="shop-fineprint" data-text="saved">Potvrzení a stav zásilky pošleme e-mailem.</p>
+        <p id="payment-saved" class="shop-fineprint" data-text="saved">Potvrzení objednávky pošleme e-mailem. O doručení tě bude informovat Zásilkovna.</p>
         <button id="refresh-order" class="shop-secondary" data-text="refresh">Obnovit stav objednávky</button>
         <button id="new-order" class="shop-text-button" data-text="another">Objednat další foťák</button>
       </div>
-      <aside id="payment-qr-panel" class="payment-qr-panel">
+      <aside id="payment-qr-panel" class="payment-qr-panel" hidden>
         <span class="shop-eyebrow">QR PLATBA / CZK</span><div id="payment-qr" class="payment-qr"></div>
         <strong id="payment-total" class="payment-total"></strong>
         <p id="payment-scan" class="shop-fineprint" data-text="scan">Naskenuj QR kód nebo ho načti z galerie v bance.</p>

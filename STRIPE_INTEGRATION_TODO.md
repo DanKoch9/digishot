@@ -36,7 +36,7 @@ Stripe orders require fulfillment, reconciliation, or refunds.
   scheduler runs in the environment you are testing. Local Wrangler has no
   automatic cron.
 - Complete a sandbox payment and issue a full remaining refund from shop admin.
-  Confirm the payment shows as refunded and cannot be marked shipped. Refunds
+  Confirm the payment shows as refunded and is flagged before export. Refunds
   do not automatically add inventory. Restock after confirming the item is
   available for sale. Review disputes in Stripe.
 - Use Workers Logs to alert on `stripe_paid_order_mismatch`,

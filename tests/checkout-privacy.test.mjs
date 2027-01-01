@@ -272,9 +272,19 @@ test('optional bank controls cannot stop checkout on older HTML and credential f
   assert.equal(failed.element('order-error').textContent, 'Credentials unavailable');
 });
 
-const paymentOrder = { number: 'DS-0000001', variant: 'blush', status: 'awaiting_payment', due_date: '2099-12-01',
+const paymentOrder = { number: 'DS-0000001', variant: 'blush', payment_method: 'bank_transfer', status: 'awaiting_payment', due_date: '2099-12-01',
   price_cents: 149000, shipping_cents: 7900, total_cents: 156900, iban: 'CZ5855000000001265098001',
   variable_symbol: '260000001', spayd: 'SPD*1.0*ACC:CZ5855000000001265098001*AM:1569.00*CC:CZK*X-VS:260000001' };
+
+test('card and COD remain selectable with QR hidden and disabled', async () => {
+  const app = await checkout({ stripeKey: 'pk_test_fixture', packetaKey: '702e54adc2bbdef5' });
+  assert.equal(app.element('online-options').hidden, false);
+  assert.equal(app.element('order-card').checked, true);
+  assert.equal(app.element('cod-option').hidden, false);
+  assert.equal(app.element('order-cod').type, 'radio');
+  assert.equal(app.element('qr-option').hidden, true);
+  assert.equal(app.element('order-qr').disabled, true);
+});
 
 test('choosing QR instead of the default card shows the bank receipt without a Stripe session', async () => {
   const app = await checkout({ stripeKey: 'pk_test_fixture', qrEnabled: true, paymentOrder });

@@ -54,7 +54,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
     for (const match of readFileSync(new URL('../public/admin/email.html', import.meta.url), 'utf8').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
         document.getElementById(match[1]).hidden = /\shidden[\s>]/.test(match[0]);
     }
-    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'shipped-orders', 'cancelled-orders', 'shipping', 'stock']) {
+    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'exported-orders', 'cancelled-orders', 'shipping', 'stock']) {
         const node = new Element(`nav-${view}`); node.dataset.view = view; views.push(node); nodes.set(node.id, node);
     }
     const fields = ['enabled', 'price_cents', 'shipping_cents', 'iban', 'recipient', 'message_template', 'due_days', 'vs_prefix', 'constant_symbol', 'specific_symbol']
@@ -194,13 +194,12 @@ const shopReply = (path, options) => path.endsWith('/settings') ? json({ setting
     : path.includes('/orders') ? json({ orders: [order], next_before: null }) : reply();
 const textOf = node => [node.textContent || '', ...node.children.map(textOf)].join(' ');
 
-test('Shipping filters orders, warns on re-export, syncs a delivery note and ships only on demand', async () => {
+test('Shipping filters orders, warns on re-export, syncs tracking and ends at export', async () => {
     const pickup = { ...order, number: order.payment.number, packeta_point_id: '79', packeta_point_name: 'Praha',
         status: 'paid', can_ship: 1, packeta_exported_at: '2026-11-20 12:00:00' };
     const app = await browser({ session: { authenticated: true }, fetcher: path => {
         if (path.endsWith('/shipping/export')) return new Response('version 8', { headers: { 'Content-Type': 'text/csv' } });
         if (path.endsWith('/shipping/sync')) return json({ imported: 1, skipped: 0 });
-        if (path.endsWith('/shipping/ship')) return json({ shipped: 1 });
         if (path.includes('/shipping')) return json({ orders: path.endsWith('status=paid') ? [pickup] : [pickup, { ...order, id: 2 }],
             environment: 'production', next_before: null });
         return reply();
@@ -215,7 +214,7 @@ test('Shipping filters orders, warns on re-export, syncs a delivery note and shi
     all.checked = true;
     all.emit('change');
     assert.equal(nodes.get('shipping-export').disabled, true);
-    assert.equal(nodes.get('shipping-ship').disabled, true);
+    assert.equal(nodes.has('shipping-ship'), false);
     nodes.get('shipping-status').value = 'paid';
     nodes.get('shipping-status').emit('change');
     await flush();
@@ -234,11 +233,6 @@ test('Shipping filters orders, warns on re-export, syncs a delivery note and shi
     await flush();
     assert.deepEqual(body('sync'), { shipment: 'D-ABC-XM-12345678' });
     assert.ok(!calls.some(([path]) => path.endsWith('/shipping/ship')));
-    all.checked = true;
-    all.emit('change');
-    nodes.get('shipping-ship').emit('click');
-    await flush();
-    assert.deepEqual(body('ship'), { ids: [1], confirm: 'SHIP' });
     nodes.get('wipe-key').emit('click');
     await flush();
     assert.equal(list.children.length, 0);
@@ -394,7 +388,7 @@ test('orders offer one confirmed invoice action for an eligible historical order
             issued = true;
             return json({ invoice_number: '202600001' });
         }
-        if (path.includes('/orders')) return json({ orders: [{ ...order, status: 'shipped',
+        if (path.includes('/orders')) return json({ orders: [{ ...order, status: 'paid', packeta_exported_at: '2026-11-20 12:00:00',
             can_issue_invoice: !issued, invoice_number: issued ? '202600001' : null }], next_before: null });
         return shopReply(path, options);
     } });
@@ -412,14 +406,14 @@ test('orders offer one confirmed invoice action for an eligible historical order
     assert.match(textOf(list), /Download invoice/);
 });
 
-test('shipped orders can complete proof of purchase without changing the invoice sale date', async () => {
+test('exported orders can complete proof of purchase without changing the invoice sale date', async () => {
     let delivery = null;
     const app = await browser({ hash: '#orders', session: { authenticated: true }, fetcher: (path, options) => {
         if (path.endsWith('/orders/1/proof') && options.method === 'POST') {
             delivery = JSON.parse(options.body).delivery_date;
             return json({ success: true });
         }
-        if (path.includes('/orders')) return json({ orders: [{ ...order, status: 'shipped', invoice_number: '202600001',
+        if (path.includes('/orders')) return json({ orders: [{ ...order, status: 'paid', packeta_exported_at: '2026-11-20 12:00:00', invoice_number: '202600001',
             sale_date: '2026-11-19', delivery_date: delivery, proof_issued_at: delivery }], next_before: null });
         return shopReply(path, options);
     } });
@@ -499,7 +493,7 @@ test('order status deep links, pagination and refresh keep the selected filter',
     app.nodes.get('orders-refresh').emit('click');
     await flush();
     assert.equal(app.calls.at(-1)[0], '/api/admin/shop/orders?status=claimed_payment');
-    for (const value of ['awaiting_payment', 'paid', 'shipped']) {
+    for (const value of ['awaiting_payment', 'paid', 'exported']) {
         app.nodes.get(`nav-${value.replaceAll('_', '-')}-orders`).emit('click');
         await flush();
         assert.equal(app.calls.at(-1)[0], `/api/admin/shop/orders?status=${value}`);

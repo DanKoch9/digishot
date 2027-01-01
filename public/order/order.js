@@ -166,24 +166,25 @@ function translate() {
   const cod = byId('order-cod');
   const card = byId('order-card');
   const qr = byId('order-qr');
-  byId('online-options').hidden = card.disabled = qr.disabled = !config?.qr_enabled;
-  cod.type = config?.qr_enabled ? 'radio' : 'checkbox';
+  byId('online-options').hidden = card.disabled = !config?.stripe_checkout_enabled;
+  byId('qr-option').hidden = qr.disabled = !config?.qr_enabled;
+  cod.type = !card.disabled || config?.cod_only ? 'radio' : 'checkbox';
   byId('cod-option').hidden = cod.disabled = !config?.cod_enabled;
   if (cod.disabled) cod.checked = false;
+  if (config?.cod_only) cod.checked = true;
   if (qr.disabled) qr.checked = false;
-  if (!qr.checked && !cod.checked) card.checked = true;
+  card.checked = !card.disabled && !qr.checked && !cod.checked;
   document.documentElement.lang = lang === 'en' ? 'en' : 'cs';
   document.title = `DigiShot | ${lang === 'en' ? 'Order' : 'Objednávka'}`;
   document.querySelectorAll('[data-text]').forEach(el => {
     let key = el.dataset.text;
     if (cod.checked && key === 'paymentNote') key = 'codNote';
     if (cod.checked && key === 'intro') key = 'codIntro';
-    if (cod.checked && key === 'deliveryEstimate') key = 'codEstimate';
     if (cod.checked && key === 'summaryNote') key = 'codSummary';
     if (config?.stripe_checkout_enabled && card.checked && key === 'paymentNote') key = 'stripeNote';
     if (config?.stripe_checkout_enabled && card.checked && key === 'intro') key = 'stripeIntro';
     if (packetaEnabled() && key === 'deliveryInfo') key = 'packetaDeliveryInfo';
-    el.textContent = t(key);
+    el.textContent = key === 'paymentNote' && !config?.enabled ? '' : t(key);
   });
   if (config) {
     byId('camera-price').textContent = money(config.price_cents);

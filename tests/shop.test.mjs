@@ -26,7 +26,7 @@ function setup(t, databaseOptions) {
   db.sqlite.exec('UPDATE shop_stock SET quantity = 100');
   const env = { DB: db.DB, ASSETS: { async fetch(url) {
     return new Response(readFileSync(new URL('../public' + new URL(url).pathname, import.meta.url)));
-  } }, ENVIRONMENT: 'local', ALLOWED_ORIGINS: local, TURNSTILE_HOSTNAMES: 'localhost',
+  } }, ENVIRONMENT: 'local', BANK_TRANSFER_ENABLED: 'true', ALLOWED_ORIGINS: local, TURNSTILE_HOSTNAMES: 'localhost',
     TURNSTILE_SECRET: 'fixture-secret', TURNSTILE_SITEKEY: 'fixture-sitekey', EMAIL_ADMIN_TOKEN_DEV: PASSWORD_HASH };
   const cookie = seedAdminSession(db, env, local);
   const previewCookie = seedAdminSession(db, { ...env, ENVIRONMENT: 'preview' }, 'https://dev.admin.trydigishot.com', DEV_SESSION_TOKEN);
@@ -130,6 +130,30 @@ test('new payment references follow order IDs even across concurrent checkout re
   assert.equal((await b.json()).order.variable_symbol, '0000001');
   const next = await f.post(f.body());
   assert.equal((await next.json()).order.variable_symbol, '0000002');
+});
+
+test('disabling bank transfer hides saved payment details and blocks claims and email instructions', async t => {
+  const f = setup(t), body = f.body();
+  assert.equal((await f.post(body)).status, 201);
+  delete f.env.BANK_TRANSFER_ENABLED;
+  const url = local + '/api/orders/' + body.request_id;
+  const headers = { Authorization: 'Bearer ' + body.receipt_token, Origin: local };
+  for (const response of [await handleRequest(new Request(url, { headers }), f.env), await f.post(body)]) {
+    const { order } = await response.json();
+    assert.equal(order.status, 'awaiting_payment');
+    assert.equal(order.spayd, undefined);
+    assert.equal(order.iban, undefined);
+    const view = receiptView(order, 'en');
+    assert.equal(view.payable, false);
+    assert.match(view.status, /unavailable/);
+  }
+  const claim = await handleRequest(new Request(url + '/claim-payment', { method: 'POST', headers }), f.env);
+  assert.equal(claim.status, 409);
+  const saved = f.sqlite.prepare('SELECT * FROM shop_orders WHERE id = 1').get();
+  assert.equal(saved.status, 'awaiting_payment');
+  const email = await customerOrderMessage(f.env, saved, 'awaiting_payment');
+  assert.doesNotMatch(email.text, /IBAN|CZ585500|Zaplať prosím/);
+  assert.equal((await f.post(f.body())).status, 503);
 });
 
 test('receipt requires the secret and shop config rejects foreign hosts', async t => {
@@ -351,7 +375,7 @@ test('admin enforces authentication, same-origin writes, valid bank details and 
 
 test('order status changes are admin-only and require the current state', async t => {
   const f = setup(t), body = f.body(); await f.post(body);
-  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'shipped' })).status, 409);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'exported' })).status, 400);
   assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 200);
   assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 409);
   const list = await (await f.admin('orders')).json();
@@ -364,13 +388,13 @@ test('admin order lists separate cancelled orders before pagination and retain e
   for (let i = 0; i < 55; i++) assert.equal((await f.post(f.body())).status, 201);
   f.sqlite.exec("UPDATE shop_orders SET status = 'cancelled' WHERE id <= 51");
   f.sqlite.exec("UPDATE shop_orders SET status = 'claimed_payment' WHERE id = 52");
-  f.sqlite.exec("UPDATE shop_orders SET status = 'shipped' WHERE id = 53");
+  f.sqlite.exec("UPDATE shop_orders SET status = 'paid', packeta_exported_at = CURRENT_TIMESTAMP WHERE id = 53");
   f.sqlite.exec("UPDATE shop_orders SET status = 'paid' WHERE id = 54");
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview' WHERE id = 55");
   const main = await (await f.admin('orders')).json();
   assert.deepEqual(main.orders.map(order => order.id), [54, 53, 52]);
   assert.equal(main.next_before, null);
-  for (const [status, ids] of [['awaiting_payment', []], ['claimed_payment', [52]], ['paid', [54]], ['shipped', [53]]]) {
+  for (const [status, ids] of [['awaiting_payment', []], ['claimed_payment', [52]], ['paid', [54]], ['exported', [53]]]) {
     const filtered = await (await f.admin(`orders?status=${status}`)).json();
     assert.deepEqual(filtered.orders.map(order => order.id), ids);
   }
@@ -400,8 +424,8 @@ test('owner email goes to Jan with support CC; concurrent processors send each o
   assert.match(owner.text, /Jan Novák[\s\S]*Dlouhá 12[\s\S]*11000 Praha/);
   assert.match(owner.text, /1569\.00 CZK/); assert.doesNotMatch(owner.html, /<script>/);
   const customer = emails.find(email => email.to === 'jan@example.com');
-  assert.deepEqual(Buffer.from(customer.attachments[0].content), readFileSync(new URL('../public/terms/2026-12-28-cz.pdf', import.meta.url)));
-  assert.equal(customer.attachments[0].filename, 'obchodni-podminky-2026-12-28.pdf');
+  assert.deepEqual(Buffer.from(customer.attachments[0].content), readFileSync(new URL('../public/terms/2027-01-01-cz.pdf', import.meta.url)));
+  assert.equal(customer.attachments[0].filename, 'obchodni-podminky-2027-01-01.pdf');
   assert.equal(owner.attachments, undefined);
   assert.equal(customer.cc, undefined); assert.equal(customer.language, 'cs');
   assert.match(customer.text, /Platební údaje:[\s\S]*0000001/);
@@ -412,7 +436,7 @@ test('owner email goes to Jan with support CC; concurrent processors send each o
   await processOrderNotifications(env); assert.equal(emails.length, 2);
 });
 
-test('customer receives distinct awaiting, paid and shipped emails in their checkout language', async t => {
+test('customer receives distinct awaiting and paid emails in their checkout language', async t => {
   const f = setup(t), body = f.body({ language: 'en' }); await f.post(body);
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
   const emails = [], env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
@@ -422,40 +446,36 @@ test('customer receives distinct awaiting, paid and shipped emails in their chec
   assert.equal(first.accepted, 2); assert.equal(first.pending, 0);
   assert.equal((await f.previewAdmin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 200);
   await processOrderNotifications(env);
-  assert.equal((await f.previewAdmin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 200);
-  await processOrderNotifications(env);
   f.sqlite.exec("UPDATE shop_orders SET environment = 'local'");
   assert.equal((await f.post(body)).status, 200);
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
   await processOrderNotifications(env);
   const updates = emails.filter(email => email.to === body.email);
-  assert.equal(updates.length, 3); assert.ok(updates.every(email => email.language === 'en' && !email.cc));
-  assert.match(updates[1].text, /Estimated delivery: 3–5 working days after payment/);
+  assert.equal(updates.length, 2); assert.ok(updates.every(email => email.language === 'en' && !email.cc));
+  assert.match(updates[1].text, /Estimated delivery: 3–5 working days from receipt of your order/);
   assert.match(updates[0].subject, /awaiting payment/); assert.match(updates[0].text, /Payment details:/);
   assert.match(updates[1].text, /received your payment/); assert.doesNotMatch(updates[1].text, /Payment details:|Pay by:/);
-  assert.match(updates[2].text, /has been shipped/); assert.doesNotMatch(updates[2].text, /Payment details:|Pay by:/);
   const list = await (await f.previewAdmin('orders')).json();
   assert.deepEqual(list.orders[0].customer_emails.map(job => [job.step, job.status]), [
-    ['awaiting_payment', 'sent'], ['paid', 'sent'], ['shipped', 'sent'],
+    ['awaiting_payment', 'sent'], ['paid', 'sent'],
   ]);
 });
 
-test('delayed processing skips stale payment requests but preserves invoices after shipping', async t => {
+test('delayed processing skips stale payment requests but preserves invoices after export', async t => {
   const f = setup(t); await f.post(f.body());
   await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' });
-  await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' });
+  f.sqlite.exec("UPDATE shop_orders SET packeta_exported_at = CURRENT_TIMESTAMP WHERE id = 1");
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
   const emails = [], env = { ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(message) {
     emails.push(message); return { messageId: 'accepted' };
   } } };
   await processOrderNotifications(env);
   const buyer = emails.filter(email => email.to === 'jan@example.com');
-  assert.equal(buyer.length, 2);
+  assert.equal(buyer.length, 1);
   assert.match(buyer[0].attachments[0].filename, /^faktura-/);
   assert.doesNotMatch(buyer[0].text, /Připravujeme|Odhad doručení|Platební údaje/);
-  assert.match(buyer[1].subject, /Foťák je na cestě/);
   assert.deepEqual(f.sqlite.prepare('SELECT step, status FROM shop_customer_notifications ORDER BY id').all().map(row => [row.step, row.status]), [
-    ['awaiting_payment', 'skipped'], ['paid', 'sent'], ['shipped', 'sent'],
+    ['awaiting_payment', 'skipped'], ['paid', 'sent'],
   ]);
   assert.equal((await f.previewAdmin('orders/1/retry-email', 'POST', { confirm: 'RETRY', step: 'awaiting_payment' })).status, 409);
 });
@@ -489,12 +509,12 @@ test('customer delivery failure stays independent of owner mail and admin report
   assert.equal(processed.emails.enabled, false); assert.equal(processed.emails.accepted, 0); assert.equal(processed.emails.pending, 1);
 });
 
-test('receipt keeps the camera, totals and reference after payment and shipment while removing payment actions', () => {
+test('receipt keeps the camera, totals and reference after payment while removing payment actions', () => {
   const order = { variant: 'black', price_cents: 149000, shipping_cents: 7900, total_cents: 156900,
-    iban, recipient: 'DigiShot', variable_symbol: '260000001', due_date: '2026-12-01', message: 'DIGISHOT 260000001' };
+    payment_method: 'bank_transfer', spayd: 'SPD*1.0', iban, recipient: 'DigiShot', variable_symbol: '260000001', due_date: '2026-12-01', message: 'DIGISHOT 260000001' };
   const waiting = receiptView({ ...order, status: 'awaiting_payment' }, 'en', '2026-11-19');
   assert.equal(waiting.payable, true);
-  for (const status of ['paid', 'shipped', 'cancelled']) {
+  for (const status of ['paid', 'cancelled']) {
     const view = receiptView({ ...order, status }, 'en', '2026-11-19');
     assert.equal(view.payable, false); assert.deepEqual(view.details, waiting.details);
     assert.ok(view.details.some(([key, value]) => key === 'product' && value === 'DigiShot Noir'));
@@ -525,7 +545,7 @@ test('Czech QR payments retain exact cents and symbols and render with the self-
   assert.equal(validIban(iban), true); assert.equal(validIban('CZ0055000000001265098001'), false);
   const payment = paymentDetails({ id: 1, price_cents: 149001, shipping_cents: 7900, iban, recipient: 'DigiShot',
     message_template: 'Díky * {order} {vs}', variable_symbol: '260000001', constant_symbol: '0308', specific_symbol: '1',
-    due_date: '2026-12-01', environment: 'production', status: 'awaiting_payment', variant: 'blush' });
+    due_date: '2026-12-01', environment: 'production', status: 'awaiting_payment', variant: 'blush' }, { BANK_TRANSFER_ENABLED: 'true' });
   assert.match(payment.spayd, /AM:1569\.01/); assert.match(payment.spayd, /MSG:DIKY%20%2A%20DS-0000001%20260000001/);
   assert.match(payment.spayd, /X-KS:0308/); assert.equal(payment.test, false);
   const qr = QrCode.encodeText(payment.spayd, QrCode.Ecc.MEDIUM);
@@ -557,7 +577,7 @@ function signedLegacyPayment(f, body) {
     receipt_hash: hash(body.receipt_token), customer_hash: hash(JSON.stringify({ name, email, phone, street, city, postal_code, note, variant, language })),
     payment,
   })).toString('base64');
-  return { order: paymentDetails(payment), payment_draft: `${encoded}.${createHmac('sha256', f.env.TURNSTILE_SECRET).update(encoded).digest('hex')}` };
+  return { order: paymentDetails(payment, f.env), payment_draft: `${encoded}.${createHmac('sha256', f.env.TURNSTILE_SECRET).update(encoded).digest('hex')}` };
 }
 
 test('an already-issued payment draft keeps its reference and becomes a claimed order when submitted', async t => {
@@ -650,6 +670,7 @@ test('submitting an old payment draft rolls back the order and notifications if 
 
 test('Packeta COD bypasses Stripe, exports the full total and invoices only after pickup', async t => {
   const f = setup(t);
+  delete f.env.BANK_TRANSFER_ENABLED;
   const point = { payment_method: 'cod', packeta_point_id: '79', packeta_point_name: 'Z-BOX Praha' };
   assert.equal((await f.post(f.body(point))).status, 400);
   Object.assign(f.env, { PACKETA_API_KEY: '702e54adc2bbdef5', STRIPE_CHECKOUT_ENABLED: 'true',
@@ -666,11 +687,12 @@ test('Packeta COD bypasses Stripe, exports the full total and invoices only afte
   assert.equal(view.payable, false);
   assert.match(view.status, /Pay Packeta/);
   assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' })).status, 409);
-  const csv = await f.admin('shipping/export', 'POST', { ids: [1] });
-  assert.match(await csv.text(), /;"1569";"CZK";"1569";/);
-  assert.equal((await f.admin('shipping/ship', 'POST', { ids: [1], confirm: 'SHIP' })).status, 200);
   const today = f.sqlite.prepare('SELECT today FROM shop_business_date').get().today;
   const invoice = { confirm: 'ISSUE_INVOICE', sale_date: today };
+  assert.equal((await f.admin('orders/1/invoice', 'POST', { ...invoice, delivery_date: today })).status, 409);
+  const csv = await f.admin('shipping/export', 'POST', { ids: [1] });
+  assert.match(await csv.text(), /;"1569";"CZK";"1569";/);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'cancelled' })).status, 409);
   assert.equal((await f.admin('orders/1/invoice', 'POST', invoice)).status, 409);
   assert.equal((await f.admin('orders/1/invoice', 'POST', { ...invoice, delivery_date: today })).status, 200);
   assert.equal((await f.admin('orders/1/credit-note', 'POST', { confirm: 'CREDIT_NOTE' })).status, 200);
@@ -680,9 +702,10 @@ test('Packeta COD bypasses Stripe, exports the full total and invoices only afte
   assert.match(confirmation.subject, /dobírka/);
   assert.match(confirmation.text, /přepočte celkovou částku na eura/);
   assert.doesNotMatch(confirmation.text, /IBAN|převodem|Stripe/);
-  const shipped = await customerOrderMessage(f.env, { ...slovak, language: 'en', status: 'shipped' }, 'shipped');
-  assert.match(shipped.text, /Pay Packeta at pickup/);
-  assert.match(shipped.text, /converts the total to euros/);
+  assert.match(confirmation.text, /3–5 pracovních dnů od obdržení objednávky/);
+  const english = await customerOrderMessage(f.env, { ...slovak, language: 'en' }, 'awaiting_payment');
+  assert.match(english.text, /Pay Packeta at pickup/);
+  assert.match(english.text, /converts the total to euros/);
   assert.equal((await f.admin('orders/2/status', 'POST', { previous: 'awaiting_payment', status: 'cancelled' })).status, 200);
   assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 99);
 });
@@ -775,7 +798,7 @@ test('Shipping exports only selected pickup orders as Packeta v8 and requires co
   assert.equal(f.verifications(), 4);
 });
 
-test('manual delivery note sync only reads Packeta, skips ambiguous matches and includes tracking when shipped', async t => {
+test('manual delivery note sync only reads Packeta, skips ambiguous matches and leaves emails alone', async t => {
   const f = setup(t);
   for (let i = 0; i < 4; i++) await f.post(f.body({ packeta_point_id: '79', packeta_point_name: 'Praha' }));
   f.sqlite.exec("UPDATE shop_orders SET status = 'paid'");
@@ -814,29 +837,20 @@ test('manual delivery note sync only reads Packeta, skips ambiguous matches and 
   assert.deepEqual(orders.map(o => o.packeta_barcode), ['Z4665757099', 'Z4665757010']);
   assert.equal(f.sqlite.prepare('SELECT packeta_barcode FROM shop_orders WHERE id = 3').get().packeta_barcode, null);
   assert.equal(f.sqlite.prepare("SELECT count(*) n FROM shop_customer_notifications WHERE step = 'shipped'").get().n, 0);
-  assert.equal((await f.admin('shipping/ship', 'POST', { ids: [1], confirm: 'SHIP' })).status, 200);
-  f.sqlite.exec("UPDATE shop_orders SET environment = 'preview' WHERE id = 1");
-  const emails = [];
-  await processOrderNotifications({ ...f.env, ENVIRONMENT: 'preview', ORDER_SENDING_ENABLED: 'true', EMAIL: { async send(msg) {
-    emails.push(msg); return { messageId: `ship-${emails.length}` };
-  } } });
-  const shipped = emails.find(e => e.to === 'jan@example.com' && e.subject.includes('Foťák je na cestě'));
-  assert.match(shipped.text, /https:\/\/tracking\.packeta\.com\/cs\/\?id=Z4665757010/);
 });
 
-test('bulk shipping is manual, atomic and queues one shipped email per order', async t => {
+test('export is final and never queues a customer notification', async t => {
   const f = setup(t);
-  for (let i = 0; i < 3; i++) await f.post(f.body({ packeta_point_id: '79', packeta_point_name: 'Praha' }));
-  f.sqlite.exec("UPDATE shop_orders SET status = 'paid' WHERE id IN (1, 2)");
-  const ship = ids => f.admin('shipping/ship', 'POST', { ids, confirm: 'SHIP' });
-  assert.equal((await ship([1, 3])).status, 409);
-  f.sqlite.exec("UPDATE shop_orders SET stripe_disputed = 1 WHERE id = 2");
-  assert.equal((await ship([1, 2])).status, 409);
-  f.sqlite.exec("UPDATE shop_orders SET stripe_disputed = 0 WHERE id = 2");
-  assert.deepEqual(await (await ship([1, 2])).json(), { shipped: 2 });
-  assert.equal((await ship([1, 2])).status, 409);
-  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM shop_customer_notifications WHERE step = 'shipped'").get().n, 2);
-  assert.equal(f.verifications(), 3);
+  await f.post(f.body({ packeta_point_id: '79', packeta_point_name: 'Praha' }));
+  f.sqlite.exec("UPDATE shop_orders SET status = 'paid'");
+  const before = f.sqlite.prepare('SELECT id, step, status FROM shop_customer_notifications ORDER BY id').all();
+  assert.equal((await f.admin('shipping/export', 'POST', { ids: [1] })).status, 200);
+  assert.equal((await f.admin('shipping/ship', 'POST', { ids: [1], confirm: 'SHIP' })).status, 404);
+  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 400);
+  assert.deepEqual(f.sqlite.prepare('SELECT id, step, status FROM shop_customer_notifications ORDER BY id').all(), before);
+  const { orders } = await (await f.admin('orders?status=exported')).json();
+  assert.equal(orders[0].status, 'paid');
+  assert.ok(orders[0].packeta_exported_at);
 });
 
 test('admins can issue a missing invoice once without replaying payment or shipping emails', async t => {
@@ -851,11 +865,11 @@ test('admins can issue a missing invoice once without replaying payment or shipp
   const trigger = f.sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'trg_shop_order_invoice'").get().sql;
   f.sqlite.exec(`DROP TRIGGER trg_shop_order_invoice;
     UPDATE shop_orders SET status = 'paid';
-    UPDATE shop_orders SET status = 'shipped' WHERE id = 2;
+    UPDATE shop_orders SET packeta_exported_at = CURRENT_TIMESTAMP WHERE id = 2;
     ${trigger};`);
   assert.equal((await issue(1)).status, 409, 'an active payment email would also send the PDF');
   f.sqlite.exec(`UPDATE shop_customer_notifications SET status = 'sent', provider_message_id = 'original'
-    WHERE step IN ('paid', 'shipped');
+    WHERE step = 'paid';
     UPDATE shop_orders SET stripe_refunded_cents = 100 WHERE id = 2;`);
   assert.equal((await issue(2)).status, 409);
   f.sqlite.exec('UPDATE shop_orders SET stripe_refunded_cents = 0 WHERE id = 2');
@@ -869,7 +883,7 @@ test('admins can issue a missing invoice once without replaying payment or shipp
   assert.equal(second.invoice_number, `${today.slice(0, 4)}00002`);
   assert.equal(second.invoice_issued_at, today);
   assert.deepEqual((await orders()).map(o => [o.sale_date, o.delivery_date]), [[today, today], [today, null]]);
-  assert.deepEqual((await orders()).map(o => [o.status, o.can_issue_invoice]), [['shipped', 0], ['paid', 0]]);
+  assert.deepEqual((await orders()).map(o => [o.status, o.can_issue_invoice]), [['paid', 0], ['paid', 0]]);
   assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM shop_customer_notifications WHERE step = 'paid' AND provider_message_id = 'original'").get().n, 2);
 
   f.sqlite.exec(`UPDATE shop_orders SET environment = 'preview';
@@ -900,7 +914,7 @@ test('proof of purchase requires verified dates and preserves the archived invoi
   const original = await invoice();
   const proof = (sale_date, delivery_date) => f.admin('orders/1/proof', 'POST', { confirm: 'ISSUE_PROOF', sale_date, delivery_date });
   assert.equal((await proof('2024-02-02', '2024-02-04')).status, 409);
-  await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' });
+  f.sqlite.exec("UPDATE shop_orders SET packeta_exported_at = CURRENT_TIMESTAMP WHERE id = 1");
   assert.equal((await f.admin('orders/1/invoice?type=proof')).status, 404);
   for (const dates of [['2024-02-02', null], ['2024-02-02', '2024-02-30'], ['2024-02-02', '2099-01-01'],
     ['2024-02-05', '2024-02-04'], [null, '2024-02-04']]) {
@@ -933,8 +947,7 @@ test('a bank credit blocks fulfillment and uses the leased customer email queue'
   assert.equal((await f.post(f.body({ packeta_point_id: '12345', packeta_point_name: 'Z-BOX Praha' }))).status, 201);
   await f.admin('orders/1/status', 'POST', { previous: 'awaiting_payment', status: 'paid' });
   assert.equal((await f.admin('orders/1/credit-note', 'POST', { confirm: 'CREDIT_NOTE' })).status, 200);
-  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 409);
-  assert.equal((await f.admin('shipping/ship', 'POST', { ids: [1], confirm: 'SHIP' })).status, 409);
+  assert.equal((await f.admin('shipping/export', 'POST', { ids: [1] })).status, 409);
   assert.equal((await f.admin('shipping/export', 'POST', { ids: [1] })).status, 409);
 
   f.sqlite.exec("UPDATE shop_orders SET environment = 'preview'");
@@ -975,7 +988,7 @@ test('missing terms defer the confirmation and retry with the accepted version',
   assert.equal(f.sqlite.prepare('SELECT error_code FROM shop_customer_notifications').get().error_code, 'DOCUMENT_PREPARATION_FAILED');
   f.sqlite.exec('UPDATE shop_customer_notifications SET next_attempt_at = 0');
   await processOrderNotifications({ ...env, ASSETS: f.env.ASSETS });
-  assert.equal(messages[1].attachments[0].filename, 'obchodni-podminky-2026-12-28.pdf');
+  assert.equal(messages[1].attachments[0].filename, 'obchodni-podminky-2027-01-01.pdf');
 });
 
 test('invoicing assigns gap-free sequential numbers, attaches Czech/EN PDFs, handles credit notes, and exports CSV', async t => {
@@ -1001,8 +1014,8 @@ test('invoicing assigns gap-free sequential numbers, attaches Czech/EN PDFs, han
   assert.equal(rows[1].invoice_number, null);
   assert.equal(rows[2].invoice_number, `${year}00002`);
 
-  // Marking shipped never re-issues or alters invoice_number.
-  assert.equal((await f.admin('orders/1/status', 'POST', { previous: 'paid', status: 'shipped' })).status, 200);
+  // Export never re-issues or alters invoice_number.
+  f.sqlite.exec("UPDATE shop_orders SET packeta_exported_at = CURRENT_TIMESTAMP WHERE id = 1");
   assert.equal(f.sqlite.prepare('SELECT invoice_number FROM shop_orders WHERE id = 1').get().invoice_number, `${year}00001`);
 
   // Admin PDF download returns valid PDF 1.4 with embedded CID fonts & ToUnicode CMap.
@@ -1032,12 +1045,12 @@ test('invoicing assigns gap-free sequential numbers, attaches Czech/EN PDFs, han
   assert.ok(enPaid, 'paid email sent for order 3');
   assert.match(enPaid.text, new RegExp(`Invoice No\\. ${year}00002 is attached`));
   assert.equal(enPaid.attachments?.length, 2);
-  assert.deepEqual(Buffer.from(enPaid.attachments[1].content), readFileSync(new URL('../public/terms/2026-12-28-en.pdf', import.meta.url)));
+  assert.deepEqual(Buffer.from(enPaid.attachments[1].content), readFileSync(new URL('../public/terms/2027-01-01-en.pdf', import.meta.url)));
   assert.deepEqual(Buffer.from(enPaid.attachments[0].content), Buffer.from(await enPdfResp.arrayBuffer()));
   assert.equal(enPaid.attachments[0].filename, `invoice-${year}00002.pdf`);
   assert.equal(enPaid.attachments[0].contentType, 'application/pdf');
   const rawMime = buildOrderMime(enPaid);
-  assert.match(rawMime, /filename="terms-and-conditions-2026-12-28.pdf"/);
+  assert.match(rawMime, /filename="terms-and-conditions-2027-01-01.pdf"/);
   assert.match(rawMime, /Content-Type: multipart\/mixed;/);
   assert.match(rawMime, new RegExp(`Content-Disposition: attachment; filename="invoice-${year}00002\\.pdf"`));
   assert.match(rawMime, /Content-Type: application\/pdf; name=/);

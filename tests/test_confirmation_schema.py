@@ -66,7 +66,8 @@ class SchemaTests(unittest.TestCase):
         db.execute("""UPDATE shop_customer_notifications SET status = 'sending', attempts = 2,
             claim_token = 'active', claimed_at = 123 WHERE order_id = 3 AND step = 'shipped'""")
         for migration in ("0016_packeta_export", "0017_stock_history", "0018_invoice_emails",
-                          "0019_billing_address", "0020_revert_billing_address", "0021_slovak_shipping", "0022_packeta_cod"):
+                          "0019_billing_address", "0020_revert_billing_address", "0021_slovak_shipping", "0022_packeta_cod",
+                          "0023_export_final_stage"):
             db.executescript((ROOT / f"migrations/{migration}.sql").read_text())
         self.assertEqual([tuple(r) for r in db.execute("SELECT country, payment_method, stripe_session_id FROM shop_orders ORDER BY id")],
                          [("CZ", "bank_transfer", None), ("CZ", "stripe", "cs_example"),
@@ -74,10 +75,14 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(db.execute("SELECT pdf FROM shop_invoice_files WHERE order_id = 1 AND kind = 'invoice'").fetchone()[0],
                          b"%PDF-original")
         self.assertEqual(tuple(db.execute("""SELECT status, attempts, claim_token, claimed_at
-            FROM shop_customer_notifications WHERE order_id = 3 AND step = 'shipped'""").fetchone()),
+            FROM shop_retired_notifications WHERE order_id = 3 AND step = 'shipped'""").fetchone()),
                          ("sending", 2, "active", 123))
         self.assertEqual(dict(db.execute("SELECT step, status FROM shop_customer_notifications WHERE order_id = 1")),
-                         {"claimed_payment": "sent", "paid": "pending", "shipped": "pending", "credit_note": "uncertain"})
+                         {"claimed_payment": "sent", "paid": "pending", "credit_note": "uncertain"})
+        self.assertEqual([tuple(r) for r in db.execute("SELECT id, status FROM shop_orders WHERE packeta_exported_at IS NOT NULL ORDER BY id")],
+                         [(1, "paid"), (3, "paid")])
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.execute("UPDATE shop_orders SET status = 'shipped' WHERE id = 1")
         self.assertEqual(db.execute("SELECT provider_message_id FROM shop_customer_notifications WHERE id = 1").fetchone()[0], "accepted")
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
 

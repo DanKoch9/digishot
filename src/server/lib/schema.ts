@@ -124,8 +124,6 @@ CREATE TABLE IF NOT EXISTS shop_settings (
     constant_symbol TEXT NOT NULL,
     specific_symbol TEXT NOT NULL,
     due_date TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'awaiting_payment'
-        CHECK (status IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped', 'cancelled')),
     environment TEXT NOT NULL CHECK (environment IN ('production', 'preview', 'local')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -156,7 +154,9 @@ CREATE TABLE IF NOT EXISTS shop_settings (
     proof_issued_at TEXT,
     country TEXT NOT NULL DEFAULT 'CZ' CHECK (country IN ('CZ', 'SK')),
     payment_method TEXT NOT NULL DEFAULT 'bank_transfer' CHECK (payment_method IN ('bank_transfer', 'stripe', 'cod'))
-        CHECK (payment_method != 'cod' OR (packeta_point_id != '' AND (price_cents + shipping_cents) % 100 = 0))
+        CHECK (payment_method != 'cod' OR (packeta_point_id != '' AND (price_cents + shipping_cents) % 100 = 0)),
+    status TEXT NOT NULL DEFAULT 'awaiting_payment'
+        CHECK (status IN ('awaiting_payment', 'claimed_payment', 'paid', 'cancelled'))
 );`,
 
     `CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);`,
@@ -188,7 +188,7 @@ END;`,
     `CREATE TABLE IF NOT EXISTS shop_customer_notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id INTEGER NOT NULL REFERENCES shop_orders(id),
-    step TEXT NOT NULL CHECK (step IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped', 'invoice', 'credit_note', 'proof')),
+    step TEXT NOT NULL CHECK (step IN ('awaiting_payment', 'claimed_payment', 'paid', 'invoice', 'credit_note', 'proof')),
     status TEXT NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'sending', 'sent', 'uncertain', 'failed', 'skipped')),
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
@@ -203,7 +203,7 @@ END;`,
     `CREATE INDEX IF NOT EXISTS idx_shop_customer_notifications_due ON shop_customer_notifications(status, next_attempt_at);`,
 
     `CREATE TRIGGER IF NOT EXISTS trg_shop_customer_order_created AFTER INSERT ON shop_orders
-WHEN NEW.status IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped')
+WHEN NEW.status IN ('awaiting_payment', 'claimed_payment', 'paid')
 BEGIN
     INSERT INTO shop_customer_notifications (order_id, step) VALUES (NEW.id, NEW.status);
 END;`,
@@ -214,7 +214,7 @@ BEGIN
     UPDATE shop_customer_notifications SET status = 'skipped', error_code = 'STATUS_SUPERSEDED'
         WHERE order_id = NEW.id AND step != NEW.status AND step NOT IN ('paid', 'invoice', 'credit_note', 'proof') AND status = 'pending';
     INSERT INTO shop_customer_notifications (order_id, step)
-        SELECT NEW.id, NEW.status WHERE NEW.status IN ('awaiting_payment', 'claimed_payment', 'paid', 'shipped')
+        SELECT NEW.id, NEW.status WHERE NEW.status IN ('awaiting_payment', 'claimed_payment', 'paid')
         ON CONFLICT(order_id, step) DO NOTHING;
 END;`,
     `CREATE TABLE IF NOT EXISTS admin_sessions (
@@ -274,7 +274,7 @@ END;`,
     WHERE stripe_payment_intent_id IS NOT NULL;`,
     `CREATE INDEX idx_shop_orders_stripe_expiry ON shop_orders(environment, stripe_expires_at, id)
     WHERE payment_method = 'stripe' AND status = 'awaiting_payment';`,
-    `CREATE TRIGGER trg_shop_release_unshipped_stock AFTER UPDATE OF status ON shop_orders
+    `CREATE TRIGGER trg_shop_release_cancelled_stock AFTER UPDATE OF status ON shop_orders
 WHEN OLD.payment_method IN ('stripe', 'cod') AND OLD.status = 'awaiting_payment' AND NEW.status = 'cancelled'
 BEGIN
     INSERT INTO shop_stock_history (variant, reason, quantity_before, quantity_after, order_id)
@@ -316,7 +316,9 @@ END;`,
     `CREATE TRIGGER trg_shop_order_invoice AFTER UPDATE OF status, invoice_issued_at ON shop_orders
 WHEN NEW.invoice_number IS NULL AND (
     (NEW.status = 'paid' AND OLD.status != 'paid') OR
-    (NEW.status IN ('paid', 'shipped') AND NEW.status = OLD.status AND NEW.invoice_issued_at IS NOT NULL))
+    (NEW.status = OLD.status AND NEW.invoice_issued_at IS NOT NULL AND
+        (NEW.status = 'paid' OR (NEW.payment_method = 'cod' AND NEW.status = 'awaiting_payment'
+            AND NEW.packeta_exported_at IS NOT NULL AND NEW.delivery_date IS NOT NULL))))
 BEGIN
     INSERT INTO shop_invoice_sequences (environment, kind, year, last_number)
     SELECT NEW.environment, 'invoice', CAST(substr(today, 1, 4) AS INTEGER), 1 FROM shop_business_date WHERE true

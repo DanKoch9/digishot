@@ -1,13 +1,13 @@
 # DigiShot orders
 
 The shop is custom HTML/JavaScript backed by the existing Worker and D1. There is
-one camera per order, five colours, Czech address delivery and CZK bank transfer.
+one camera per order, five colours, card payment via Stripe and cash on delivery where available.
 There is no cart, shop platform, external QR service or bank reconciliation API.
 
 ## Routes
 
 - `/` and `/landing`: Order buttons open `/order`, preserving the selected colour.
-- `/order`: contact/address form followed by QR Platba and payment details.
+- `/order`: contact, delivery and payment selection.
 - `/email`: shared dashboard with Newsletter (Campaigns / Compose new) and Orders
   on `dev.admin.trydigishot.com` (preview) or `admin.trydigishot.com` (production).
   One password login and secure server session connects both sections. `/admin/shop` redirects to `/email#orders`;
@@ -19,7 +19,7 @@ There is no cart, shop platform, external QR service or bank reconciliation API.
 
 ## Enable checkout
 
-Apply migrations through `0009_shop_stock.sql` to the target D1 before deploying the code. The separate dev
+Apply migrations through `0023_export_final_stage.sql` to the target D1 before deploying the code. The separate dev
 target is `wrangler.dev-migrations.toml`; production remains a separate operation.
 New installations start disabled, at 1,490 CZK plus a configurable shipping fee
 (initially zero), with no receiving bank account.
@@ -44,12 +44,13 @@ the Prague opening time and refresh automatically when buying becomes available.
 Preview and local have no opening gate unless explicitly configured. Existing
 receipts and retries remain accessible while new orders are closed.
 
-Check your bank before marking an order paid. Statuses are awaiting payment,
-paid, shipped and cancelled. Paid orders can be shipped or cancelled; shipped
-and cancelled orders are terminal. Scanning or downloading a QR never marks paid.
-The receipt retains the camera, prices and payment reference after payment or shipment;
-only the QR payment actions disappear. After the payment deadline the customer
-is asked to contact DigiShot before paying.
+Bank transfers and QR payments are disabled by default. Leave `BANK_TRANSFER_ENABLED`
+unset. Existing receipts still show order totals and status without payment instructions.
+
+In **Shipping**, export eligible pickup orders and upload the CSV to Packeta.
+**Exported** is the final fulfillment stage. Export records the timestamp without
+changing payment status or emailing the customer. Tracking sync is optional.
+For a COD invoice, enter the actual sale and delivery dates after delivery.
 
 The browser stores an unguessable receipt secret and the UUID used to deduplicate
 submissions in sessionStorage for the current tab. Customer contact and shipping
@@ -87,10 +88,8 @@ the order and payment reference. Every order notifies
 `jan.michalek@trydigishot.com` and `support@trydigishot.com` (CC) with shipping/contact details, colour, total and
 variable symbol. These notifications do not subscribe customers to marketing.
 They use Cloudflare's structured email API with HTML and text alternatives.
-Customers receive a separate confirmation at awaiting payment, paid and shipped,
-in the language selected at checkout. The first email includes frozen bank details,
-amount, reference and due date. All three include the camera, total and shipping
-address. Customer messages have no CC and use UTF-8 text/HTML MIME alternatives.
+Customers receive an order confirmation and a payment confirmation when
+payment is recorded. Packeta handles shipment updates. Customer messages have no CC and use UTF-8 text/HTML MIME alternatives.
 Single-recipient order emails use the raw MIME adapter.
 
 Each customer step has one durable job, committed atomically with the order or

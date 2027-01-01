@@ -34,7 +34,7 @@ export const VARIANTS = {
 };
 
 export function deliveryLabel(language) {
-  return language === 'en' ? 'Delivery in 3–5 working days' : 'Doručení za 3–5 pracovních dnů';
+  return language === 'en' ? 'Delivery in 3–5 working days from receipt of your order' : 'Doručení za 3–5 pracovních dnů od obdržení objednávky';
 }
 
 export function stockAnnouncement(settings, language) {

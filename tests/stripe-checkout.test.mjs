@@ -83,8 +83,21 @@ function setup(t, origin = local) {
     return { env, order, sessions, creates, gateway, refunds, cookie, sqlite: db.sqlite, post, checkout };
 }
 
-test('dev checkout offers QR alongside Stripe without creating a Stripe hold for transfers', async t => {
+test('bank transfers are off by default even with a valid IBAN and Stripe credentials', async t => {
     const f = setup(t);
+    f.sqlite.exec("UPDATE shop_settings SET iban = 'CZ5855000000001265098001'");
+    const config = await (await handleRequest(new Request(local + '/api/shop/config'), f.env)).json();
+    assert.equal(config.qr_enabled, undefined);
+    assert.equal(config.stripe_checkout_enabled, true);
+    assert.equal((await f.post('/api/orders', { ...f.order, payment_method: 'bank_transfer' })).status, 400);
+    assert.equal((await f.post('/api/orders', { ...f.order, payment_draft: 'old', payment_confirmed: true })).status, 400);
+    const card = await f.post('/api/orders', { ...f.order, payment_method: 'stripe' });
+    assert.equal((await card.json()).order.payment_method, 'stripe');
+});
+
+test('opted-in dev checkout offers QR alongside Stripe without creating a Stripe hold for transfers', async t => {
+    const f = setup(t);
+    f.env.BANK_TRANSFER_ENABLED = 'true';
     f.sqlite.exec("UPDATE shop_settings SET iban = ''");
     const unavailable = await f.post('/api/orders', { ...f.order, payment_method: 'bank_transfer' });
     assert.equal(unavailable.status, 400);
@@ -191,9 +204,10 @@ test('only a matching signed test webhook marks the order paid and queues one pa
     assert.equal((await f.checkout()).status, 409);
 });
 
-test('production with test credentials still issues bank receipts and never contacts Stripe', async t => {
+test('explicit bank-only mode with test credentials issues bank receipts and never contacts Stripe', async t => {
     const origin = 'https://trydigishot.com';
     const f = setup(t, origin);
+    f.env.BANK_TRANSFER_ENABLED = 'true';
     const config = await (await handleRequest(new Request(origin + '/api/shop/config'), f.env)).json();
     assert.equal(config.stripe_publishable_key, undefined);
     const response = await f.post('/api/orders', f.order);
@@ -208,6 +222,7 @@ test('production with test credentials still issues bank receipts and never cont
 
 test('enabling dev Stripe preserves existing QR orders and incomplete configuration leaves stock available', async t => {
     const f = setup(t);
+    f.env.BANK_TRANSFER_ENABLED = 'true';
     f.env.STRIPE_CHECKOUT_ENABLED = 'false';
     const response = await f.post('/api/orders', f.order);
     assert.ok(response.ok);
@@ -244,13 +259,15 @@ test('reconciliation releases reservations without sessions and records paid ses
     assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 1);
 });
 
-test('authenticated full refunds are idempotent and prevent shipping', async t => {
+test('authenticated full refunds remain idempotent after export and block normal re-export', async t => {
     const f = setup(t);
-    assert.equal((await f.post('/api/orders', f.order)).status, 201);
+    assert.equal((await f.post('/api/orders', { ...f.order, packeta_point_id: '79', packeta_point_name: 'Praha' })).status, 201);
     assert.ok((await f.checkout()).ok);
     Object.assign(f.sessions.get('cs_test_1'), { status: 'complete', payment_status: 'paid' });
     f.sqlite.exec('UPDATE shop_orders SET stripe_expires_at = unixepoch() - 1');
     await reconcileStripeOrders(f.env);
+    const exportOrder = () => f.post('/api/admin/shop/shipping/export', { ids: [1] }, { Cookie: f.cookie });
+    assert.equal((await exportOrder()).status, 200);
     const path = '/api/admin/shop/orders/1/refund';
     assert.equal((await f.post(path, { confirm: 'REFUND' })).status, 401);
     assert.equal((await f.post(path, {}, { Cookie: f.cookie })).status, 400);
@@ -263,8 +280,7 @@ test('authenticated full refunds are idempotent and prevent shipping', async t =
     assert.equal(f.sqlite.prepare('SELECT stripe_refunded_cents FROM shop_orders').get().stripe_refunded_cents, 156900);
     assert.match(f.sqlite.prepare('SELECT credit_note_number FROM shop_orders').get().credit_note_number, /^D\d{9}$/);
     assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS n FROM shop_customer_notifications WHERE step = 'credit_note'").get().n, 1);
-    assert.equal((await f.post('/api/admin/shop/orders/1/status', { status: 'shipped', previous: 'paid' },
-        { Cookie: f.cookie })).status, 409);
+    assert.equal((await exportOrder()).status, 409);
 });
 
 test('admin cancellation closes unpaid Stripe Checkout before releasing stock and can be retried', async t => {
@@ -315,8 +331,8 @@ test('production live mode requires an explicit switch and accepts a paid webhoo
     const f = setup(t, origin);
     f.sqlite.exec("UPDATE shop_settings SET iban = 'CZ5855000000001265098001'");
     Object.assign(f.env, { STRIPE_SECRET_KEY: 'rk_live_fixture', VITE_STRIPE_PUBLISHABLE_KEY: 'pk_live_fixture' });
-    const bank = await f.post('/api/orders', { ...f.order, request_id: crypto.randomUUID() });
-    assert.equal((await bank.json()).order.payment_method, 'bank_transfer');
+    const disabled = await f.post('/api/orders', { ...f.order, request_id: crypto.randomUUID() });
+    assert.equal(disabled.status, 503);
 
     f.env.STRIPE_CHECKOUT_ENABLED = 'true';
     const qr = await f.post('/api/orders', { ...f.order, payment_method: 'bank_transfer' });
