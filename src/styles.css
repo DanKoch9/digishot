@@ -397,7 +397,7 @@ button:active {
     .home-buy-row .home-button { justify-content: center; }
     .home-price-block { flex-direction: row; align-items: baseline; gap: 12px; flex-wrap: wrap; }
     .home-price-note { font-family: inherit; font-size: .875rem; }
-    .home-price-save, .home-pay-methods, .home-film { display: none; }
+    .home-price-save, .home-pay-methods { display: none; }
     .home-purchase-info { font-size: .8125rem; }
     .home-section { scroll-margin-top: 56px; }
     .home-gallery .home-container { padding-inline: 0; }

@@ -112,7 +112,8 @@ export async function handleRequest(request: Request, env: ServerEnv, ctx?: Exec
 
     if (path.startsWith('/api/admin/shop/')) return handleShopAdmin(request, env, ctx);
     if (path === '/api/stripe/webhook') return handleStripeWebhook(request, env, ctx);
-    if (path === '/api/create-checkout-session' || path === '/api/orders' || path.startsWith('/api/orders/') || path === '/api/shop/config') {
+    if (path === '/api/create-checkout-session' || path === '/api/orders' || path.startsWith('/api/orders/')
+        || path === '/api/shop/config' || path === '/api/shop/discount') {
         return handleOrderRequest(request, env, ctx);
     }
 

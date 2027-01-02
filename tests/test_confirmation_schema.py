@@ -66,8 +66,10 @@ class SchemaTests(unittest.TestCase):
             claim_token = 'active', claimed_at = 123 WHERE order_id = 3 AND step = 'shipped'""")
         for migration in ("0016_packeta_export", "0017_stock_history", "0018_invoice_emails",
                           "0019_billing_address", "0020_revert_billing_address", "0021_slovak_shipping", "0022_packeta_cod",
-                          "0023_export_final_stage"):
+                          "0023_export_final_stage", "0024_discount_codes"):
             db.executescript((ROOT / f"migrations/{migration}.sql").read_text())
+        self.assertEqual(tuple(db.execute("SELECT discount_code, discount_cents FROM shop_orders WHERE id = 1").fetchone()),
+                         (None, 0))
         self.assertEqual([tuple(r) for r in db.execute("SELECT country, payment_method, stripe_session_id FROM shop_orders ORDER BY id")],
                          [("CZ", "bank_transfer", None), ("CZ", "stripe", "cs_example"),
                           ("CZ", "bank_transfer", None), ("CZ", "bank_transfer", None)])

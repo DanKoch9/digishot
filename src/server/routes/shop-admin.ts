@@ -1,6 +1,6 @@
 import type { ServerEnv } from '../env.ts';
 import { requireAdminSession } from '../lib/admin-session.ts';
-import { getShopSettings, getShopStock, json, orderNumber, readJson, validateSettings, VARIANTS, type ShopOrder, type ShopStock } from '../lib/shop.ts';
+import { discountCents, getShopSettings, getShopStock, json, normalizeDiscountCode, orderNumber, readJson, validateSettings, VARIANTS, type ShopOrder, type ShopStock } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 import { buildPacketaCsv, readPacketaShipment, type PacketaOrder } from '../lib/packeta.ts';
 import { invoicePdf, buildInvoicesCsv, invoiceFilename, type InvoiceOrder } from '../lib/invoice.ts';
@@ -9,7 +9,7 @@ import { cancelStripeOrder, refundStripeOrder } from './stripe.ts';
 type AdminOrder = Pick<ShopOrder, 'id' | 'variant' | 'status' | 'name' | 'email' | 'phone' | 'street' | 'city'
     | 'postal_code' | 'country' | 'note' | 'packeta_point_id' | 'packeta_point_name' | 'packeta_packet_id' | 'packeta_barcode'
     | 'packeta_status' | 'packeta_error' | 'packeta_exported_at' | 'price_cents' | 'shipping_cents'
-    | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'
+    | 'discount_code' | 'discount_cents' | 'variable_symbol' | 'due_date' | 'created_at' | 'payment_method'
     | 'invoice_number' | 'invoice_issued_at' | 'credit_note_number' | 'credit_note_issued_at'
     | 'sale_date' | 'delivery_date' | 'proof_issued_at'>
     & { has_stripe_session: number; stripe_refunded_cents: number; stripe_refund_status: string | null; stripe_disputed: number;
@@ -46,6 +46,35 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
     try {
         if (path === '/api/admin/shop/process-emails' && request.method === 'POST') {
             return json({ success: true, emails: await processOrderNotifications(env) });
+        }
+        if (path === '/api/admin/shop/codes' && request.method === 'GET') {
+            const { results } = await env.DB.prepare(`SELECT code, kind, value, enabled FROM shop_discount_codes
+                WHERE environment = ? ORDER BY rowid DESC`).bind(env.ENVIRONMENT).all();
+            return json({ codes: results });
+        }
+        if (path === '/api/admin/shop/codes' && (request.method === 'POST' || request.method === 'PUT')) {
+            const body = await readJson(request);
+            const code = normalizeDiscountCode(body.code);
+            if (!code) return json({ error: 'Use 1–32 letters (A–Z), digits, hyphens or underscores.' }, 400);
+            if (request.method === 'PUT') {
+                if (typeof body.enabled !== 'boolean') return json({ error: 'Invalid code status.' }, 400);
+                const updated = await env.DB.prepare(`UPDATE shop_discount_codes SET enabled = ?
+                    WHERE environment = ? AND code = ? RETURNING code`)
+                    .bind(Number(body.enabled), env.ENVIRONMENT, code).first();
+                return updated ? json({ code }) : json({ error: 'Code not found.' }, 404);
+            }
+            const { kind, value } = body;
+            if ((kind !== 'fixed' && kind !== 'percent') || typeof value !== 'number' || !Number.isSafeInteger(value)
+                || value < 1 || value > (kind === 'percent' ? 100 : 999999)) {
+                return json({ error: 'Enter a positive whole CZK amount or a percentage from 1 to 100.' }, 400);
+            }
+            if (!discountCents({ code, kind, value }, await getShopSettings(env), env)) {
+                return json({ error: 'This discount cannot be applied at the current camera price and shipping rate.' }, 400);
+            }
+            const created = await env.DB.prepare(`INSERT INTO shop_discount_codes (environment, code, kind, value)
+                VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING code`)
+                .bind(env.ENVIRONMENT, code, kind, value).first();
+            return created ? json({ code }, 201) : json({ error: 'This code already exists.' }, 409);
         }
         if (path === '/api/admin/shop/stock' && request.method === 'GET') {
             return json({ stock: await getShopStock(env) });
@@ -103,7 +132,7 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
             const orders = await env.DB.prepare(`SELECT o.id, o.variant, o.status, o.name, o.email, o.phone,
                 o.street, o.city, o.postal_code, o.country, o.note, o.packeta_point_id, o.packeta_point_name,
                 o.packeta_packet_id, o.packeta_barcode, o.packeta_status, o.packeta_error, o.packeta_exported_at, o.price_cents, o.shipping_cents,
-                o.variable_symbol, o.due_date, o.created_at, o.payment_method, o.stripe_session_id IS NOT NULL AS has_stripe_session,
+                o.discount_code, o.discount_cents, o.variable_symbol, o.due_date, o.created_at, o.payment_method, o.stripe_session_id IS NOT NULL AS has_stripe_session,
                 o.stripe_refunded_cents, o.stripe_refund_status, o.stripe_disputed,
                 o.invoice_number, o.invoice_issued_at, o.credit_note_number, o.credit_note_issued_at,
                 o.sale_date, o.delivery_date, o.proof_issued_at,

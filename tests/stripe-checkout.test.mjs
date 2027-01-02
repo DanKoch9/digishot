@@ -155,6 +155,17 @@ test('duplicate submissions reserve one camera and concurrent checkout retries r
 
 });
 
+test('Stripe charges the discounted camera price and full shipping from the saved order', async t => {
+    const f = setup(t);
+    const create = await f.post('/api/admin/shop/codes', { code: 'SAVE15', kind: 'percent', value: 15 }, { Cookie: f.cookie });
+    assert.equal(create.status, 201);
+    const result = await f.post('/api/orders', { ...f.order, discount_code: 'save15' });
+    assert.equal((await result.json()).order.total_cents, 134550);
+    assert.equal((await f.checkout()).status, 200);
+    assert.equal(f.creates[0].fields['line_items[0][price_data][unit_amount]'], '126650');
+    assert.equal(f.creates[0].fields['line_items[1][price_data][unit_amount]'], '7900');
+});
+
 test('checkout withholds the secret for inconsistent totals and completed Sessions', async t => {
     const f = setup(t);
     assert.ok((await f.post('/api/orders', f.order)).ok);

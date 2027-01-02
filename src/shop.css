@@ -75,6 +75,11 @@
 .shop-swatches { display: flex; gap: 13px; margin: 12px 0 28px; }
 .shop-swatches button { background: var(--swatch); border: 3px solid var(--shop-panel); box-shadow: 0 0 0 1px var(--shop-line); width: 32px; height: 32px; border-radius: 50%; cursor: pointer; transition: transform .2s, box-shadow .2s; }
 .shop-swatches button[aria-pressed=true] { box-shadow: 0 0 0 2px #7b9370; transform: scale(1.1); }
+#discount-form { margin: 16px 0 8px; font-size: .75rem; font-weight: 650; }
+.discount-controls { display: flex; gap: 8px; margin-top: 6px; }
+.discount-controls input { min-width: 0; }
+.discount-controls .shop-secondary { margin: 0; padding: 10px 16px; }
+#discount-message { margin: 6px 0; }
 .shop-totals > div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; font-size: .8rem; }
 .shop-totals dt { color: var(--shop-muted); }
 .shop-totals dd { font-weight: 650; }

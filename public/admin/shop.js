@@ -135,6 +135,7 @@ export function createOrders({ api, run, status, focusKey }) {
         const stripe = order.payment_method === 'stripe';
         const cod = order.payment_method === 'cod';
         payment.append(element('span', 'studio-label', 'Total'), element('strong', '', money(order.payment.total_cents)));
+        if (order.discount_code) payment.append(element('p', '', `${order.discount_code} · −${money(order.discount_cents)}`));
         if (stripe) {
             payment.append(element('p', '', 'Stripe payment'));
             if (order.stripe_refunded_cents) payment.append(element('p', '', `Refunded: ${money(order.stripe_refunded_cents)}`));
@@ -479,6 +480,64 @@ export function createShipping({ api, run, status, invalidateOrders }) {
             : 'Test CSV downloaded. Do not upload it to Packeta.', 'success');
     }));
     return { refresh, updateControls, reset };
+}
+
+export function createCodes({ api, run, status }) {
+    const form = byId('code-form');
+    const name = byId('code-name');
+    const kind = byId('code-kind');
+    const value = byId('code-value');
+    const list = byId('codes-list');
+
+    async function refresh() {
+        const { codes } = await api('codes');
+        list.replaceChildren();
+        if (!codes.length) list.append(element('p', 'studio-muted', 'No discount codes yet.'));
+        for (const code of codes) {
+            const row = element('div', 'studio-campaign studio-campaign-top');
+            const details = element('div');
+            const amount = code.kind === 'fixed' ? `${code.value} CZK` : `${code.value}%`;
+            details.append(element('h3', '', code.code), element('p', 'studio-muted', `${amount} off · ${code.enabled ? 'Active' : 'Disabled'}`));
+            const toggle = element('button', 'studio-button studio-secondary', code.enabled ? 'Disable' : 'Enable');
+            toggle.type = 'button';
+            toggle.addEventListener('click', () => run(async () => {
+                await api('codes', 'PUT', { code: code.code, enabled: !code.enabled });
+                await refresh();
+                status(`${code.code} ${code.enabled ? 'disabled' : 'enabled'}.`, 'success');
+            }));
+            row.append(details, toggle);
+            list.append(row);
+        }
+    }
+
+    byId('codes-refresh').addEventListener('click', () => run(refresh));
+    byId('code-generate').addEventListener('click', () => {
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        name.value = Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => alphabet[byte % alphabet.length]).join('');
+    });
+    kind.addEventListener('change', () => { value.max = kind.value === 'percent' ? '100' : '999999'; });
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        run(async () => {
+            const { code } = await api('codes', 'POST', { code: name.value.trim(), kind: kind.value, value: Number(value.value) });
+            name.value = '';
+            await refresh();
+            status(`Created ${code}.`, 'success');
+        });
+    });
+    return {
+        refresh,
+        updateControls({ connected, busy }) {
+            byId('codes-offline').hidden = connected;
+            byId('codes-panel').hidden = !connected;
+            byId('codes-panel').disabled = byId('codes-refresh').disabled = !connected || busy;
+        },
+        reset() {
+            form.reset();
+            value.max = '999999';
+            list.replaceChildren();
+        },
+    };
 }
 
 export function createStock({ api, run, status }) {

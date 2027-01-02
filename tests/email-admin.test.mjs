@@ -54,7 +54,7 @@ async function browser({ storage = new Map(), persistentStorage = new Map(), fet
     for (const match of readFileSync(new URL('../public/admin/email.html', import.meta.url), 'utf8').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
         document.getElementById(match[1]).hidden = /\shidden[\s>]/.test(match[0]);
     }
-    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'exported-orders', 'cancelled-orders', 'shipping', 'stock']) {
+    for (const view of ['campaigns', 'compose', 'orders', 'awaiting-payment-orders', 'claimed-payment-orders', 'paid-orders', 'exported-orders', 'cancelled-orders', 'shipping', 'stock', 'codes']) {
         const node = new Element(`nav-${view}`); node.dataset.view = view; views.push(node); nodes.set(node.id, node);
     }
     const fields = ['enabled', 'price_cents', 'shipping_cents', 'iban', 'recipient', 'message_template', 'due_days', 'vs_prefix', 'constant_symbol', 'specific_symbol']
@@ -237,6 +237,41 @@ test('Shipping filters orders, warns on re-export, syncs tracking and ends at ex
     await flush();
     assert.equal(list.children.length, 0);
     assert.equal(nodes.get('shipping-panel').hidden, true);
+});
+
+test('Codes tab generates eight characters, accepts custom codes and clears the list on sign-out', async () => {
+    const codes = [];
+    const { nodes } = await browser({ session: { authenticated: true }, fetcher: (path, options) => {
+        if (!path.endsWith('/codes')) return reply();
+        if (options.method === 'POST') {
+            const data = JSON.parse(options.body);
+            codes.push({ ...data, enabled: 1 });
+            return json(data);
+        }
+        if (options.method === 'PUT') Object.assign(codes[0], JSON.parse(options.body));
+        return json({ codes });
+    } });
+    nodes.get('nav-codes').click();
+    await flush();
+    assert.equal(nodes.get('codes-view').hidden, false);
+    nodes.get('code-generate').click();
+    assert.match(nodes.get('code-name').value, /^[A-Z0-9]{8}$/);
+    nodes.get('code-name').value = 'HOLIDAY';
+    nodes.get('code-kind').value = 'percent';
+    nodes.get('code-kind').emit('change');
+    assert.equal(nodes.get('code-value').max, '100');
+    nodes.get('code-value').value = '20';
+    nodes.get('code-form').emit('submit');
+    await flush();
+    const list = nodes.get('codes-list');
+    assert.match(textOf(list), /HOLIDAY 20% off · Active/);
+    list.children[0].children[1].click();
+    await flush();
+    assert.match(textOf(list), /Disabled/);
+    nodes.get('wipe-key').click();
+    await flush();
+    assert.equal(list.children.length, 0);
+    assert.equal(nodes.get('codes-panel').hidden, true);
 });
 
 test('Stock tab restocks, sets zero, pages through history and clears on sign-out', async () => {

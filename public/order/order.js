@@ -12,6 +12,8 @@ let lang = getPreference('digishot_lang') === 'en' ? 'en' : 'cz';
 let variant = new URLSearchParams(location.search).get('variant') || 'blush';
 if (!VARIANTS[variant]) variant = 'blush';
 let config, credentials, order, widget, configTimer, token = '', busy = false;
+let discount, checkingCode = false, discountMessage = '';
+const discountInput = byId('discount-code');
 let bankPaymentFile, bankPaymentBusy = false;
 let verificationLoading = false, verificationTimer, pendingSubmit = false;
 let confirmingPayment = false;
@@ -45,7 +47,15 @@ function error(message = '') {
 }
 function syncSubmit() {
   const quantity = config?.stock?.[variant];
-  byId('order-submit').disabled = busy || !config?.enabled || quantity === 0;
+  byId('order-submit').disabled = busy || checkingCode || !config?.enabled || quantity === 0;
+  discountInput.disabled = byId('discount-apply').disabled = busy || checkingCode || !config?.enabled;
+  discountInput.readOnly = Boolean(discount);
+  byId('discount-apply').textContent = t(checkingCode ? 'checkingCode' : discount ? 'removeCode' : 'applyCode');
+  byId('discount-message').hidden = !discountMessage;
+  byId('discount-message').textContent = t(discountMessage);
+  byId('discount-row').hidden = !discount;
+  if (discount) byId('discount-amount').textContent = money(-discount.discount_cents);
+  if (config) byId('order-total').textContent = money(config.price_cents + config.shipping_cents - (discount?.discount_cents ?? 0));
   byId('order-submit-label').textContent = t(busy ? 'submitting' : 'submit');
   byId('order-submit-note').hidden = busy;
   byId('order-submit').setAttribute('aria-busy', String(busy));
@@ -189,7 +199,6 @@ function translate() {
   if (config) {
     byId('camera-price').textContent = money(config.price_cents);
     byId('shipping-price').textContent = money(config.shipping_cents);
-    byId('order-total').textContent = money(config.price_cents + config.shipping_cents);
     if (config.opens_at) error(shopOpeningMessage(config.opens_at, lang));
   }
   countdown.render();
@@ -199,6 +208,42 @@ const theme = getPreference('digishot_theme');
 if (theme === 'light') document.documentElement.classList.remove('dark');
 initPreferences({ onLanguage(value) { lang = value; translate(); } });
 for (const id of ['order-card', 'order-qr', 'order-cod']) byId(id).addEventListener('change', translate);
+
+discountInput.addEventListener('input', () => {
+  if (!discountMessage) return;
+  discountMessage = '';
+  syncSubmit();
+});
+byId('discount-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (busy || checkingCode || !config?.enabled) return;
+  discountMessage = '';
+  if (discount) {
+    discount = undefined;
+    discountInput.value = '';
+    syncSubmit();
+    discountInput.focus();
+    return;
+  }
+  checkingCode = true;
+  syncSubmit();
+  try {
+    const response = await fetch('/api/shop/discount', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error',
+      referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ discount_code: discountInput.value, version: config.version }),
+    });
+    const data = await response.json();
+    if (response.ok) {
+      discount = data;
+      discountInput.value = data.code;
+    } else if (data.code === 'PRICE_CHANGED' || data.code === 'SHOP_NOT_OPEN') {
+      await loadConfig();
+      if (config.enabled) discountMessage = 'priceChanged';
+    } else discountMessage = data.code === 'INVALID_DISCOUNT' ? 'invalidCode' : 'network';
+  } catch { discountMessage = 'network'; }
+  finally { checkingCode = false; syncSubmit(); }
+});
 selectVariant(variant); translate();
 
 function showPayment(value, focus = true) {
@@ -308,6 +353,7 @@ async function fetchConfig(signal) {
 async function loadConfig() {
   const wasEnabled = config?.enabled;
   config = await fetchConfig(); countdown.update(config); byId('test-banner').hidden = !config.test;
+  discount = undefined;
   if (config.enabled && config.stripe_checkout_enabled) void loadStripe().catch(() => {});
   if (config.enabled && config.packeta_api_key) void loadPacketa().catch(() => {});
   byId('order-fields').disabled = !config.enabled;
@@ -551,7 +597,13 @@ window.addEventListener('pagehide', () => { byId('order-form').reset(); applyPac
 // Surface invalid fields beside Order instead of relying on mobile validation popups.
 byId('order-form').noValidate = true;
 byId('order-form').addEventListener('submit', async event => {
-  event.preventDefault(); if (busy || !config?.enabled || config.stock?.[variant] === 0) return;
+  event.preventDefault(); if (busy || checkingCode || !config?.enabled || config.stock?.[variant] === 0) return;
+  if (!discount && discountInput.value?.trim()) {
+    discountMessage = 'pendingCode';
+    syncSubmit();
+    discountInput.focus();
+    return;
+  }
   if (!event.currentTarget.checkValidity()) {
     const invalid = event.currentTarget.querySelector('input:invalid, select:invalid, textarea:invalid');
     if (invalid?.name === 'accept_terms') {
@@ -588,9 +640,17 @@ byId('order-form').addEventListener('submit', async event => {
       packeta_point_name: selectedPacketaPoint.name,
     } : {};
     const payload = { ...fields, ...delivery, ...credentials, variant, language: lang, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token };
+    if (discount) payload.discount_code = discount.code;
     const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
       body: JSON.stringify(payload) });
     const data = await response.json();
+    if (data.code === 'INVALID_DISCOUNT') {
+      discount = undefined;
+      discountMessage = 'invalidCode';
+      byId('discount-form').scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      resetVerification();
+      return;
+    }
     if (data.code === 'PRICE_CHANGED') { await loadConfig(); throw new Error(t('priceChanged')); }
     if (data.code === 'SHOP_NOT_OPEN') {
       await loadConfig(); throw new Error(config.opens_at ? shopOpeningMessage(config.opens_at, lang) : t('unavailable'));
