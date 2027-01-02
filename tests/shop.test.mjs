@@ -156,6 +156,26 @@ test('discounts are scoped to the environment, checked again at purchase and fro
   assert.equal((await f.post(f.body({ discount_code: code.code }))).status, 201);
 });
 
+test('only an admin in the same environment can delete a code, and reuse cannot change a reviewed total', async t => {
+  const f = setup(t);
+  const code = { code: 'SAVE', kind: 'fixed', value: 100 };
+  await f.admin('codes', 'POST', code);
+  const body = f.body({ discount_code: 'SAVE', expected_total_cents: 146900 });
+  const { order } = await (await f.post(body)).json();
+  assert.equal(order.total_cents, 146900);
+  const remove = { code: 'save' };
+  assert.equal((await f.admin('codes', 'DELETE', remove, { Cookie: '' })).status, 401);
+  assert.equal((await f.previewAdmin('codes', 'DELETE', remove)).status, 404);
+  assert.equal((await f.admin('codes', 'DELETE', remove)).status, 200);
+  assert.deepEqual((await (await f.admin('codes')).json()).codes, []);
+  assert.deepEqual((await (await f.post(body)).json()).order, order);
+  const next = { ...body, request_id: crypto.randomUUID() };
+  assert.equal((await (await f.post(next)).json()).code, 'INVALID_DISCOUNT');
+  assert.equal((await f.admin('codes', 'POST', { ...code, value: 50 })).status, 201);
+  assert.equal((await (await f.post(next)).json()).code, 'PRICE_CHANGED');
+  assert.equal(f.verifications(), 1);
+});
+
 test('disabling a code during verification prevents a new order and stock reservation', async t => {
   const f = setup(t, { beforeExecute(sql) {
     if (sql.startsWith('INSERT INTO shop_orders')) f.sqlite.exec('UPDATE shop_discount_codes SET enabled = 0');

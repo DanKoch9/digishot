@@ -99,7 +99,7 @@
         <div id="order-colours" class="shop-swatches" role="group" aria-label="Camera colour"></div>
         <p id="order-stock" class="shop-fineprint" role="status" hidden></p>
         <form id="discount-form" method="post" action="/api/shop/discount">
-          <label for="discount-code" data-text="discountCode">Slevový kód</label>
+          <label id="discount-label" for="discount-code" data-text="discountCode">Slevový kód</label>
           <div class="discount-controls">
             <input id="discount-code" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="discount-message" disabled required>
             <button id="discount-apply" type="submit" class="shop-secondary" disabled>Uplatnit</button>

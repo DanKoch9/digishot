@@ -45,17 +45,30 @@ function error(message = '') {
   notice.textContent = message; notice.hidden = !message;
   if (message) notice.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
 }
+function rateLimitMessage(response) {
+  const seconds = Number(response.headers.get('Retry-After'));
+  let when = t('later');
+  if (Number.isSafeInteger(seconds) && seconds > 0) {
+    const time = new Intl.RelativeTimeFormat(lang === 'en' ? 'en' : 'cs');
+    when = seconds < 60 ? time.format(seconds, 'second') : time.format(Math.ceil(seconds / 60), 'minute');
+  }
+  return t('tooManyAttempts').replace('{when}', when);
+}
+function checkoutTotal() {
+  return config.price_cents + config.shipping_cents - (discount?.discount_cents ?? 0);
+}
 function syncSubmit() {
   const quantity = config?.stock?.[variant];
   byId('order-submit').disabled = busy || checkingCode || !config?.enabled || quantity === 0;
-  discountInput.disabled = byId('discount-apply').disabled = busy || checkingCode || !config?.enabled;
-  discountInput.readOnly = Boolean(discount);
+  byId('discount-apply').disabled = busy || checkingCode || !config?.enabled;
+  discountInput.hidden = byId('discount-label').hidden = Boolean(discount);
+  discountInput.disabled = discountInput.hidden || byId('discount-apply').disabled;
   byId('discount-apply').textContent = t(checkingCode ? 'checkingCode' : discount ? 'removeCode' : 'applyCode');
   byId('discount-message').hidden = !discountMessage;
   byId('discount-message').textContent = t(discountMessage);
   byId('discount-row').hidden = !discount;
   if (discount) byId('discount-amount').textContent = money(-discount.discount_cents);
-  if (config) byId('order-total').textContent = money(config.price_cents + config.shipping_cents - (discount?.discount_cents ?? 0));
+  if (config) byId('order-total').textContent = money(checkoutTotal());
   byId('order-submit-label').textContent = t(busy ? 'submitting' : 'submit');
   byId('order-submit-note').hidden = busy;
   byId('order-submit').setAttribute('aria-busy', String(busy));
@@ -233,6 +246,10 @@ byId('discount-form').addEventListener('submit', async event => {
       referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000),
       body: JSON.stringify({ discount_code: discountInput.value, version: config.version }),
     });
+    if (response.status === 429) {
+      discountMessage = rateLimitMessage(response);
+      return;
+    }
     const data = await response.json();
     if (response.ok) {
       discount = data;
@@ -339,6 +356,7 @@ byId('confirm-payment').addEventListener('click', async () => {
     const response = await fetch(`/api/orders/${credentials.request_id}/claim-payment`, { method: 'POST',
       headers: { Authorization: `Bearer ${credentials.receipt_token}` },
       cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
+    if (response.status === 429) throw new Error(rateLimitMessage(response));
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || t('network'));
     showPayment(data.order);
@@ -640,9 +658,13 @@ byId('order-form').addEventListener('submit', async event => {
       packeta_point_name: selectedPacketaPoint.name,
     } : {};
     const payload = { ...fields, ...delivery, ...credentials, variant, language: lang, version: config.version, accept_terms: fields.accept_terms === 'on', 'cf-turnstile-response': token };
-    if (discount) payload.discount_code = discount.code;
+    if (discount) {
+      payload.discount_code = discount.code;
+      payload.expected_total_cents = checkoutTotal();
+    }
     const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
       body: JSON.stringify(payload) });
+    if (response.status === 429) throw new Error(rateLimitMessage(response));
     const data = await response.json();
     if (data.code === 'INVALID_DISCOUNT') {
       discount = undefined;

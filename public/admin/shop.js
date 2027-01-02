@@ -505,7 +505,19 @@ export function createCodes({ api, run, status }) {
                 await refresh();
                 status(`${code.code} ${code.enabled ? 'disabled' : 'enabled'}.`, 'success');
             }));
-            row.append(details, toggle);
+            const remove = element('button', 'studio-button studio-secondary', 'Delete');
+            remove.type = 'button';
+            remove.addEventListener('click', () => {
+                if (!confirm(`Delete ${code.code}? Existing orders will keep their discounts.`)) return;
+                run(async () => {
+                    await api('codes', 'DELETE', { code: code.code });
+                    await refresh();
+                    status(`Deleted ${code.code}.`, 'success');
+                });
+            });
+            const actions = element('div', 'studio-order-actions');
+            actions.append(toggle, remove);
+            row.append(details, actions);
             list.append(row);
         }
     }

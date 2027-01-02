@@ -78,7 +78,7 @@ const iphoneSafari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) App
 
 async function checkout({ succeed = true, existing, paymentOrder, navigator = {}, autoVerify = true, missing = [], credentialError = false,
   confirmFailures = 0, holdConfirmation = false, stock, soldOut = false, stripeKey, qrEnabled = false, Stripe, sessionResponse, lang,
-  packetaKey, Packeta, onPacketaScript,
+  packetaKey, Packeta, onPacketaScript, retryAfter,
   onStripeScript, onConfig,
   pathname = '/order', search = '?variant=blush' } = {}) {
   navigator.userAgent ??= androidChrome;
@@ -134,6 +134,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
         await onConfig?.();
         return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey, stripe_checkout_enabled: Boolean(stripeKey), qr_enabled: qrEnabled, ...(packetaKey ? { packeta_api_key: packetaKey, cod_enabled: true } : {}) }) };
       }
+      if (retryAfter && options.method === 'POST') return new Response(null, { status: 429, headers: { 'Retry-After': retryAfter } });
       if (url === '/api/shop/discount') return JSON.parse(options.body).discount_code === 'save'
         ? { ok: true, json: async () => ({ code: 'SAVE', discount_cents: 50 }) }
         : { ok: false, json: async () => ({ code: 'INVALID_DISCOUNT' }) };
@@ -154,7 +155,7 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     submit: () => form.events.submit({ preventDefault() {}, currentTarget: form }) };
 }
 
-test('checkout previews and removes a code, and sends only the applied code with the order', async () => {
+test('checkout swaps the input for Remove code and submits the applied code with the reviewed total', async () => {
   const app = await checkout({ lang: 'en' });
   const input = app.element('discount-code');
   const apply = () => app.element('discount-form').events.submit({ preventDefault() {} });
@@ -167,16 +168,38 @@ test('checkout previews and removes a code, and sends only the applied code with
   await apply();
   assert.deepEqual(JSON.parse(app.requests.at(-1).options.body), { discount_code: 'save', version: 1 });
   assert.match(app.element('order-total').textContent, /1\.50/);
-  assert.equal(app.element('discount-apply').textContent, 'Remove');
+  assert.equal(app.element('discount-apply').textContent, 'Remove code');
+  assert.equal(app.element('discount-apply').disabled, false);
+  assert.equal(input.hidden, true);
+  assert.equal(input.disabled, true);
+  assert.equal(app.element('discount-label').hidden, true);
   await apply();
   assert.match(app.element('order-total').textContent, /2\.00/);
+  assert.equal(input.hidden, false);
+  assert.equal(input.disabled, false);
+  assert.equal(app.element('discount-label').hidden, false);
   assert.equal(input.value, '');
   input.value = 'save';
   await apply();
   await app.submit();
   const order = JSON.parse(app.requests.at(-1).options.body);
   assert.equal(order.discount_code, 'SAVE');
+  assert.equal(order.expected_total_cents, 150);
   assert.equal('discount_cents' in order, false);
+});
+
+test('checkout uses Retry-After for localized order and discount submission limits', async () => {
+  for (const [lang, retryAfter, message] of [
+    ['cz', '60', 'Příliš mnoho pokusů o odeslání. Zkus to znovu za 1 minutu.'],
+    ['en', '25', 'Too many submission attempts. Try again in 25 seconds.'],
+  ]) {
+    const app = await checkout({ lang, retryAfter });
+    await app.submit();
+    assert.equal(app.element('order-error').textContent, message);
+    app.element('discount-code').value = 'SAVE';
+    await app.element('discount-form').events.submit({ preventDefault() {} });
+    assert.equal(app.element('discount-message').textContent, message);
+  }
 });
 
 test('checkout handles a stale stock count and lets the customer select another colour', async () => {

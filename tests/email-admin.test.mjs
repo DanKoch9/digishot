@@ -249,6 +249,10 @@ test('Codes tab generates eight characters, accepts custom codes and clears the 
             return json(data);
         }
         if (options.method === 'PUT') Object.assign(codes[0], JSON.parse(options.body));
+        if (options.method === 'DELETE') {
+            assert.deepEqual(JSON.parse(options.body), { code: 'HOLIDAY' });
+            codes.pop();
+        }
         return json({ codes });
     } });
     nodes.get('nav-codes').click();
@@ -265,9 +269,12 @@ test('Codes tab generates eight characters, accepts custom codes and clears the 
     await flush();
     const list = nodes.get('codes-list');
     assert.match(textOf(list), /HOLIDAY 20% off · Active/);
-    list.children[0].children[1].click();
+    list.children[0].children[1].children[0].click();
     await flush();
     assert.match(textOf(list), /Disabled/);
+    list.children[0].children[1].children[1].click();
+    await flush();
+    assert.match(textOf(list), /No discount codes yet/);
     nodes.get('wipe-key').click();
     await flush();
     assert.equal(list.children.length, 0);

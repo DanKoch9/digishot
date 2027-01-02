@@ -52,10 +52,15 @@ export async function handleShopAdmin(request: Request, env: ServerEnv, ctx?: Ex
                 WHERE environment = ? ORDER BY rowid DESC`).bind(env.ENVIRONMENT).all();
             return json({ codes: results });
         }
-        if (path === '/api/admin/shop/codes' && (request.method === 'POST' || request.method === 'PUT')) {
+        if (path === '/api/admin/shop/codes' && ['POST', 'PUT', 'DELETE'].includes(request.method)) {
             const body = await readJson(request);
             const code = normalizeDiscountCode(body.code);
             if (!code) return json({ error: 'Use 1–32 letters (A–Z), digits, hyphens or underscores.' }, 400);
+            if (request.method === 'DELETE') {
+                const deleted = await env.DB.prepare(`DELETE FROM shop_discount_codes
+                    WHERE environment = ? AND code = ? RETURNING code`).bind(env.ENVIRONMENT, code).first();
+                return deleted ? json({ code }) : json({ error: 'Code not found.' }, 404);
+            }
             if (request.method === 'PUT') {
                 if (typeof body.enabled !== 'boolean') return json({ error: 'Invalid code status.' }, 400);
                 const updated = await env.DB.prepare(`UPDATE shop_discount_codes SET enabled = ?

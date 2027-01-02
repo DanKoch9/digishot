@@ -13,7 +13,7 @@ async function findDiscount(value: unknown, settings: ShopSettings, env: ServerE
     const row = await env.DB.prepare(`SELECT code, kind, value FROM shop_discount_codes
         WHERE environment = ? AND code = ? AND enabled = 1`).bind(env.ENVIRONMENT, code).first<DiscountCode>();
     const amount = row && discountCents(row, settings, env);
-    return amount ? { code, discount_cents: amount } : null;
+    return row && amount ? { ...row, discount_cents: amount } : null;
 }
 
 function customer(body: Record<string, unknown>, requirePacketa = false) {
@@ -116,7 +116,8 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             if (!availability.enabled) return json({ error: 'Orders are currently unavailable', code: 'SHOP_NOT_OPEN' }, 503);
             if (body.version !== settings.version) return json({ error: 'Prices changed.', code: 'PRICE_CHANGED' }, 409);
             const discount = await findDiscount(body.discount_code, settings, env);
-            return discount ? json(discount) : json({ error: 'Invalid discount code.', code: 'INVALID_DISCOUNT' }, 400);
+            return discount ? json({ code: discount.code, discount_cents: discount.discount_cents })
+                : json({ error: 'Invalid discount code.', code: 'INVALID_DISCOUNT' }, 400);
         }
         const requestId = typeof body.request_id === 'string' ? body.request_id : '';
         const token = typeof body.receipt_token === 'string' ? body.receipt_token : '';
@@ -145,6 +146,9 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         if (body.discount_code !== undefined && !discount) return json({ error: 'Invalid discount code.', code: 'INVALID_DISCOUNT' }, 400);
         const code = discount?.code ?? null;
         const savings = discount?.discount_cents ?? 0;
+        if (body.expected_total_cents !== undefined && body.expected_total_cents !== settings.price_cents + settings.shipping_cents - savings) {
+            return json({ error: 'Prices changed.', code: 'PRICE_CHANGED' }, 409);
+        }
         const verified = await verifyTurnstile(body['cf-turnstile-response'], request, env, 'camera_order');
         if (!verified.success) return json({ error: verified.message }, verified.status);
         await checkDailyRateLimit(env);
@@ -156,13 +160,15 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, price_cents - ?, shipping_cents, iban, recipient,
                     message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?, ?, ?, ?, ?, ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
-                    AND (? IS NULL OR EXISTS (SELECT 1 FROM shop_discount_codes WHERE environment = ? AND code = ? AND enabled = 1))
+                    AND (? IS NULL OR EXISTS (SELECT 1 FROM shop_discount_codes
+                        WHERE environment = ? AND code = ? AND enabled = 1 AND kind = ? AND value = ?))
                     AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), body.country, details.note,
                     savings, env.ENVIRONMENT, body.language ?? 'cz', method,
                     method === 'stripe' ? STRIPE_HOLD_SECONDS : null, details.packeta_point_id, details.packeta_point_name,
-                    TERMS_VERSION, code, savings, settings.version, code, env.ENVIRONMENT, code, requestId),
+                    TERMS_VERSION, code, savings, settings.version, code, env.ENVIRONMENT, code,
+                    discount?.kind ?? null, discount?.value ?? null, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
         ]);
