@@ -99,6 +99,15 @@ CREATE TABLE IF NOT EXISTS shop_settings (
 );
 INSERT INTO shop_settings (id) VALUES (1) ON CONFLICT(id) DO NOTHING;
 
+CREATE TABLE IF NOT EXISTS shop_discount_codes (
+    environment TEXT NOT NULL,
+    code TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('fixed', 'percent')),
+    value INTEGER NOT NULL CHECK (value BETWEEN 1 AND CASE kind WHEN 'percent' THEN 100 ELSE 999999 END),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    PRIMARY KEY (environment, code)
+);
+
 CREATE TABLE IF NOT EXISTS shop_orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT CHECK (id <= 9999999),
     request_id TEXT NOT NULL UNIQUE,
@@ -153,7 +162,9 @@ CREATE TABLE IF NOT EXISTS shop_orders (
     payment_method TEXT NOT NULL DEFAULT 'bank_transfer' CHECK (payment_method IN ('bank_transfer', 'stripe', 'cod'))
         CHECK (payment_method != 'cod' OR (packeta_point_id != '' AND (price_cents + shipping_cents) % 100 = 0)),
     status TEXT NOT NULL DEFAULT 'awaiting_payment'
-        CHECK (status IN ('awaiting_payment', 'claimed_payment', 'paid', 'cancelled'))
+        CHECK (status IN ('awaiting_payment', 'claimed_payment', 'paid', 'cancelled')),
+    discount_code TEXT,
+    discount_cents INTEGER NOT NULL DEFAULT 0 CHECK (discount_cents >= 0)
 );
 CREATE INDEX IF NOT EXISTS idx_shop_orders_created ON shop_orders(id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_orders_stripe_session ON shop_orders(stripe_session_id)

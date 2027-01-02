@@ -67,6 +67,17 @@ function init() {
   const lightboxCloseBtn = document.getElementById('lightbox-close-btn');
   const lightboxImg = document.getElementById('lightbox-img');
   const lightboxTitle = document.getElementById('lightbox-title');
+  const filmPreview = document.getElementById('film-preview');
+  const gallery = document.querySelector('.home-gallery-grid');
+  document.querySelectorAll('.home-film-frame:not([aria-hidden]) img').forEach((image, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'gallery-card';
+    button.dataset.frame = String(index + 1);
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.append(image.cloneNode());
+    gallery.append(button);
+  });
   const { showDialog, hideDialog } = dialogs;
   function closeLightbox() {
     if (lightboxModal) hideDialog(lightboxModal);
@@ -79,8 +90,15 @@ function init() {
       const img = this.getAttribute('data-img');
       const title = this.getAttribute('data-title');
 
-      setResponsiveImage(lightboxImg, img);
-      lightboxImg.alt = title;
+      lightboxImg.hidden = !img;
+      filmPreview.hidden = Boolean(img);
+      if (img) {
+        setResponsiveImage(lightboxImg, img);
+        lightboxImg.alt = title;
+      } else {
+        filmPreview.src = this.querySelector('img').src;
+        filmPreview.alt = title;
+      }
       if (lightboxTitle) lightboxTitle.innerText = title;
 
       if (lightboxModal) {

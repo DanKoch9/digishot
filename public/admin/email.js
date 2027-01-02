@@ -1,5 +1,5 @@
 import { ADMIN_KEY_STORAGE, ADMIN_KEY_REVOCATION, wipeAdminKey, campaignStats } from './email-model.js';
-import { createOrders, createShipping, createStock } from './shop.js';
+import { createCodes, createOrders, createShipping, createStock } from './shop.js';
 
 const byId = id => document.getElementById(id);
 const number = value => new Intl.NumberFormat().format(value);
@@ -35,6 +35,7 @@ const shopApi = (path, method = 'GET', body) => api(`/${path}`, body, method, '/
 const orders = createOrders({ api: shopApi, run, status, focusKey });
 const shipping = createShipping({ api: shopApi, run, status, invalidateOrders: orders.invalidate });
 const stock = createStock({ api: shopApi, run, status });
+const codes = createCodes({ api: shopApi, run, status });
 
 function environment(value) {
     const production = value === 'production';
@@ -60,6 +61,7 @@ function updateControls() {
     orders.updateControls({ connected, busy });
     shipping.updateControls({ connected, busy });
     stock.updateControls({ connected, busy });
+    codes.updateControls({ connected, busy });
 }
 
 async function api(path = '', body, method = body === undefined ? 'GET' : 'POST', base = '/api/admin/emails') {
@@ -138,6 +140,7 @@ async function run(task) {
 function loadShopView() {
     if (!connected) return;
     const task = activeView === 'stock' ? stock.refresh
+        : activeView === 'codes' ? codes.refresh
         : activeView === 'shipping' ? shipping.refresh
         : Object.hasOwn(orderViews, activeView) && !orders.loaded ? orders.refresh : null;
     if (!task) return;
@@ -147,11 +150,12 @@ function loadShopView() {
 
 function showView(view, focus = true, navigate = true) {
     const isOrderView = Object.hasOwn(orderViews, view);
-    activeView = isOrderView || ['compose', 'stock', 'shipping'].includes(view) ? view : 'campaigns';
+    activeView = isOrderView || ['compose', 'stock', 'shipping', 'codes'].includes(view) ? view : 'campaigns';
     const workspaceView = isOrderView ? 'orders' : activeView;
-    for (const name of ['campaigns', 'compose', 'orders', 'stock', 'shipping']) byId(`${name}-view`).hidden = name !== workspaceView;
+    for (const name of ['campaigns', 'compose', 'orders', 'stock', 'shipping', 'codes']) byId(`${name}-view`).hidden = name !== workspaceView;
     if (isOrderView) byId('view-label').textContent = orders.setView(orderViews[activeView]);
     else if (activeView === 'stock') byId('view-label').textContent = 'Stock';
+    else if (activeView === 'codes') byId('view-label').textContent = 'Codes';
     else if (activeView === 'shipping') byId('view-label').textContent = 'Shipping';
     else {
         byId('view-label').textContent = activeView === 'compose' ? 'Newsletter / Compose new' : 'Newsletter / Campaigns';
@@ -330,6 +334,7 @@ function disconnect() {
     orders.reset();
     shipping.reset();
     stock.reset();
+    codes.reset();
     byId('token').value = '';
     byId('access-details').open = true;
     byId('send-dialog').close();

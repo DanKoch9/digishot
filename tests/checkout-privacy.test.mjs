@@ -134,6 +134,9 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
         await onConfig?.();
         return { ok: true, json: async () => ({ enabled: true, sitekey: 'public-test-sitekey', version: 1, price_cents: 100, shipping_cents: 100, stock, stripe_publishable_key: stripeKey, stripe_checkout_enabled: Boolean(stripeKey), qr_enabled: qrEnabled, ...(packetaKey ? { packeta_api_key: packetaKey, cod_enabled: true } : {}) }) };
       }
+      if (url === '/api/shop/discount') return JSON.parse(options.body).discount_code === 'save'
+        ? { ok: true, json: async () => ({ code: 'SAVE', discount_cents: 50 }) }
+        : { ok: false, json: async () => ({ code: 'INVALID_DISCOUNT' }) };
       if (url === '/api/create-checkout-session') return sessionResponse || { ok: true, json: async () => ({ client_secret: 'cs_test_mock_secret' }) };
       if (url === '/api/orders' && soldOut) return { ok: false, status: 409, json: async () => ({ code: 'OUT_OF_STOCK' }) };
       const isClaim = url.endsWith('/claim-payment');
@@ -150,6 +153,31 @@ async function checkout({ succeed = true, existing, paymentOrder, navigator = {}
     verification: () => verificationOptions, expireTimer: () => Promise.all([...timers].map(([id, callback]) => { timers.delete(id); return callback(); })),
     submit: () => form.events.submit({ preventDefault() {}, currentTarget: form }) };
 }
+
+test('checkout previews and removes a code, and sends only the applied code with the order', async () => {
+  const app = await checkout({ lang: 'en' });
+  const input = app.element('discount-code');
+  const apply = () => app.element('discount-form').events.submit({ preventDefault() {} });
+  input.value = 'wrong';
+  await apply();
+  assert.equal(app.element('discount-message').textContent, COPY.en.invalidCode);
+  await app.submit();
+  assert.ok(!app.requests.some(({ url }) => url === '/api/orders'));
+  input.value = 'save';
+  await apply();
+  assert.deepEqual(JSON.parse(app.requests.at(-1).options.body), { discount_code: 'save', version: 1 });
+  assert.match(app.element('order-total').textContent, /1\.50/);
+  assert.equal(app.element('discount-apply').textContent, 'Remove');
+  await apply();
+  assert.match(app.element('order-total').textContent, /2\.00/);
+  assert.equal(input.value, '');
+  input.value = 'save';
+  await apply();
+  await app.submit();
+  const order = JSON.parse(app.requests.at(-1).options.body);
+  assert.equal(order.discount_code, 'SAVE');
+  assert.equal('discount_cents' in order, false);
+});
 
 test('checkout handles a stale stock count and lets the customer select another colour', async () => {
   const app = await checkout({ stock: { blush: 1, black: 5 }, soldOut: true });

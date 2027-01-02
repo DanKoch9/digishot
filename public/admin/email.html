@@ -38,6 +38,7 @@
         </div>
         <button type="button" data-view="shipping" aria-controls="shipping-view"><span aria-hidden="true">⇥</span> Shipping</button>
         <button type="button" data-view="stock" aria-controls="stock-view"><span aria-hidden="true">▦</span> Stock</button>
+        <button type="button" data-view="codes" aria-controls="codes-view"><span aria-hidden="true">%</span> Codes</button>
     </nav>
     <div class="studio-sidebar-bottom">
         <div class="studio-environment"><span class="studio-dot" aria-hidden="true"></span><span id="environment">Checking environment…</span></div>
@@ -155,6 +156,33 @@
                 <div id="shipping-orders"></div>
                 <button id="shipping-older" class="studio-button studio-secondary studio-load-older" type="button" hidden>Load older orders</button>
             </div>
+        </section>
+        <section id="codes-view" aria-labelledby="codes-title" hidden>
+            <div class="studio-page-heading">
+                <h1 id="codes-title">Codes</h1>
+                <button id="codes-refresh" class="studio-button studio-secondary" type="button" disabled><span aria-hidden="true">↻</span> Refresh</button>
+            </div>
+            <p id="codes-offline" class="studio-muted">Sign in to manage discount codes.</p>
+            <fieldset id="codes-panel" hidden disabled>
+                <form id="code-form" class="studio-payment-settings">
+                    <div class="studio-settings-heading"><h2>New discount code</h2><p>Codes apply to the camera only. Customers can use one per order until you disable it.</p></div>
+                    <div class="studio-field">
+                        <label for="code-name">Code <span>Case insensitive</span></label>
+                        <div class="studio-order-actions">
+                            <input id="code-name" maxlength="32" placeholder="Enter a custom code" autocomplete="off" spellcheck="false" required>
+                            <button id="code-generate" class="studio-button studio-secondary" type="button">Generate random</button>
+                        </div>
+                    </div>
+                    <div class="studio-settings-grid">
+                        <div class="studio-field"><label for="code-kind">Discount type</label>
+                            <select id="code-kind"><option value="fixed">Fixed amount (CZK)</option><option value="percent">Percentage (%)</option></select>
+                        </div>
+                        <div class="studio-field"><label for="code-value">Discount value</label><input id="code-value" type="number" min="1" max="999999" step="1" required></div>
+                    </div>
+                    <button class="studio-button studio-primary" type="submit">Create code</button>
+                </form>
+                <div id="codes-list" class="studio-campaigns"></div>
+            </fieldset>
         </section>
         <section id="stock-view" aria-labelledby="stock-title" hidden>
             <div class="studio-page-heading">

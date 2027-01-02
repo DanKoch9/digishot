@@ -1,11 +1,20 @@
 import type { ServerEnv } from '../env.ts';
 import { checkNativeRateLimit, checkDailyRateLimit, DailyLimitExceededError, getClientIp, hasApprovedOrigin, hasApprovedRequestHost, verifyTurnstile } from '../lib/security.ts';
-import { cleanString, getShopSettings, getShopStock, hashToken, json, ORDER_PAYMENT_COLUMNS, packetaWidgetConfigured, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, validIban, VARIANTS, type OrderPayment } from '../lib/shop.ts';
+import { cleanString, discountCents, getShopSettings, getShopStock, hashToken, json, normalizeDiscountCode, ORDER_PAYMENT_COLUMNS, packetaWidgetConfigured, paymentDetails, readJson, RECEIPT_TOKEN, shopAvailability, UUID, validIban, VARIANTS, type DiscountCode, type OrderPayment, type ShopSettings } from '../lib/shop.ts';
 import { processOrderNotifications } from '../lib/order-notifications.ts';
 import { createCheckoutSession, stripeCheckoutConfigured, STRIPE_HOLD_SECONDS } from './stripe.ts';
 
 // Keep previous public/terms PDFs available for delayed confirmations and retries.
 const TERMS_VERSION = '2027-01-01';
+
+async function findDiscount(value: unknown, settings: ShopSettings, env: ServerEnv) {
+    const code = normalizeDiscountCode(value);
+    if (!code) return null;
+    const row = await env.DB.prepare(`SELECT code, kind, value FROM shop_discount_codes
+        WHERE environment = ? AND code = ? AND enabled = 1`).bind(env.ENVIRONMENT, code).first<DiscountCode>();
+    const amount = row && discountCents(row, settings, env);
+    return amount ? { code, discount_cents: amount } : null;
+}
 
 function customer(body: Record<string, unknown>, requirePacketa = false) {
     const hasPacketaId = body.packeta_point_id !== undefined && body.packeta_point_id !== '';
@@ -36,13 +45,14 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
     const receipt = path.match(/^\/api\/orders\/([0-9a-f-]{36})(\/claim-payment)?$/i);
     const isClaim = request.method === 'POST' && !!receipt?.[2];
     const checkout = path === '/api/create-checkout-session';
-    const isPost = request.method === 'POST' && (path === '/api/orders' || checkout || isClaim);
+    const previewDiscount = path === '/api/shop/discount';
+    const isPost = request.method === 'POST' && (path === '/api/orders' || checkout || isClaim || previewDiscount);
     if (!(isPost || (request.method === 'GET' && (path === '/api/shop/config' || (receipt && !receipt[2]))))) {
         return json({ error: 'Method not allowed' }, 405);
     }
     if (isPost && !hasApprovedOrigin(request, env)) return json({ error: 'Origin is not allowed' }, 403);
     try {
-        const bucket = checkout ? 'checkout' : receipt ? 'receipt' : isPost ? 'order' : 'config';
+        const bucket = checkout ? 'checkout' : receipt ? 'receipt' : previewDiscount ? 'discount' : isPost ? 'order' : 'config';
         if (!await checkNativeRateLimit(isPost ? env.SHOP_POST_LIMITER : env.SHOP_GET_LIMITER,
             `${isPost ? 'post' : 'get'}:shop:${bucket}:${getClientIp(request, env)}`, env)) {
             const response = json({ error: 'Too many requests. Please try again shortly.' }, 429);
@@ -102,6 +112,12 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         }
 
         const body = await readJson(request);
+        if (previewDiscount) {
+            if (!availability.enabled) return json({ error: 'Orders are currently unavailable', code: 'SHOP_NOT_OPEN' }, 503);
+            if (body.version !== settings.version) return json({ error: 'Prices changed.', code: 'PRICE_CHANGED' }, 409);
+            const discount = await findDiscount(body.discount_code, settings, env);
+            return discount ? json(discount) : json({ error: 'Invalid discount code.', code: 'INVALID_DISCOUNT' }, 400);
+        }
         const requestId = typeof body.request_id === 'string' ? body.request_id : '';
         const token = typeof body.receipt_token === 'string' ? body.receipt_token : '';
         if (!UUID.test(requestId) || !RECEIPT_TOKEN.test(token)) return json({ error: 'Invalid order reference' }, 400);
@@ -125,6 +141,10 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
         const method = selected ?? (stripeEnabled ? 'stripe' : bankEnabled ? 'bank_transfer' : null);
         if (!method) return json({ error: 'Choose a payment method.' }, 400);
         if (body.version !== settings.version) return json({ error: 'The price or payment settings changed. Review the updated total before ordering.', code: 'PRICE_CHANGED' }, 409);
+        const discount = body.discount_code === undefined ? null : await findDiscount(body.discount_code, settings, env);
+        if (body.discount_code !== undefined && !discount) return json({ error: 'Invalid discount code.', code: 'INVALID_DISCOUNT' }, 400);
+        const code = discount?.code ?? null;
+        const savings = discount?.discount_cents ?? 0;
         const verified = await verifyTurnstile(body['cf-turnstile-response'], request, env, 'camera_order');
         if (!verified.success) return json({ error: verified.message }, verified.status);
         await checkDailyRateLimit(env);
@@ -132,16 +152,17 @@ export async function handleOrderRequest(request: Request, env: ServerEnv, ctx?:
             env.DB.prepare(`INSERT INTO shop_orders (request_id, receipt_hash, variant, name, email, phone, street, city,
                 postal_code, country, note, price_cents, shipping_cents, iban, recipient, message_template, vs_prefix,
                 constant_symbol, specific_symbol, due_date, environment, language, payment_method, stripe_expires_at,
-                packeta_point_id, packeta_point_name, terms_version)
-                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, price_cents, shipping_cents, iban, recipient,
-                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?, ?, ?, ?
+                packeta_point_id, packeta_point_name, terms_version, discount_code, discount_cents)
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, price_cents - ?, shipping_cents, iban, recipient,
+                    message_template, '', constant_symbol, specific_symbol, date('now', '+' || due_days || ' days'), ?, ?, ?, unixepoch() + ?, ?, ?, ?, ?, ?
                 FROM shop_settings WHERE id = 1 AND version = ? AND enabled = 1
+                    AND (? IS NULL OR EXISTS (SELECT 1 FROM shop_discount_codes WHERE environment = ? AND code = ? AND enabled = 1))
                     AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?)`)
                 .bind(requestId, tokenHash, body.variant, details.name, details.email.toLowerCase(), details.phone,
                     details.street, details.city, details.postal_code.replace(/\s/g, ''), body.country, details.note,
-                    env.ENVIRONMENT, body.language ?? 'cz', method,
+                    savings, env.ENVIRONMENT, body.language ?? 'cz', method,
                     method === 'stripe' ? STRIPE_HOLD_SECONDS : null, details.packeta_point_id, details.packeta_point_name,
-                    TERMS_VERSION, settings.version, requestId),
+                    TERMS_VERSION, code, savings, settings.version, code, env.ENVIRONMENT, code, requestId),
             env.DB.prepare(`SELECT ${ORDER_PAYMENT_COLUMNS} FROM shop_orders
                 WHERE request_id = ? AND receipt_hash = ? AND environment = ?`).bind(requestId, tokenHash, env.ENVIRONMENT),
         ]);

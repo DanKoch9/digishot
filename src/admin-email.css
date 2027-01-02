@@ -124,7 +124,10 @@
 .email-admin .studio-status { padding: 12px 16px; background: #edf1ff; color: #304baf; border: 1px solid #dce4fe; border-radius: 7px; margin-bottom: 26px; font-size: 12px; overflow-wrap: anywhere; }
 .email-admin .studio-status[data-tone="error"] { background: #fbefeb; border-color: #f0d8d1; color: #9a4438; }
 .email-admin .studio-status[data-tone="success"] { background: #edf4e8; border-color: #dce8d4; color: #456a38; }
-.email-admin input, .email-admin textarea { border: 1px solid #d9dfd4; background: white; border-radius: 7px; padding: 12px 14px; width: 100%; transition: border-color 160ms, box-shadow 160ms; color: var(--studio-ink); }
+.email-admin input, .email-admin textarea, #code-kind { border: 1px solid #d9dfd4; background: white; border-radius: 7px; padding: 12px 14px; width: 100%; transition: border-color 160ms, box-shadow 160ms; color: var(--studio-ink); }
+#code-name { flex: 1 1 12rem; min-width: 0; }
+#codes-panel { min-width: 0; }
+#codes-list .studio-campaign-top { align-items: center; flex-wrap: wrap; padding-block: 14px; }
 .email-admin input:focus, .email-admin textarea:focus { border-color: #7a95fa; box-shadow: 0 0 0 3px #315aef0b; outline: none; }
 .email-admin input::placeholder, .email-admin textarea::placeholder { color: #929a8d; }
 .email-admin textarea { resize: vertical; min-height: 100px; }

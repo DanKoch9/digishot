@@ -13,13 +13,14 @@ There is no cart, shop platform, external QR service or bank reconciliation API.
   One password login and secure server session connects both sections. `/admin/shop` redirects to `/email#orders`;
   payment settings are available inside Orders.
 - `/api/shop/config`: public price, shipping fee, availability and widget key.
+- `POST /api/shop/discount` checks a code against the current price before checkout.
 - `/api/orders`: creates an order; `/api/orders/:request_id` retrieves payment
   details with its separate bearer secret. Customer addresses are never public.
 - `/api/admin/shop/*`: authenticated settings, orders, status and email operations.
 
 ## Enable checkout
 
-Apply migrations through `0023_export_final_stage.sql` to the target D1 before deploying the code. The separate dev
+Apply migrations through `0024_discount_codes.sql` to the target D1 before deploying the code. The separate dev
 target is `wrangler.dev-migrations.toml`; production remains a separate operation.
 New installations start disabled, at 1,490 CZK plus a configurable shipping fee
 (initially zero), with no receiving bank account.
@@ -35,6 +36,12 @@ symbols, and an optional 1–3 digit variable-symbol prefix without a leading ze
 The unique seven-digit order ID is appended to the prefix. The server freezes
 prices and payment settings on each order, and refuses a submission if settings
 changed since the customer reviewed the total.
+
+In **Codes**, enter a custom code or generate eight random characters. Choose a
+whole CZK amount or percentage. One case-insensitive code applies per order and
+stays reusable until disabled. Shipping is excluded. Percentage savings round to
+the nearest crown when cash on delivery is available, otherwise to the nearest
+haléř. Orders store the code and savings alongside the net camera price.
 
 Production also enforces `SHOP_OPENS_AT` before accepting new orders. The launch
 is **20 November 2026 at 18:00 Europe/Prague** (`17:00 UTC`). `Accept orders` must

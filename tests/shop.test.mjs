@@ -121,6 +121,62 @@ test('checkout commits a single camera, immutable bank details and one notificat
   assert.equal((await f.post({ ...body, receipt_token: 'b'.repeat(64) })).status, 409);
 });
 
+test('discounts are scoped to the environment, checked again at purchase and frozen on retry', async t => {
+  const f = setup(t);
+  const code = { code: ' Summer-20 ', kind: 'fixed', value: 200 };
+  const preview = (discount_code, version = 1) => handleRequest(new Request(local + '/api/shop/discount', {
+    method: 'POST', headers: { Origin: local, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discount_code, version }),
+  }), f.env);
+  assert.equal((await f.admin('codes', 'POST', code, { Cookie: '' })).status, 401);
+  for (const invalid of [{ code: '' }, { code: 'A/B' }, { kind: 'other' }, { value: 0 }, { value: 1491 },
+    { value: 0.1 }, { kind: 'percent', value: 101 }]) {
+    assert.equal((await f.admin('codes', 'POST', { ...code, ...invalid })).status, 400);
+  }
+  assert.equal((await f.admin('codes', 'POST', code)).status, 201);
+  assert.equal((await f.admin('codes', 'POST', { ...code, code: 'SUMMER-20' })).status, 409);
+  assert.deepEqual((await (await f.previewAdmin('codes')).json()).codes, []);
+  assert.deepEqual((await (await f.admin('codes')).json()).codes, [{ ...code, code: 'SUMMER-20', enabled: 1 }]);
+  assert.equal((await preview(code.code, 0)).status, 409);
+  assert.deepEqual(await (await preview('summer-20')).json(), { code: 'SUMMER-20', discount_cents: 20000 });
+  const body = f.body({ discount_code: code.code, price_cents: 1, discount_cents: 149000 });
+  const { order } = await (await f.post(body)).json();
+  assert.equal(order.price_cents, 129000);
+  assert.equal(order.total_cents, 136900);
+  assert.match(order.spayd, /AM:1369\.00/);
+  const [saved] = (await (await f.admin('orders')).json()).orders;
+  assert.equal(saved.discount_code, 'SUMMER-20');
+  assert.equal(saved.discount_cents, 20000);
+  assert.equal((await f.admin('codes', 'PUT', { code: code.code, enabled: false })).status, 200);
+  assert.equal((await preview(code.code)).status, 400);
+  assert.equal((await f.post(f.body({ discount_code: code.code }))).status, 400);
+  assert.deepEqual((await (await f.post(body)).json()).order, order);
+  assert.equal(f.verifications(), 1);
+  assert.equal((await f.admin('codes', 'PUT', { code: code.code, enabled: true })).status, 200);
+  assert.equal((await f.post(f.body({ discount_code: code.code }))).status, 201);
+});
+
+test('disabling a code during verification prevents a new order and stock reservation', async t => {
+  const f = setup(t, { beforeExecute(sql) {
+    if (sql.startsWith('INSERT INTO shop_orders')) f.sqlite.exec('UPDATE shop_discount_codes SET enabled = 0');
+  } });
+  await f.admin('codes', 'POST', { code: 'SAVE', kind: 'percent', value: 10 });
+  assert.equal((await f.post(f.body({ discount_code: 'SAVE' }))).status, 409);
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM shop_orders').get().n, 0);
+  assert.equal(f.sqlite.prepare("SELECT quantity FROM shop_stock WHERE variant = 'black'").get().quantity, 100);
+});
+
+test('percentage discounts keep Packeta COD payable in whole crowns without discounting shipping', async t => {
+  const f = setup(t);
+  f.env.PACKETA_API_KEY = '702e54adc2bbdef5';
+  await f.admin('codes', 'POST', { code: 'FIFTEEN', kind: 'percent', value: 15 });
+  const { order } = await (await f.post(f.body({ discount_code: 'fifteen', payment_method: 'cod',
+    packeta_point_id: '79', packeta_point_name: 'Z-BOX Praha' }))).json();
+  assert.equal(order.price_cents, 126600);
+  assert.equal(order.shipping_cents, 7900);
+  assert.equal(order.total_cents, 134500);
+});
+
 test('new payment references follow order IDs even across concurrent checkout retries', async t => {
   const f = setup(t), body = f.body();
   const [a, b] = await Promise.all([f.post(body), f.post(body)]);

@@ -137,7 +137,7 @@ export function renderTranslations(lang) {
   const gHead = document.getElementById('gallery-heading');
   if (gHead) gHead.innerText = t.galleryHeading;
   document.querySelectorAll('.gallery-card').forEach(card => {
-    const title = t.galleryScenes[card.dataset.img];
+    const title = t.galleryScenes[card.dataset.img] ?? `DigiShot · ${card.dataset.frame}`;
     card.dataset.title = title;
     card.setAttribute('aria-label', lang === 'en' ? `Open photo: ${title}` : `Otevřít fotku: ${title}`);
     card.querySelector('img').alt = title;

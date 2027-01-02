@@ -64,6 +64,10 @@
               <label class="payment-option">
                 <input id="order-card" type="radio" name="payment_method" value="stripe" checked disabled>
                 <span data-text="stripeTitle">Platba kartou</span>
+                <span class="flex gap-2 ml-auto bg-white p-2 rounded">
+                  <img src="/assets/logos/apple-pay.svg" alt="Apple Pay" width="28" height="12">
+                  <img src="/assets/logos/google-pay.svg" alt="Google Pay" width="30" height="12">
+                </span>
               </label>
               <label id="qr-option" class="payment-option" hidden>
                 <input id="order-qr" type="radio" name="payment_method" value="bank_transfer" disabled>
@@ -94,10 +98,19 @@
         <p class="shop-fineprint" data-text="colour">Vyber si barvu</p>
         <div id="order-colours" class="shop-swatches" role="group" aria-label="Camera colour"></div>
         <p id="order-stock" class="shop-fineprint" role="status" hidden></p>
+        <form id="discount-form" method="post" action="/api/shop/discount">
+          <label for="discount-code" data-text="discountCode">Slevový kód</label>
+          <div class="discount-controls">
+            <input id="discount-code" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="discount-message" disabled required>
+            <button id="discount-apply" type="submit" class="shop-secondary" disabled>Uplatnit</button>
+          </div>
+          <p id="discount-message" class="shop-fineprint" role="status" hidden></p>
+        </form>
         <dl class="shop-totals">
           <div><dt data-text="camera">Foťák</dt><dd id="camera-price">—</dd></div>
+          <div id="discount-row" hidden><dt data-text="discount">Sleva</dt><dd id="discount-amount"></dd></div>
           <div><dt data-text="delivery">Doručení</dt><dd id="shipping-price">—</dd></div>
-          <div class="shop-grand-total"><dt data-text="total">Celkem</dt><dd id="order-total">—</dd></div>
+          <div class="shop-grand-total"><dt data-text="total">Celkem</dt><dd id="order-total" aria-live="polite">—</dd></div>
         </dl>
         <p id="delivery-info" class="shop-fineprint" data-text="deliveryInfo">Doručíme do nejbližšího Z-BOXu.</p>
         <div class="shop-summary-note"><span>↗</span><p data-text="summaryNote">Po přijetí platby připravíme tvůj foťák.</p></div>
